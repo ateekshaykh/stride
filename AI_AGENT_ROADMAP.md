@@ -1,0 +1,149 @@
+# Website Performance Analyzer → AI Agent for SEO / GEO / AEO / AIO
+
+Roadmap for evolving the current prototype into an autonomous agent that audits and
+advises on Search Engine Optimization (SEO), Generative Engine Optimization (GEO),
+Answer Engine Optimization (AEO), and AI Optimization (AIO).
+
+---
+
+## 1. Current State Assessment
+
+The existing code is a working prototype with several bugs and inconsistencies that
+should be fixed before building anything on top of it.
+
+| File | Issue |
+|---|---|
+| `app.py` | Line 22: `response = request.get_json().get('param_name')` assigns the URL **string** to `response`, then calls `response.text` / `response.elapsed` on it as if it were a `requests.Response`. `requests.get(url)` is never called — the `/analyze` route is broken. |
+| `app.py` | SQLAlchemy models (`Website`, `SlowResource`) present in the project report are missing from the actual file — results are not persisted. |
+| `performance_analyzer.py` | Has correct logic (fetch → parse → time `<img>` tags) but is never imported or used by `app.py`. |
+| `templates/index.html` | Inline `<script>` calls `fetch(param)` directly from the browser to the target URL — will fail on any real external site due to CORS. Uses form field ids `myForm` / `param`. |
+| `static/js/main.js` | Uses different ids (`urlForm` / `urlInput`) than `index.html`, and is not even `<script src>`-included by the page. Dead/orphaned file. |
+| `temp.py` | Early throwaway prototype, superseded by `performance_analyzer.py`. Dead code. |
+| Analysis scope | Only `<img>` tags are timed. No CSS/JS/fonts, no HTML/meta inspection, no Core Web Vitals, nothing SEO-related at all. |
+
+**Conclusion:** this is a college-project-grade scaffold, not a working analyzer yet.
+Phase 0 below must happen before any "agent" layer is meaningful.
+
+---
+
+## 2. Target Vision
+
+An agent that, given a URL:
+
+1. Crawls/renders the page and gathers performance + content signals.
+2. Evaluates it against SEO, GEO, AEO, and AIO criteria.
+3. Uses an LLM to turn raw signals into prioritized, plain-English recommendations.
+4. Can be asked follow-up questions in natural language ("why would ChatGPT not cite
+   this page?") and answers from the latest crawl data.
+5. Tracks results over time and can compare against competitor URLs.
+
+---
+
+## 3. Phased Roadmap
+
+### Phase 0 — Fix the Foundation (prerequisite)
+- [ ] Fix `/analyze` in `app.py` to actually call `requests.get(url)`.
+- [ ] Restore/repair SQLAlchemy models and persist every analysis run.
+- [ ] Wire `performance_analyzer.py` into `app.py` as the single source of analysis
+      logic (delete the duplicate logic embedded in `app.py`, delete `temp.py`).
+- [ ] Reconcile `templates/index.html` and `static/js/main.js` into one consistent
+      frontend (one form, one set of element ids, one script file, properly linked).
+- [ ] Move the resource fetch to the **backend** only — never `fetch()` a third-party
+      URL directly from the browser (CORS + it exposes the analyzer to arbitrary
+      client-side SSRF-like requests).
+- [ ] Expand resource timing beyond `<img>`: `<script src>`, `<link rel="stylesheet">`,
+      fonts, iframes.
+
+### Phase 1 — Real Performance Analysis
+- [ ] Add Time To First Byte (TTFB), total page weight, total request count.
+- [ ] Add response header inspection: caching (`Cache-Control`, `ETag`), compression
+      (`Content-Encoding`), HTTP/2 support.
+- [ ] Integrate a headless browser (Playwright) to get real **Core Web Vitals**:
+      LCP, CLS, INP — `requests` + BeautifulSoup cannot measure render-blocking or
+      JS execution time.
+- [ ] Optionally integrate Google PageSpeed Insights / Lighthouse API for a second,
+      standardized performance score.
+
+### Phase 2 — Classic SEO Checks
+- [ ] Title tag presence + length.
+- [ ] Meta description presence + length.
+- [ ] Canonical tag correctness.
+- [ ] Heading hierarchy (single `<h1>`, logical `<h2>`/`<h3>` nesting).
+- [ ] Image `alt` attribute coverage.
+- [ ] `robots.txt` and `sitemap.xml` presence/validity.
+- [ ] Mobile viewport meta tag.
+- [ ] Internal/external link health (broken link detection).
+- [ ] HTTPS enforcement.
+
+### Phase 3 — GEO / AEO Checks (new, AI-search-specific)
+These determine whether AI systems (ChatGPT, Perplexity, Google AI Overviews) can
+and will cite the page.
+
+- [ ] Check for `llms.txt` at the site root (emerging standard for AI-crawler guidance).
+- [ ] Check `robots.txt` rules for AI crawlers specifically: `GPTBot`, `PerplexityBot`,
+      `ClaudeBot`, `CCBot`, `Google-Extended`.
+- [ ] Structured data validation: `Article`, `FAQPage`, `HowTo`, `Organization`,
+      `Product` schema.org JSON-LD.
+- [ ] Detect direct-answer content patterns: short, self-contained paragraphs near
+      the top of the page that directly answer a likely query (what AEO engines
+      prefer to extract/quote).
+- [ ] E-E-A-T signals: visible author name, author bio/credentials, publish/updated
+      dates, citations/external references.
+- [ ] Content freshness: last-modified date vs. content age.
+- [ ] Detect JS-only rendering that hides text content from non-JS crawlers
+      (server-rendered vs. client-rendered content check).
+- [ ] Q&A structure detection (FAQ blocks, question-style headings) — strongly
+      correlated with AEO citation.
+
+### Phase 4 — AI Agent Layer
+- [ ] Add an LLM call (Claude) that takes the structured findings from Phases 1–3
+      and produces a prioritized, natural-language report (impact + fix, ranked).
+- [ ] Give the LLM tool-use access to: re-fetch a page, fetch a competitor URL,
+      query historical results from the DB — so it can reason across multiple
+      data points rather than a single static payload.
+- [ ] Add a chat/Q&A interface backed by the latest crawl data ("why is my LCP bad",
+      "how do I get cited by AI Overviews for this page").
+- [ ] Add competitor benchmarking: run the same analysis on 1–3 competitor URLs and
+      have the LLM produce a comparative summary.
+
+### Phase 5 — Autonomy & Monitoring
+- [ ] Move analysis off the request thread into a background job queue (Celery/RQ)
+      — real analysis (multiple resources + optional headless rendering) is slow.
+- [ ] Add scheduled recurring crawls per tracked URL (daily/weekly).
+- [ ] Add trend/diff view: score over time, regressions flagged automatically.
+- [ ] Add alerting (email/webhook) when a tracked page's score drops or a check
+      starts failing.
+
+---
+
+## 4. Architecture Changes Required
+
+- **Backend**: keep Flask, but split into blueprints — `analysis`, `agent`, `history`.
+- **Database**: keep SQLAlchemy; add tables for `Crawl` (timestamped runs), `Check`
+  (individual pass/fail results per crawl), and `Recommendation` (LLM output).
+- **Rendering**: add Playwright (or Selenium as fallback) for real browser metrics —
+  BeautifulSoup + `requests` alone cannot capture Core Web Vitals or JS-rendered
+  content.
+- **Jobs**: introduce a task queue (Celery + Redis, or simpler RQ) once scheduled/
+  recurring crawls are added — do not run multi-second crawls synchronously in a
+  Flask request.
+- **LLM integration**: add an `agent.py` module wrapping the Claude API with
+  tool-use (fetch, compare, query-history) rather than a single prompt-and-response
+  call, so the agent can reason across data instead of just summarizing one payload.
+- **Frontend**: single consistent template + script, calling a single well-defined
+  JSON API contract (`POST /analyze` → structured result; new `POST /ask` for the
+  chat interface).
+
+---
+
+## 5. Suggested Build Order
+
+1. Phase 0 (fix foundation) — required before anything else works correctly.
+2. Phase 1 + 2 (real performance + classic SEO) — makes the tool actually useful
+   as a standalone analyzer.
+3. Phase 3 (GEO/AEO checks) — the differentiating feature for "AI-agent for
+   SEO/GEO/AEO/AIO" positioning.
+4. Phase 4 (LLM agent layer) — turns raw checks into an "agent" rather than a
+   static report tool.
+5. Phase 5 (autonomy/monitoring) — turns it into a product rather than a one-shot
+   utility.
