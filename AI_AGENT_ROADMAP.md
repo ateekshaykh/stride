@@ -63,8 +63,8 @@ An agent that, given a URL:
       LCP, CLS — `requests` + BeautifulSoup cannot measure render-blocking or
       JS execution time. INP is approximated via a simulated click (real INP needs
       genuine user interaction).
-- [ ] Optionally integrate Google PageSpeed Insights / Lighthouse API for a second,
-      standardized performance score.
+- [x] Integrate Google PageSpeed Insights API for a standardized performance score
+      plus real-user (CrUX) field data — key lives in a gitignored `.env`.
 
 ### Phase 2 — Classic SEO Checks
 - [ ] Title tag presence + length.
