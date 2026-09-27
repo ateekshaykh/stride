@@ -13,6 +13,13 @@ class Website(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     url = db.Column(db.String(255), nullable=False)
     load_time = db.Column(db.Float, nullable=False)
+    ttfb = db.Column(db.Float, nullable=False)
+    page_weight = db.Column(db.Integer, nullable=False)
+    total_weight = db.Column(db.Integer, nullable=False)
+    request_count = db.Column(db.Integer, nullable=False)
+    cache_control = db.Column(db.String(255))
+    content_encoding = db.Column(db.String(50))
+    etag = db.Column(db.String(255))
     slow_resources = db.relationship('SlowResource', backref='website', lazy=True)
 
 
@@ -39,7 +46,18 @@ def analyze():
     except requests.RequestException as exc:
         return jsonify({'error': f'Could not fetch URL: {exc}'}), 400
 
-    website = Website(url=url, load_time=result['loadTime'])
+    headers = result['headers']
+    website = Website(
+        url=url,
+        load_time=result['loadTime'],
+        ttfb=result['ttfb'],
+        page_weight=result['pageWeight'],
+        total_weight=result['totalWeight'],
+        request_count=result['requestCount'],
+        cache_control=headers.get('cacheControl'),
+        content_encoding=headers.get('contentEncoding'),
+        etag=headers.get('etag'),
+    )
     db.session.add(website)
     for resource in result['slowResources']:
         db.session.add(SlowResource(url=resource['url'], load_time=resource['loadTime'], website=website))

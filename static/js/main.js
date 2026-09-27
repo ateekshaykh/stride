@@ -1,6 +1,12 @@
 const form = document.getElementById('myForm');
 const resultDiv = document.getElementById('result');
 
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 form.addEventListener('submit', async function (event) {
   event.preventDefault();
 
@@ -25,7 +31,16 @@ form.addEventListener('submit', async function (event) {
       return;
     }
 
-    resultDiv.innerHTML = `<p>Page load time: ${data.loadTime.toFixed(2)}s</p>`;
+    const headers = data.headers || {};
+    resultDiv.innerHTML = `
+      <p>Time to first byte: ${data.ttfb.toFixed(2)}s</p>
+      <p>Total load time: ${data.loadTime.toFixed(2)}s</p>
+      <p>Page weight: ${formatBytes(data.pageWeight)}</p>
+      <p>Total weight (page + resources): ${formatBytes(data.totalWeight)}</p>
+      <p>Requests made: ${data.requestCount}</p>
+      <p>Cache-Control: ${headers.cacheControl || 'not set'}</p>
+      <p>Content-Encoding: ${headers.contentEncoding || 'not set'}</p>
+    `;
 
     if (data.slowResources && data.slowResources.length > 0) {
       data.slowResources.forEach(resource => {

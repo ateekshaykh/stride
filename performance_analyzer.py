@@ -1,3 +1,4 @@
+import time
 from urllib.parse import urljoin
 
 import requests
@@ -5,6 +6,9 @@ from bs4 import BeautifulSoup
 
 REQUEST_TIMEOUT = 10
 SLOW_RESOURCE_THRESHOLD = 2.0
+REQUEST_HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (compatible; WebsitePerformanceAnalyzer/1.0)',
+}
 RESOURCE_TAGS = {
     'img': 'src',
     'script': 'src',
@@ -23,21 +27,50 @@ def _resource_urls(soup, base_url):
                 yield urljoin(base_url, value)
 
 
+def _timed_get(url):
+    """Fetch a URL, measuring time-to-first-byte and total download time separately."""
+    start = time.monotonic()
+    response = requests.get(url, timeout=REQUEST_TIMEOUT, stream=True, headers=REQUEST_HEADERS)
+    ttfb = time.monotonic() - start
+    content = response.content  # forces the full body to download
+    total_time = time.monotonic() - start
+    return response, content, ttfb, total_time
+
+
+def _header_summary(headers):
+    return {
+        'cacheControl': headers.get('Cache-Control'),
+        'etag': headers.get('ETag'),
+        'contentEncoding': headers.get('Content-Encoding'),
+    }
+
+
 def analyze_website(url):
-    response = requests.get(url, timeout=REQUEST_TIMEOUT)
+    response, content, ttfb, total_time = _timed_get(url)
     response.raise_for_status()
-    soup = BeautifulSoup(response.text, 'html.parser')
+    soup = BeautifulSoup(content, 'html.parser')
 
-    load_time = response.elapsed.total_seconds()
-
+    request_count = 1
+    page_weight = len(content)
+    total_weight = page_weight
     slow_resources = []
+
     for resource_url in _resource_urls(soup, url):
         try:
-            resource_response = requests.get(resource_url, timeout=REQUEST_TIMEOUT)
-            resource_load_time = resource_response.elapsed.total_seconds()
+            _resource_response, resource_content, _resource_ttfb, resource_total_time = _timed_get(resource_url)
         except requests.RequestException:
             continue
-        if resource_load_time > SLOW_RESOURCE_THRESHOLD:
-            slow_resources.append({'url': resource_url, 'loadTime': resource_load_time})
+        request_count += 1
+        total_weight += len(resource_content)
+        if resource_total_time > SLOW_RESOURCE_THRESHOLD:
+            slow_resources.append({'url': resource_url, 'loadTime': resource_total_time})
 
-    return {'loadTime': load_time, 'slowResources': slow_resources}
+    return {
+        'loadTime': total_time,
+        'ttfb': ttfb,
+        'pageWeight': page_weight,
+        'totalWeight': total_weight,
+        'requestCount': request_count,
+        'headers': _header_summary(response.headers),
+        'slowResources': slow_resources,
+    }
