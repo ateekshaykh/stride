@@ -1,10 +1,10 @@
- <!DOCTYPE html>
- <html lang="en">
- <head>
-   <meta charset="UTF-8">
-   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-   <title>Form Submission</title>
-   <style>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Website Performance Analyzer</title>
+  <style>
     body {
       font-family: 'Courier New', Courier, monospace;
       margin: 0;
@@ -53,7 +53,7 @@
       background-color: #0056b3;
     }
 
-    #slowResources {
+    #result {
       margin-top: 20px;
     }
 
@@ -61,6 +61,7 @@
       display: flex;
       align-items: center;
       margin-bottom: 10px;
+      text-align: left;
     }
 
     .resource-container img {
@@ -73,113 +74,26 @@
     .load-time {
       font-size: 14px;
       color: #666;
-    } 
-    
+    }
+
+    .error {
+      color: #b00020;
+      font-weight: bold;
+    }
   </style>
- </head>
- <body>
+</head>
+<body>
+  <div class="container">
     <h1>Website Performance Analyzer</h1>
-   <form id="myForm">
-     <label for="param"><h2>Enter URL:</h2></label>
-     <input type="text" id="param" name="param_name" placeholder="https://www.example.com">
-     <button type="submit">Analyze</button>
-   </form>
+    <form id="myForm">
+      <label for="param"><h2>Enter URL:</h2></label>
+      <input type="text" id="param" name="param_name" placeholder="https://www.example.com">
+      <button type="submit">Analyze</button>
+    </form>
 
-   <div id="slowResources"></div>
- 
-   <script>
-     const form = document.getElementById('myForm');
-     const slowResourcesDiv = document.getElementById('slowResources');
- 
-     form.addEventListener('submit', async function(event) {
-       event.preventDefault();
- 
-       const formData = new FormData(form);
-       const param = formData.get('param_name');
+    <div id="result"></div>
+  </div>
 
-
-       // get website html
-      console.log(param)
-      fetch(param)
-        .then(response => {
-          // Check if the response is successful
-          if (response.ok) {
-            // If successful, return the response text
-            return response.text();
-          } else {
-            // If not successful, throw an error
-            throw new Error('Network response was not ok');
-          }
-        })
-        .then(data => {
-          // Handle the response text here
-          console.log('Response text:', data);
-
-          // Save the response text in a variable if needed
-          const responseData = data;
-        })
-        .catch(error => {
-          // Handle any errors that occur during the request
-          console.error('Error:', error);
-        });
-       
-       const url = 'http://127.0.0.1:8000/analyze';
- 
-       try {
-         const response = await fetch(url, {
-           method: 'POST',
-           headers: {
-             'Content-Type': 'application/json'
-           },
-           body: JSON.stringify({
-             param_name: responseData
-           })
-         });
- 
-         if (response.ok) {
-           const responseData = await response.json();
- 
-           if (responseData && responseData.slowResources && responseData.slowResources.length > 0) {
-             // Clear previous content
-             slowResourcesDiv.innerHTML = "";
- 
-             // Iterate over each slow resource and display it as a thumbnail with load time
-             responseData.slowResources.forEach(resource => {
-               // Create a container for each resource
-               const resourceContainer = document.createElement("div");
- 
-               // Create a new image element
-               const img = document.createElement("img");
- 
-               // Set the source of the image to the URL of the slow resource
-               img.src = resource.url;
- 
-               // Set the dimensions of the thumbnail
-               img.style.width = "100px";
-               img.style.height = "auto";
- 
-               // Create a paragraph element to display the load time
-               const loadTimeParagraph = document.createElement("p");
-               loadTimeParagraph.textContent = `Load Time: ${resource.loadTime}`;
- 
-               // Append the image and load time to the resource container
-               resourceContainer.appendChild(img);
-               resourceContainer.appendChild(loadTimeParagraph);
- 
-               // Append the resource container to the slowResourcesDiv
-               slowResourcesDiv.appendChild(resourceContainer);
-             });
-           } else {
-             slowResourcesDiv.textContent = "No slow resources found.";
-           }
-         } else {
-           slowResourcesDiv.textContent = `Error: ${response.status}`;
-         }
-       } catch (error) {
-         slowResourcesDiv.textContent = `Error: ${error}`;
-       }
-     });
-   </script>
- </body>
- </html>
- 
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

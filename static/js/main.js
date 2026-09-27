@@ -1,37 +1,48 @@
-const form = document.getElementById('urlForm');
+const form = document.getElementById('myForm');
 const resultDiv = document.getElementById('result');
 
-form.addEventListener('submit', async function(event) {
- 
-  const url = document.getElementById('urlInput').textContent;
+form.addEventListener('submit', async function (event) {
+  event.preventDefault();
 
-
-  // Get the form data
   const formData = new FormData(form);
-  const param = formData.get('param_name');
+  const url = formData.get('param_name');
 
-//   const url = 'https://example.com/api';
+  resultDiv.innerHTML = 'Analyzing...';
 
   try {
-    // Make the POST request
-    const response = await fetch(url, {
+    const response = await fetch('/analyze', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        param_name: param
-      })
+      body: JSON.stringify({ param_name: url })
     });
 
-    if (response.ok) {
-      console.log('Request successful!');
-      const responseData = await response.json();
-      console.log('Response:', responseData);
+    const data = await response.json();
+
+    if (!response.ok) {
+      resultDiv.innerHTML = `<p class="error">${data.error || `Error: ${response.status}`}</p>`;
+      return;
+    }
+
+    resultDiv.innerHTML = `<p>Page load time: ${data.loadTime.toFixed(2)}s</p>`;
+
+    if (data.slowResources && data.slowResources.length > 0) {
+      data.slowResources.forEach(resource => {
+        const resourceContainer = document.createElement('div');
+        resourceContainer.className = 'resource-container';
+
+        const loadTimeParagraph = document.createElement('p');
+        loadTimeParagraph.className = 'load-time';
+        loadTimeParagraph.textContent = `${resource.url} — ${resource.loadTime.toFixed(2)}s`;
+
+        resourceContainer.appendChild(loadTimeParagraph);
+        resultDiv.appendChild(resourceContainer);
+      });
     } else {
-      console.log('Error:', response.status);
+      resultDiv.innerHTML += '<p>No slow resources found.</p>';
     }
   } catch (error) {
-    console.error('Error:', error);
+    resultDiv.innerHTML = `<p class="error">Error: ${error}</p>`;
   }
 });
