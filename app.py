@@ -20,6 +20,9 @@ class Website(db.Model):
     cache_control = db.Column(db.String(255))
     content_encoding = db.Column(db.String(50))
     etag = db.Column(db.String(255))
+    lcp = db.Column(db.Float)
+    cls = db.Column(db.Float)
+    inp = db.Column(db.Float)
     slow_resources = db.relationship('SlowResource', backref='website', lazy=True)
 
 
@@ -47,6 +50,7 @@ def analyze():
         return jsonify({'error': f'Could not fetch URL: {exc}'}), 400
 
     headers = result['headers']
+    vitals = result['coreWebVitals']
     website = Website(
         url=url,
         load_time=result['loadTime'],
@@ -57,6 +61,9 @@ def analyze():
         cache_control=headers.get('cacheControl'),
         content_encoding=headers.get('contentEncoding'),
         etag=headers.get('etag'),
+        lcp=vitals.get('lcp'),
+        cls=vitals.get('cls'),
+        inp=vitals.get('inp'),
     )
     db.session.add(website)
     for resource in result['slowResources']:

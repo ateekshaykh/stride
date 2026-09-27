@@ -2,3 +2,4 @@ flask
 flask_sqlalchemy
 requests
 beautifulsoup4
+playwright

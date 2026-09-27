@@ -32,6 +32,7 @@ form.addEventListener('submit', async function (event) {
     }
 
     const headers = data.headers || {};
+    const vitals = data.coreWebVitals || {};
     resultDiv.innerHTML = `
       <p>Time to first byte: ${data.ttfb.toFixed(2)}s</p>
       <p>Total load time: ${data.loadTime.toFixed(2)}s</p>
@@ -40,6 +41,9 @@ form.addEventListener('submit', async function (event) {
       <p>Requests made: ${data.requestCount}</p>
       <p>Cache-Control: ${headers.cacheControl || 'not set'}</p>
       <p>Content-Encoding: ${headers.contentEncoding || 'not set'}</p>
+      <p>Largest Contentful Paint: ${vitals.lcp != null ? vitals.lcp.toFixed(0) + 'ms' : 'unavailable'}</p>
+      <p>Cumulative Layout Shift: ${vitals.cls != null ? vitals.cls.toFixed(3) : 'unavailable'}</p>
+      <p>Interaction to Next Paint (simulated): ${vitals.inp != null ? vitals.inp.toFixed(0) + 'ms' : 'unavailable'}</p>
     `;
 
     if (data.slowResources && data.slowResources.length > 0) {

@@ -4,6 +4,8 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
+from browser_metrics import measure_core_web_vitals
+
 REQUEST_TIMEOUT = 10
 SLOW_RESOURCE_THRESHOLD = 2.0
 REQUEST_HEADERS = {
@@ -65,6 +67,13 @@ def analyze_website(url):
         if resource_total_time > SLOW_RESOURCE_THRESHOLD:
             slow_resources.append({'url': resource_url, 'loadTime': resource_total_time})
 
+    try:
+        core_web_vitals = measure_core_web_vitals(url)
+    except Exception:
+        # Headless browser unavailable or the page failed to render there;
+        # the requests-based metrics above are still valid on their own.
+        core_web_vitals = {'lcp': None, 'cls': None, 'inp': None}
+
     return {
         'loadTime': total_time,
         'ttfb': ttfb,
@@ -73,4 +82,5 @@ def analyze_website(url):
         'requestCount': request_count,
         'headers': _header_summary(response.headers),
         'slowResources': slow_resources,
+        'coreWebVitals': core_web_vitals,
     }

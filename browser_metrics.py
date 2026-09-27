@@ -1,0 +1,64 @@
+from playwright.sync_api import sync_playwright
+
+NAV_TIMEOUT_MS = 15000
+SETTLE_MS = 2000
+
+# Attaches PerformanceObservers before any page script runs, so LCP/CLS/event-timing
+# entries are captured from the very start of navigation.
+INIT_SCRIPT = """
+window.__vitals = { lcp: null, cls: 0, maxEventDuration: 0 };
+
+new PerformanceObserver((list) => {
+  const entries = list.getEntries();
+  const last = entries[entries.length - 1];
+  if (last) window.__vitals.lcp = last.renderTime || last.loadTime;
+}).observe({ type: 'largest-contentful-paint', buffered: true });
+
+new PerformanceObserver((list) => {
+  for (const entry of list.getEntries()) {
+    if (!entry.hadRecentInput) {
+      window.__vitals.cls += entry.value;
+    }
+  }
+}).observe({ type: 'layout-shift', buffered: true });
+
+try {
+  new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) {
+      window.__vitals.maxEventDuration = Math.max(window.__vitals.maxEventDuration, entry.duration);
+    }
+  }).observe({ type: 'event', buffered: true, durationThreshold: 16 });
+} catch (e) {
+  // Event Timing API unavailable in this browser build; INP stays 0.
+}
+"""
+
+
+def measure_core_web_vitals(url):
+    """Load a page in headless Chromium and capture LCP/CLS, plus a simulated
+    click to approximate INP (real INP needs genuine user interaction, which
+    an automated run can't produce)."""
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        try:
+            page = browser.new_page()
+            page.add_init_script(INIT_SCRIPT)
+            page.goto(url, wait_until='load', timeout=NAV_TIMEOUT_MS)
+            page.wait_for_timeout(SETTLE_MS)
+
+            viewport = page.viewport_size or {'width': 800, 'height': 600}
+            try:
+                page.mouse.click(viewport['width'] // 2, viewport['height'] // 2)
+            except Exception:
+                pass
+            page.wait_for_timeout(200)
+
+            vitals = page.evaluate('() => window.__vitals')
+        finally:
+            browser.close()
+
+    return {
+        'lcp': vitals.get('lcp'),
+        'cls': vitals.get('cls'),
+        'inp': vitals.get('maxEventDuration') or None,
+    }
