@@ -41,17 +41,17 @@ An agent that, given a URL:
 
 ## 3. Phased Roadmap
 
-### Phase 0 — Fix the Foundation (prerequisite)
-- [ ] Fix `/analyze` in `app.py` to actually call `requests.get(url)`.
-- [ ] Restore/repair SQLAlchemy models and persist every analysis run.
-- [ ] Wire `performance_analyzer.py` into `app.py` as the single source of analysis
+### Phase 0 — Fix the Foundation (prerequisite) — ✅ Done
+- [x] Fix `/analyze` in `app.py` to actually call `requests.get(url)`.
+- [x] Restore/repair SQLAlchemy models and persist every analysis run.
+- [x] Wire `performance_analyzer.py` into `app.py` as the single source of analysis
       logic (delete the duplicate logic embedded in `app.py`, delete `temp.py`).
-- [ ] Reconcile `templates/index.html` and `static/js/main.js` into one consistent
+- [x] Reconcile `templates/index.html` and `static/js/main.js` into one consistent
       frontend (one form, one set of element ids, one script file, properly linked).
-- [ ] Move the resource fetch to the **backend** only — never `fetch()` a third-party
+- [x] Move the resource fetch to the **backend** only — never `fetch()` a third-party
       URL directly from the browser (CORS + it exposes the analyzer to arbitrary
       client-side SSRF-like requests).
-- [ ] Expand resource timing beyond `<img>`: `<script src>`, `<link rel="stylesheet">`,
+- [x] Expand resource timing beyond `<img>`: `<script src>`, `<link rel="stylesheet">`,
       fonts, iframes.
 
 ### Phase 1 — Real Performance Analysis
