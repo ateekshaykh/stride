@@ -5,6 +5,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from browser_metrics import measure_core_web_vitals
+from pagespeed_insights import get_pagespeed_report
 
 REQUEST_TIMEOUT = 10
 SLOW_RESOURCE_THRESHOLD = 2.0
@@ -74,6 +75,11 @@ def analyze_website(url):
         # the requests-based metrics above are still valid on their own.
         core_web_vitals = {'lcp': None, 'cls': None, 'inp': None}
 
+    try:
+        pagespeed = get_pagespeed_report(url)
+    except requests.RequestException:
+        pagespeed = None
+
     return {
         'loadTime': total_time,
         'ttfb': ttfb,
@@ -83,4 +89,5 @@ def analyze_website(url):
         'headers': _header_summary(response.headers),
         'slowResources': slow_resources,
         'coreWebVitals': core_web_vitals,
+        'pagespeed': pagespeed,
     }

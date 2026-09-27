@@ -1,8 +1,11 @@
 import requests
+from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
 from flask_sqlalchemy import SQLAlchemy
 
 from performance_analyzer import analyze_website
+
+load_dotenv()
 
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///analysis_results.db'
@@ -23,6 +26,10 @@ class Website(db.Model):
     lcp = db.Column(db.Float)
     cls = db.Column(db.Float)
     inp = db.Column(db.Float)
+    pagespeed_score = db.Column(db.Integer)
+    pagespeed_field_lcp = db.Column(db.Float)
+    pagespeed_field_cls = db.Column(db.Float)
+    pagespeed_field_inp = db.Column(db.Float)
     slow_resources = db.relationship('SlowResource', backref='website', lazy=True)
 
 
@@ -51,6 +58,8 @@ def analyze():
 
     headers = result['headers']
     vitals = result['coreWebVitals']
+    pagespeed = result['pagespeed'] or {}
+    field_metrics = pagespeed.get('fieldMetrics', {})
     website = Website(
         url=url,
         load_time=result['loadTime'],
@@ -64,6 +73,10 @@ def analyze():
         lcp=vitals.get('lcp'),
         cls=vitals.get('cls'),
         inp=vitals.get('inp'),
+        pagespeed_score=pagespeed.get('performanceScore'),
+        pagespeed_field_lcp=field_metrics.get('lcp'),
+        pagespeed_field_cls=field_metrics.get('cls'),
+        pagespeed_field_inp=field_metrics.get('inp'),
     )
     db.session.add(website)
     for resource in result['slowResources']:

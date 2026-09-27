@@ -33,6 +33,19 @@ form.addEventListener('submit', async function (event) {
 
     const headers = data.headers || {};
     const vitals = data.coreWebVitals || {};
+    const pagespeed = data.pagespeed;
+    const fieldMetrics = (pagespeed && pagespeed.fieldMetrics) || {};
+
+    let pagespeedHtml = '<p>PageSpeed Insights: not configured (no PAGESPEED_API_KEY set)</p>';
+    if (pagespeed) {
+      pagespeedHtml = `
+        <p>PageSpeed performance score: ${pagespeed.performanceScore != null ? pagespeed.performanceScore + '/100' : 'unavailable'}</p>
+        <p>Real-user LCP: ${fieldMetrics.lcp != null ? fieldMetrics.lcp + 'ms' : 'no field data'}</p>
+        <p>Real-user CLS: ${fieldMetrics.cls != null ? fieldMetrics.cls : 'no field data'}</p>
+        <p>Real-user INP: ${fieldMetrics.inp != null ? fieldMetrics.inp + 'ms' : 'no field data'}</p>
+      `;
+    }
+
     resultDiv.innerHTML = `
       <p>Time to first byte: ${data.ttfb.toFixed(2)}s</p>
       <p>Total load time: ${data.loadTime.toFixed(2)}s</p>
@@ -41,9 +54,10 @@ form.addEventListener('submit', async function (event) {
       <p>Requests made: ${data.requestCount}</p>
       <p>Cache-Control: ${headers.cacheControl || 'not set'}</p>
       <p>Content-Encoding: ${headers.contentEncoding || 'not set'}</p>
-      <p>Largest Contentful Paint: ${vitals.lcp != null ? vitals.lcp.toFixed(0) + 'ms' : 'unavailable'}</p>
-      <p>Cumulative Layout Shift: ${vitals.cls != null ? vitals.cls.toFixed(3) : 'unavailable'}</p>
-      <p>Interaction to Next Paint (simulated): ${vitals.inp != null ? vitals.inp.toFixed(0) + 'ms' : 'unavailable'}</p>
+      <p>Largest Contentful Paint (lab): ${vitals.lcp != null ? vitals.lcp.toFixed(0) + 'ms' : 'unavailable'}</p>
+      <p>Cumulative Layout Shift (lab): ${vitals.cls != null ? vitals.cls.toFixed(3) : 'unavailable'}</p>
+      <p>Interaction to Next Paint (lab, simulated): ${vitals.inp != null ? vitals.inp.toFixed(0) + 'ms' : 'unavailable'}</p>
+      ${pagespeedHtml}
     `;
 
     if (data.slowResources && data.slowResources.length > 0) {
