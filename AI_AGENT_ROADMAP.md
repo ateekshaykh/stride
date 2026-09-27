@@ -55,12 +55,14 @@ An agent that, given a URL:
       fonts, iframes.
 
 ### Phase 1 — Real Performance Analysis
-- [ ] Add Time To First Byte (TTFB), total page weight, total request count.
-- [ ] Add response header inspection: caching (`Cache-Control`, `ETag`), compression
-      (`Content-Encoding`), HTTP/2 support.
-- [ ] Integrate a headless browser (Playwright) to get real **Core Web Vitals**:
-      LCP, CLS, INP — `requests` + BeautifulSoup cannot measure render-blocking or
-      JS execution time.
+- [x] Add Time To First Byte (TTFB), total page weight, total request count.
+- [x] Add response header inspection: caching (`Cache-Control`, `ETag`), compression
+      (`Content-Encoding`). (HTTP/2 support detection skipped — `requests`/urllib3
+      doesn't reliably expose the negotiated protocol version; would need `httpx`.)
+- [x] Integrate a headless browser (Playwright) to get real **Core Web Vitals**:
+      LCP, CLS — `requests` + BeautifulSoup cannot measure render-blocking or
+      JS execution time. INP is approximated via a simulated click (real INP needs
+      genuine user interaction).
 - [ ] Optionally integrate Google PageSpeed Insights / Lighthouse API for a second,
       standardized performance score.
 
