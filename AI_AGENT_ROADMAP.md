@@ -107,11 +107,14 @@ Note: these are heuristics that indicate AI-search readiness; they don't guarant
 citation by any specific AI engine.
 
 ### Phase 4 — AI Agent Layer
-- [ ] Add an LLM call (Claude) that takes the structured findings from Phases 1–3
+LLM provider: **OpenAI API** (key supplied via `OPENAI_API_KEY` in the gitignored `.env`,
+same pattern as `PAGESPEED_API_KEY`).
+
+- [ ] Add an LLM call (OpenAI) that takes the structured findings from Phases 1–3
       and produces a prioritized, natural-language report (impact + fix, ranked).
-- [ ] Give the LLM tool-use access to: re-fetch a page, fetch a competitor URL,
-      query historical results from the DB — so it can reason across multiple
-      data points rather than a single static payload.
+- [ ] Give the LLM tool-use access (OpenAI function calling) to: re-fetch a page,
+      fetch a competitor URL, query historical results from the DB — so it can reason
+      across multiple data points rather than a single static payload.
 - [ ] Add a chat/Q&A interface backed by the latest crawl data ("why is my LCP bad",
       "how do I get cited by AI Overviews for this page").
 - [ ] Add competitor benchmarking: run the same analysis on 1–3 competitor URLs and
@@ -138,9 +141,11 @@ citation by any specific AI engine.
 - **Jobs**: introduce a task queue (Celery + Redis, or simpler RQ) once scheduled/
   recurring crawls are added — do not run multi-second crawls synchronously in a
   Flask request.
-- **LLM integration**: add an `agent.py` module wrapping the Claude API with
-  tool-use (fetch, compare, query-history) rather than a single prompt-and-response
-  call, so the agent can reason across data instead of just summarizing one payload.
+- **LLM integration**: add an `agent.py` module wrapping the OpenAI API (`openai`
+  Python SDK) with function calling (fetch, compare, query-history) rather than a
+  single prompt-and-response call, so the agent can reason across data instead of just
+  summarizing one payload. Keep the provider behind this one module so it can be
+  swapped later without touching the rest of the app.
 - **Frontend**: single consistent template + script, calling a single well-defined
   JSON API contract (`POST /analyze` → structured result; new `POST /ask` for the
   chat interface).
