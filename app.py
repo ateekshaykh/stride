@@ -30,13 +30,24 @@ class Website(db.Model):
     pagespeed_field_lcp = db.Column(db.Float)
     pagespeed_field_cls = db.Column(db.Float)
     pagespeed_field_inp = db.Column(db.Float)
+    seo_score = db.Column(db.Integer)
     slow_resources = db.relationship('SlowResource', backref='website', lazy=True)
+    seo_checks = db.relationship('SeoCheck', backref='website', lazy=True)
 
 
 class SlowResource(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     url = db.Column(db.String(255), nullable=False)
     load_time = db.Column(db.Float, nullable=False)
+    website_id = db.Column(db.Integer, db.ForeignKey('website.id'), nullable=False)
+
+
+class SeoCheck(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    check_id = db.Column(db.String(50), nullable=False)
+    label = db.Column(db.String(100), nullable=False)
+    status = db.Column(db.String(10), nullable=False)
+    detail = db.Column(db.Text)
     website_id = db.Column(db.Integer, db.ForeignKey('website.id'), nullable=False)
 
 
@@ -60,6 +71,7 @@ def analyze():
     vitals = result['coreWebVitals']
     pagespeed = result['pagespeed'] or {}
     field_metrics = pagespeed.get('fieldMetrics', {})
+    seo = result['seo']
     website = Website(
         url=url,
         load_time=result['loadTime'],
@@ -77,10 +89,19 @@ def analyze():
         pagespeed_field_lcp=field_metrics.get('lcp'),
         pagespeed_field_cls=field_metrics.get('cls'),
         pagespeed_field_inp=field_metrics.get('inp'),
+        seo_score=seo['score'],
     )
     db.session.add(website)
     for resource in result['slowResources']:
         db.session.add(SlowResource(url=resource['url'], load_time=resource['loadTime'], website=website))
+    for check in seo['checks']:
+        db.session.add(SeoCheck(
+            check_id=check['id'],
+            label=check['label'],
+            status=check['status'],
+            detail=check['detail'],
+            website=website,
+        ))
     db.session.commit()
 
     return jsonify(result)

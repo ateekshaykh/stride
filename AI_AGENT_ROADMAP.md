@@ -66,16 +66,23 @@ An agent that, given a URL:
 - [x] Integrate Google PageSpeed Insights API for a standardized performance score
       plus real-user (CrUX) field data — key lives in a gitignored `.env`.
 
-### Phase 2 — Classic SEO Checks
-- [ ] Title tag presence + length.
-- [ ] Meta description presence + length.
-- [ ] Canonical tag correctness.
-- [ ] Heading hierarchy (single `<h1>`, logical `<h2>`/`<h3>` nesting).
-- [ ] Image `alt` attribute coverage.
-- [ ] `robots.txt` and `sitemap.xml` presence/validity.
-- [ ] Mobile viewport meta tag.
-- [ ] Internal/external link health (broken link detection).
-- [ ] HTTPS enforcement.
+### Phase 2 — Classic SEO Checks — ✅ Done
+Implemented in `seo_checks.py`; each check is pass/warn/fail, rolled into an SEO score
+and persisted in the `seo_check` table.
+- [x] Title tag presence + length.
+- [x] Meta description presence + length.
+- [x] Canonical tag correctness.
+- [x] Heading hierarchy (single `<h1>`, logical `<h2>`/`<h3>` nesting).
+- [x] Image `alt` attribute coverage.
+- [x] `robots.txt` and `sitemap.xml` presence/validity.
+- [x] Mobile viewport meta tag.
+- [x] Internal/external link health (broken link detection) — samples the first 25
+      links; bot-block responses (401/403/429/999) are not counted as broken.
+- [x] HTTPS enforcement.
+
+Known follow-up: a full analysis of a busy page takes 1–2 minutes (PageSpeed ~26s,
+sequential resource fetching ~14s). Parallelising resource fetches and moving analysis
+to a background job is planned for Phase 5.
 
 ### Phase 3 — GEO / AEO Checks (new, AI-search-specific)
 These determine whether AI systems (ChatGPT, Perplexity, Google AI Overviews) can
