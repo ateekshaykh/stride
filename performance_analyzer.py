@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 
 from browser_metrics import measure_core_web_vitals
 from pagespeed_insights import get_pagespeed_report
+from geo_checks import run_geo_checks
 from seo_checks import run_seo_checks
 
 REQUEST_TIMEOUT = 10
@@ -74,7 +75,7 @@ def analyze_website(url):
     except Exception:
         # Headless browser unavailable or the page failed to render there;
         # the requests-based metrics above are still valid on their own.
-        core_web_vitals = {'lcp': None, 'cls': None, 'inp': None}
+        core_web_vitals = {'lcp': None, 'cls': None, 'inp': None, 'renderedWordCount': None}
 
     try:
         pagespeed = get_pagespeed_report(url)
@@ -82,6 +83,7 @@ def analyze_website(url):
         pagespeed = None
 
     seo = run_seo_checks(soup, response.url)
+    geo = run_geo_checks(soup, response.url, response.headers, core_web_vitals['renderedWordCount'])
 
     return {
         'loadTime': total_time,
@@ -94,4 +96,5 @@ def analyze_website(url):
         'coreWebVitals': core_web_vitals,
         'pagespeed': pagespeed,
         'seo': seo,
+        'geo': geo,
     }

@@ -54,6 +54,7 @@ def measure_core_web_vitals(url):
             page.wait_for_timeout(200)
 
             vitals = page.evaluate('() => window.__vitals')
+            rendered_words = len(page.inner_text('body').split())
         finally:
             browser.close()
 
@@ -61,4 +62,5 @@ def measure_core_web_vitals(url):
         'lcp': vitals.get('lcp'),
         'cls': vitals.get('cls'),
         'inp': vitals.get('maxEventDuration') or None,
+        'renderedWordCount': rendered_words,
     }

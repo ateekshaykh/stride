@@ -84,25 +84,27 @@ Known follow-up: a full analysis of a busy page takes 1–2 minutes (PageSpeed ~
 sequential resource fetching ~14s). Parallelising resource fetches and moving analysis
 to a background job is planned for Phase 5.
 
-### Phase 3 — GEO / AEO Checks (new, AI-search-specific)
+### Phase 3 — GEO / AEO Checks (new, AI-search-specific) — ✅ Done
 These determine whether AI systems (ChatGPT, Perplexity, Google AI Overviews) can
-and will cite the page.
+and will cite the page. Implemented in `geo_checks.py` (10 pass/warn/fail checks, rolled
+into a GEO score, persisted in the shared `check` table with `category='geo'`).
 
-- [ ] Check for `llms.txt` at the site root (emerging standard for AI-crawler guidance).
-- [ ] Check `robots.txt` rules for AI crawlers specifically: `GPTBot`, `PerplexityBot`,
+- [x] Check for `llms.txt` at the site root (soft-404 HTML pages are not counted).
+- [x] Check `robots.txt` rules for AI crawlers specifically: `GPTBot`, `PerplexityBot`,
       `ClaudeBot`, `CCBot`, `Google-Extended`.
-- [ ] Structured data validation: `Article`, `FAQPage`, `HowTo`, `Organization`,
-      `Product` schema.org JSON-LD.
-- [ ] Detect direct-answer content patterns: short, self-contained paragraphs near
-      the top of the page that directly answer a likely query (what AEO engines
-      prefer to extract/quote).
-- [ ] E-E-A-T signals: visible author name, author bio/credentials, publish/updated
-      dates, citations/external references.
-- [ ] Content freshness: last-modified date vs. content age.
-- [ ] Detect JS-only rendering that hides text content from non-JS crawlers
-      (server-rendered vs. client-rendered content check).
-- [ ] Q&A structure detection (FAQ blocks, question-style headings) — strongly
-      correlated with AEO citation.
+- [x] Structured data validation: `Article`, `FAQPage`, `HowTo`, `Organization`,
+      `Product` schema.org JSON-LD (handles `@graph`, lists, and invalid JSON).
+- [x] Detect direct-answer content patterns (heuristic: a 20-60 word paragraph among
+      the first few in the main content).
+- [x] E-E-A-T signals: author attribution, publish/updated dates, external references.
+      (Author bio/credentials not checked separately — hard to detect reliably.)
+- [x] Content freshness: newest in-page date vs. today (falls back to `Last-Modified`).
+- [x] Detect JS-only rendering: raw-HTML word count vs. word count after the headless
+      browser runs JavaScript.
+- [x] Q&A structure detection (question-style headings).
+
+Note: these are heuristics that indicate AI-search readiness; they don't guarantee
+citation by any specific AI engine.
 
 ### Phase 4 — AI Agent Layer
 - [ ] Add an LLM call (Claude) that takes the structured findings from Phases 1–3

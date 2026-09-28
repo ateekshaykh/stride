@@ -36,7 +36,9 @@ def get_pagespeed_report(url, strategy='mobile'):
     for api_key_name, out_key in FIELD_METRIC_KEYS.items():
         metric = experience_metrics.get(api_key_name)
         if metric and 'percentile' in metric:
-            field_metrics[out_key] = metric['percentile']
+            value = metric['percentile']
+            # The API reports CLS scaled by 100 (e.g. 3 means 0.03).
+            field_metrics[out_key] = value / 100 if out_key == 'cls' else value
 
     return {
         'performanceScore': round(score * 100) if score is not None else None,

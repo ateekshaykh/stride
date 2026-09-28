@@ -7,15 +7,15 @@ function escapeHtml(value) {
   return div.innerHTML;
 }
 
-function renderSeoChecks(seo) {
+function renderCheckSection(title, group) {
   const section = document.createElement('div');
   section.className = 'seo-section';
 
   const heading = document.createElement('h3');
-  heading.textContent = `SEO score: ${seo.score}/100`;
+  heading.textContent = `${title}: ${group.score}/100`;
   section.appendChild(heading);
 
-  seo.checks.forEach(check => {
+  group.checks.forEach(check => {
     const row = document.createElement('p');
     row.className = 'seo-check';
 
@@ -110,7 +110,10 @@ form.addEventListener('submit', async function (event) {
     }
 
     if (data.seo) {
-      resultDiv.appendChild(renderSeoChecks(data.seo));
+      resultDiv.appendChild(renderCheckSection('SEO score', data.seo));
+    }
+    if (data.geo) {
+      resultDiv.appendChild(renderCheckSection('GEO/AEO score (AI search readiness)', data.geo));
     }
   } catch (error) {
     resultDiv.innerHTML = `<p class="error">Error: ${escapeHtml(String(error))}</p>`;
