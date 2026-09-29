@@ -163,6 +163,56 @@ Flask process restarts (e.g. the debug reloader on a code change). Fine for loca
 personal use; would need Celery+Redis or similar if this ever runs as a real
 multi-user service.
 
+### Phase 6 — UI/UX Redesign & Branding — 📋 Planned (not started)
+The current UI is a single 700px centered card in `Courier New` on a wheat background,
+with all five tools (Analyze, Ask AI, Compare, Monitor, History) stacked in one long
+vertical scroll. It works, but reads like a form-submission demo, not a product.
+
+**Problems identified:**
+- Monospace font for everything; no visual hierarchy between headings, body text, data.
+- All five tools flowed one after another with no navigation — a visitor scrolls past
+  four sections they don't want to reach the one they need.
+- Results render as flat `<p>` tags: TTFB, scores, 20 individual checks, and AI
+  recommendations all look the same, with only a small colored badge distinguishing
+  pass/warn/fail.
+- Loading states are plain text swaps ("Analyzing...", "Thinking...", "Queued...") with
+  no spinner or progress indication, despite analyses often taking 60-120 seconds.
+- No responsive design considerations beyond the viewport meta tag; untested on mobile.
+- No dashboard/overview despite now having historical data, tracked URLs, and trends —
+  every tool is still a separate form+output pair.
+
+**Redesign direction:**
+- [ ] Tabbed or sidebar navigation instead of one long scroll: Analyze / Dashboard
+      (tracked URLs + trends) / Ask AI / Compare.
+- [ ] A proper results view: score gauges/rings for SEO/GEO/PageSpeed instead of plain
+      "65/100" text; grouped check cards with icons; collapsible sections for the 20
+      individual checks instead of a flat list.
+- [ ] A real font stack (system UI font or something like Inter) — monospace reserved
+      for actual code/URLs, not the whole page.
+- [ ] A line chart for History (score over time) instead of a text dump of past runs.
+- [ ] Chat rendered as proper message bubbles instead of a single textarea + static
+      answer block.
+- [ ] Verify mobile layout once restructured.
+
+Planned stack: keep server-rendered Flask + vanilla JS (matching the current
+architecture) but rebuilt with real CSS — no frontend framework pulled in unless a
+future decision changes that.
+
+**Branding:** the app has outgrown the name "Website Performance Analyzer" now that it
+covers SEO/GEO/AEO/AIO, not just performance. Candidate names discussed:
+
+| Name | Rationale |
+|---|---|
+| **Signal** / **SignalAI** (leading candidate) | "Signals" is the literal industry term for ranking/performance factors — on-the-nose without being cheesy, short, real word. |
+| Lumen / Lumen AI | Implies light/clarity/speed; short, brandable. |
+| Rankwell | Direct nod to search ranking; easy to say. |
+| CiteWorthy | Leans into the GEO/AEO angle (being citable by AI engines) specifically; distinctive but niche. |
+| Vitalis | From "Core Web Vitals" + Latin for "alive/vigorous." |
+| Aperture | Implies visibility/opening things up to inspection; generic enough to cover all four disciplines. |
+
+No name has been committed to yet. Once one is chosen, it needs to be reflected in the
+page `<title>`, the README, and the GitHub repo name/description.
+
 ---
 
 ## 4. Architecture Changes Required
@@ -199,3 +249,5 @@ multi-user service.
    static report tool.
 5. Phase 5 (autonomy/monitoring) — turns it into a product rather than a one-shot
    utility.
+6. Phase 6 (UI/UX redesign + branding) — makes it look and feel like the product the
+   first five phases actually built, and gives it a name to match.
