@@ -197,7 +197,20 @@ vertical scroll. It works, but reads like a form-submission demo, not a product.
 - [ ] A proper results view: score gauges/rings for SEO/GEO/PageSpeed instead of plain
       "65/100" text; grouped check cards with icons; collapsible sections for the 20
       individual checks instead of a flat list.
-- [ ] A line chart for History (score over time) instead of a text dump of past runs.
+- [x] A line chart for History (score over time) instead of a text dump of past runs.
+      Hand-rolled inline SVG (`renderHistoryChart()` in `main.js`) rather than pulling
+      in a charting library via CDN, to keep the app dependency-free — consistent with
+      the "no frontend framework" decision already made for Phase 6. Plots SEO/GEO/
+      PageSpeed as three lines on a shared 0-100 axis (load time is a different unit,
+      so it stays in the text list below rather than on the chart); each point has a
+      native `<title>` tooltip; a gap in a series (e.g. PageSpeed before a key was
+      configured) breaks the line there instead of connecting across missing data.
+      The exact-numbers text list stays underneath the chart for accessibility/
+      precision. Unit-tested the path-building math directly in Node (multi-point,
+      single-point, mid-series gap, all-null series, empty array) before checking it
+      visually; verified live with both a single data point and two real analyses of
+      the same URL, confirming the line and tooltips matched the underlying numbers
+      exactly.
 - [x] Chat rendered as proper message bubbles instead of a single textarea + static
       answer block. Went further than pure UI: the chat is now genuinely multi-turn —
       `agent.answer_question()` takes a `history` param and threads prior turns into

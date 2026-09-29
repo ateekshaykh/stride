@@ -34,6 +34,67 @@ function escapeHtml(value) {
   return div.innerHTML;
 }
 
+const HISTORY_CHART_SERIES = [
+  { key: 'seoScore', label: 'SEO', color: '#2563eb' },
+  { key: 'geoScore', label: 'GEO', color: '#7c3aed' },
+  { key: 'pagespeedScore', label: 'PageSpeed', color: '#ea580c' },
+];
+
+function renderHistoryChart(rows) {
+  const width = 600;
+  const height = 220;
+  const padding = { top: 10, right: 10, bottom: 10, left: 30 };
+  const innerWidth = width - padding.left - padding.right;
+  const innerHeight = height - padding.top - padding.bottom;
+  const n = rows.length;
+
+  const xFor = i => padding.left + (n === 1 ? innerWidth / 2 : (i / (n - 1)) * innerWidth);
+  const yFor = score => padding.top + innerHeight - (score / 100) * innerHeight;
+
+  const gridLines = [0, 25, 50, 75, 100].map(value => {
+    const y = yFor(value);
+    return `<line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" stroke="#e2e8f0" stroke-width="1" />` +
+      `<text x="${padding.left - 6}" y="${y + 3}" font-size="10" fill="#64748b" text-anchor="end">${value}</text>`;
+  }).join('');
+
+  const seriesSvg = HISTORY_CHART_SERIES.map(series => {
+    const points = rows
+      .map((row, i) => ({ i, value: row[series.key] }))
+      .filter(p => p.value != null);
+
+    if (points.length === 0) return '';
+
+    let pathData = '';
+    points.forEach((p, idx) => {
+      const command = idx > 0 && points[idx - 1].i === p.i - 1 ? 'L' : 'M';
+      pathData += `${command} ${xFor(p.i).toFixed(1)} ${yFor(p.value).toFixed(1)} `;
+    });
+
+    const circles = points.map(p => {
+      const row = rows[p.i];
+      const label = `${series.label}: ${p.value} (${row.analyzedAt || 'unknown date'})`;
+      return `<circle cx="${xFor(p.i).toFixed(1)}" cy="${yFor(p.value).toFixed(1)}" r="3.5" fill="${series.color}">` +
+        `<title>${escapeHtml(label)}</title></circle>`;
+    }).join('');
+
+    return `<path d="${pathData.trim()}" fill="none" stroke="${series.color}" stroke-width="2" />${circles}`;
+  }).join('');
+
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = `
+    <svg viewBox="0 0 ${width} ${height}" class="history-chart" role="img" aria-label="Score history chart">
+      ${gridLines}
+      ${seriesSvg}
+    </svg>
+    <div class="history-legend">
+      ${HISTORY_CHART_SERIES.map(series =>
+        `<span class="history-legend-item"><span class="history-legend-dot" style="background:${series.color}"></span>${series.label}</span>`
+      ).join('')}
+    </div>
+  `;
+  return wrapper;
+}
+
 function renderCheckSection(title, group) {
   const section = document.createElement('div');
   section.className = 'seo-section';
@@ -399,9 +460,16 @@ historyForm.addEventListener('submit', async function (event) {
       historyResultDiv.textContent = 'No analyses stored for this URL yet.';
       return;
     }
-    historyResultDiv.textContent = rows
+
+    historyResultDiv.innerHTML = '';
+    historyResultDiv.appendChild(renderHistoryChart(rows));
+
+    const list = document.createElement('div');
+    list.className = 'history-list';
+    list.textContent = rows
       .map(r => `${r.analyzedAt || '?'} — SEO ${scoreOrNa(r.seoScore)}, GEO ${scoreOrNa(r.geoScore)}, PageSpeed ${scoreOrNa(r.pagespeedScore)}, load ${r.loadTime.toFixed(2)}s`)
       .join('\n');
+    historyResultDiv.appendChild(list);
   } catch (error) {
     historyResultDiv.textContent = `Error: ${error}`;
   }
