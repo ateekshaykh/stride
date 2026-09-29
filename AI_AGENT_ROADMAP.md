@@ -106,19 +106,30 @@ into a GEO score, persisted in the shared `check` table with `category='geo'`).
 Note: these are heuristics that indicate AI-search readiness; they don't guarantee
 citation by any specific AI engine.
 
-### Phase 4 — AI Agent Layer
-LLM provider: **OpenAI API** (key supplied via `OPENAI_API_KEY` in the gitignored `.env`,
-same pattern as `PAGESPEED_API_KEY`).
+### Phase 4 — AI Agent Layer — ✅ Done
+LLM provider: **OpenAI API** (`gpt-4o-mini` by default, overridable via `OPENAI_MODEL`;
+key supplied via `OPENAI_API_KEY` in the gitignored `.env`, same pattern as
+`PAGESPEED_API_KEY`). All OpenAI calls live in `agent.py`.
 
-- [ ] Add an LLM call (OpenAI) that takes the structured findings from Phases 1–3
+- [x] Add an LLM call (OpenAI) that takes the structured findings from Phases 1–3
       and produces a prioritized, natural-language report (impact + fix, ranked).
-- [ ] Give the LLM tool-use access (OpenAI function calling) to: re-fetch a page,
-      fetch a competitor URL, query historical results from the DB — so it can reason
-      across multiple data points rather than a single static payload.
-- [ ] Add a chat/Q&A interface backed by the latest crawl data ("why is my LCP bad",
-      "how do I get cited by AI Overviews for this page").
-- [ ] Add competitor benchmarking: run the same analysis on 1–3 competitor URLs and
-      have the LLM produce a comparative summary.
+      Uses JSON mode; only recommends fixes for checks that actually warned/failed
+      (verified: it does not invent issues for checks that passed). Persisted in a
+      new `recommendation` table and shown under each analysis.
+- [x] Give the LLM tool-use access (OpenAI function calling) to query historical
+      results from the DB (`get_latest_analysis`, `list_recent_analyses`) via a new
+      `POST /ask` endpoint and a chat box in the UI. Verified: correctly answers from
+      real stored data for a known URL, and correctly says "no stored analysis" for
+      an unanalyzed one rather than guessing.
+- [x] Add a chat/Q&A interface backed by the latest crawl data — `POST /ask` + UI.
+- [x] Add competitor benchmarking: `POST /compare` (2-4 URLs) runs the same full
+      analysis on each and has the LLM produce a comparative summary. Verified
+      end-to-end in the browser.
+
+Not implemented: re-fetching a page or fetching a competitor URL as *tools* the model
+can call mid-conversation — `/compare` runs the analyses directly instead, which was
+simpler and avoids letting the chat agent trigger an expensive (1-2 min) analysis per
+message. Revisit if that becomes limiting.
 
 ### Phase 5 — Autonomy & Monitoring
 - [ ] Move analysis off the request thread into a background job queue (Celery/RQ)

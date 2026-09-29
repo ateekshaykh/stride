@@ -1,0 +1,180 @@
+import json
+import os
+
+from openai import OpenAI
+
+DEFAULT_MODEL = os.environ.get('OPENAI_MODEL', 'gpt-4o-mini')
+MAX_TOOL_ROUNDS = 4
+
+RECOMMENDATION_SYSTEM_PROMPT = """You are a website performance and SEO/GEO/AEO advisor.
+You are given structured analysis data for one web page: performance metrics, Core Web
+Vitals, a PageSpeed Insights score, classic SEO checks, and GEO/AEO (AI-search-readiness)
+checks, each already marked pass/warn/fail.
+
+Identify the most impactful problems and turn them into concrete, prioritized
+recommendations. Only base recommendations on checks that failed or warned in the data
+you were given — never invent an issue the data doesn't support, and never recommend
+fixing something that already passed.
+
+Respond ONLY with JSON in this exact shape:
+{"recommendations": [{"priority": 1, "issue": "...", "impact": "...", "fix": "..."}]}
+Order by priority (1 = most important). Return at most 8 items. If everything passed,
+return an empty list."""
+
+COMPARE_SYSTEM_PROMPT = """You are a website performance and SEO/GEO/AEO advisor. You are
+given summary metrics for two or more websites that were just analyzed. Write a short
+comparative summary (plain text, a few short paragraphs or a bullet list) explaining which
+site is ahead on performance, SEO, and AI-search-readiness (GEO/AEO), and what the
+trailing site(s) would need to fix to catch up. Only use the numbers given to you."""
+
+CHAT_SYSTEM_PROMPT = """You are a website performance and SEO/GEO/AEO advisor with access
+to this tool's analysis history through function calls. Always call a tool to look up real
+stored data before answering a question about a specific site; never invent metrics or
+scores. If no analysis exists yet for a URL the user asks about, say so and suggest they
+analyze it first instead of guessing."""
+
+TOOLS = [
+    {
+        'type': 'function',
+        'function': {
+            'name': 'get_latest_analysis',
+            'description': (
+                'Get the most recent stored analysis (performance metrics, SEO checks, '
+                'GEO/AEO checks, and recommendations) for a URL that was previously analyzed.'
+            ),
+            'parameters': {
+                'type': 'object',
+                'properties': {
+                    'url': {'type': 'string', 'description': 'The exact URL previously analyzed.'},
+                },
+                'required': ['url'],
+            },
+        },
+    },
+    {
+        'type': 'function',
+        'function': {
+            'name': 'list_recent_analyses',
+            'description': 'List the most recently analyzed URLs with their scores.',
+            'parameters': {
+                'type': 'object',
+                'properties': {
+                    'limit': {'type': 'integer', 'description': 'Max results, default 10, max 25.'},
+                },
+                'required': [],
+            },
+        },
+    },
+]
+
+_client = None
+_client_checked = False
+
+
+def _get_client():
+    global _client, _client_checked
+    if not _client_checked:
+        api_key = os.environ.get('OPENAI_API_KEY')
+        _client = OpenAI(api_key=api_key) if api_key else None
+        _client_checked = True
+    return _client
+
+
+def is_configured():
+    return _get_client() is not None
+
+
+def generate_recommendations(url, analysis):
+    client = _get_client()
+    if client is None:
+        return None
+
+    payload = {
+        'url': url,
+        'performance': {
+            'ttfb': analysis['ttfb'],
+            'loadTime': analysis['loadTime'],
+            'pageWeight': analysis['pageWeight'],
+            'totalWeight': analysis['totalWeight'],
+            'requestCount': analysis['requestCount'],
+            'coreWebVitals': analysis['coreWebVitals'],
+            'pagespeed': analysis['pagespeed'],
+            'slowResources': analysis['slowResources'],
+        },
+        'seo': analysis['seo'],
+        'geo': analysis['geo'],
+    }
+
+    try:
+        response = client.chat.completions.create(
+            model=DEFAULT_MODEL,
+            messages=[
+                {'role': 'system', 'content': RECOMMENDATION_SYSTEM_PROMPT},
+                {'role': 'user', 'content': json.dumps(payload, default=str)},
+            ],
+            response_format={'type': 'json_object'},
+            temperature=0.2,
+        )
+        data = json.loads(response.choices[0].message.content)
+    except Exception:
+        return None
+
+    recommendations = data.get('recommendations')
+    return recommendations if isinstance(recommendations, list) else []
+
+
+def compare_websites(summaries):
+    client = _get_client()
+    if client is None:
+        return None
+
+    try:
+        response = client.chat.completions.create(
+            model=DEFAULT_MODEL,
+            messages=[
+                {'role': 'system', 'content': COMPARE_SYSTEM_PROMPT},
+                {'role': 'user', 'content': json.dumps(summaries, default=str)},
+            ],
+            temperature=0.3,
+        )
+        return response.choices[0].message.content
+    except Exception:
+        return None
+
+
+def answer_question(question, tool_impls):
+    client = _get_client()
+    if client is None:
+        return "The AI agent isn't configured (no OPENAI_API_KEY set)."
+
+    messages = [
+        {'role': 'system', 'content': CHAT_SYSTEM_PROMPT},
+        {'role': 'user', 'content': question},
+    ]
+
+    for _ in range(MAX_TOOL_ROUNDS):
+        try:
+            response = client.chat.completions.create(model=DEFAULT_MODEL, messages=messages, tools=TOOLS)
+        except Exception as exc:
+            return f"The AI agent hit an error: {exc}"
+
+        message = response.choices[0].message
+        if not message.tool_calls:
+            return message.content
+
+        messages.append(message)
+        for tool_call in message.tool_calls:
+            name = tool_call.function.name
+            try:
+                args = json.loads(tool_call.function.arguments or '{}')
+            except ValueError:
+                args = {}
+            impl = tool_impls.get(name)
+            result = impl(**args) if impl else {'error': f'Unknown tool {name}'}
+            messages.append({
+                'role': 'tool',
+                'tool_call_id': tool_call.id,
+                'content': json.dumps(result, default=str),
+            })
+
+    return "I wasn't able to finish looking that up in time — try rephrasing your question."

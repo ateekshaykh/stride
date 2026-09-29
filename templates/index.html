@@ -14,7 +14,7 @@
     }
 
     .container {
-      max-width: 600px;
+      max-width: 700px;
       margin: 50px auto;
       padding: 20px;
       background-color: #fff;
@@ -105,6 +105,58 @@
     .badge-pass { background-color: #2e7d32; }
     .badge-warn { background-color: #b26a00; }
     .badge-fail { background-color: #b00020; }
+
+    .recommendations {
+      margin-top: 20px;
+      text-align: left;
+      border-top: 1px solid #ddd;
+    }
+
+    .recommendation {
+      margin: 10px 0;
+      font-size: 14px;
+    }
+
+    .recommendation .fix {
+      color: #444;
+    }
+
+    .agent-section {
+      margin-top: 40px;
+      text-align: left;
+      border-top: 2px solid #ccc;
+      padding-top: 10px;
+    }
+
+    .agent-section textarea,
+    .agent-section input[type="text"] {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px;
+      margin-bottom: 10px;
+      border: 1px solid #ccc;
+      border-radius: 5px;
+      font-family: inherit;
+    }
+
+    .agent-section button {
+      padding: 10px 20px;
+      background-color: #007bff;
+      color: #fff;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .agent-section button:hover {
+      background-color: #0056b3;
+    }
+
+    #chatAnswer, #compareResult {
+      margin-top: 10px;
+      font-size: 14px;
+      white-space: pre-wrap;
+    }
   </style>
 </head>
 <body>
@@ -117,6 +169,26 @@
     </form>
 
     <div id="result"></div>
+
+    <div class="agent-section">
+      <h2>Ask the AI agent</h2>
+      <p>Ask about a URL you've already analyzed above.</p>
+      <form id="chatForm">
+        <input type="text" id="chatQuestion" placeholder="e.g. Why is the LCP bad on https://example.com?">
+        <button type="submit">Ask</button>
+      </form>
+      <div id="chatAnswer"></div>
+    </div>
+
+    <div class="agent-section">
+      <h2>Compare websites</h2>
+      <p>Enter 2-4 URLs, comma-separated. Each will be fully analyzed, so this can take a few minutes.</p>
+      <form id="compareForm">
+        <input type="text" id="compareUrls" placeholder="https://a.com, https://b.com">
+        <button type="submit">Compare</button>
+      </form>
+      <div id="compareResult"></div>
+    </div>
   </div>
 
   <script src="{{ url_for('static', filename='js/main.js') }}"></script>

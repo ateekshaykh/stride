@@ -34,6 +34,43 @@ function renderCheckSection(title, group) {
   return section;
 }
 
+function renderRecommendations(recommendations) {
+  const section = document.createElement('div');
+  section.className = 'recommendations';
+
+  const heading = document.createElement('h3');
+  heading.textContent = 'AI recommendations';
+  section.appendChild(heading);
+
+  if (!recommendations || recommendations.length === 0) {
+    const empty = document.createElement('p');
+    empty.textContent = 'No recommendations (either everything passed, or the AI agent is not configured — set OPENAI_API_KEY).';
+    section.appendChild(empty);
+    return section;
+  }
+
+  recommendations
+    .slice()
+    .sort((a, b) => (a.priority || 0) - (b.priority || 0))
+    .forEach(rec => {
+      const item = document.createElement('div');
+      item.className = 'recommendation';
+
+      const issue = document.createElement('p');
+      issue.innerHTML = `<strong>${rec.priority}. ${escapeHtml(rec.issue || '')}</strong> — ${escapeHtml(rec.impact || '')}`;
+
+      const fix = document.createElement('p');
+      fix.className = 'fix';
+      fix.textContent = `Fix: ${rec.fix || ''}`;
+
+      item.appendChild(issue);
+      item.appendChild(fix);
+      section.appendChild(item);
+    });
+
+  return section;
+}
+
 function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -115,7 +152,59 @@ form.addEventListener('submit', async function (event) {
     if (data.geo) {
       resultDiv.appendChild(renderCheckSection('GEO/AEO score (AI search readiness)', data.geo));
     }
+    resultDiv.appendChild(renderRecommendations(data.recommendations));
   } catch (error) {
     resultDiv.innerHTML = `<p class="error">Error: ${escapeHtml(String(error))}</p>`;
+  }
+});
+
+const chatForm = document.getElementById('chatForm');
+const chatAnswerDiv = document.getElementById('chatAnswer');
+
+chatForm.addEventListener('submit', async function (event) {
+  event.preventDefault();
+  const question = document.getElementById('chatQuestion').value.trim();
+  if (!question) return;
+
+  chatAnswerDiv.textContent = 'Thinking...';
+  try {
+    const response = await fetch('/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question })
+    });
+    const data = await response.json();
+    chatAnswerDiv.textContent = response.ok ? data.answer : (data.error || `Error: ${response.status}`);
+  } catch (error) {
+    chatAnswerDiv.textContent = `Error: ${error}`;
+  }
+});
+
+const compareForm = document.getElementById('compareForm');
+const compareResultDiv = document.getElementById('compareResult');
+
+compareForm.addEventListener('submit', async function (event) {
+  event.preventDefault();
+  const urls = document.getElementById('compareUrls').value.split(',').map(u => u.trim()).filter(Boolean);
+
+  compareResultDiv.textContent = 'Analyzing all sites, this can take a few minutes...';
+  try {
+    const response = await fetch('/compare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ urls })
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      compareResultDiv.textContent = data.error || `Error: ${response.status}`;
+      return;
+    }
+
+    const scoreLines = data.results.map(r =>
+      `${r.url} — SEO ${r.result.seo.score}, GEO ${r.result.geo.score}, PageSpeed ${(r.result.pagespeed && r.result.pagespeed.performanceScore) ?? 'n/a'}`
+    ).join('\n');
+    compareResultDiv.textContent = `${scoreLines}\n\n${data.summary || ''}`;
+  } catch (error) {
+    compareResultDiv.textContent = `Error: ${error}`;
   }
 });
