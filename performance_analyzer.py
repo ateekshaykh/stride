@@ -79,8 +79,10 @@ def analyze_website(url):
 
     try:
         pagespeed = get_pagespeed_report(url)
-    except requests.RequestException:
-        pagespeed = None
+    except requests.RequestException as exc:
+        # Distinct from get_pagespeed_report() returning None (no API key
+        # configured) — this means the key IS set but the call itself failed.
+        pagespeed = {'error': f'PageSpeed Insights request failed: {exc}'}
 
     seo = run_seo_checks(soup, response.url)
     geo = run_geo_checks(soup, response.url, response.headers, core_web_vitals['renderedWordCount'])

@@ -131,13 +131,37 @@ can call mid-conversation — `/compare` runs the analyses directly instead, whi
 simpler and avoids letting the chat agent trigger an expensive (1-2 min) analysis per
 message. Revisit if that becomes limiting.
 
-### Phase 5 — Autonomy & Monitoring
-- [ ] Move analysis off the request thread into a background job queue (Celery/RQ)
-      — real analysis (multiple resources + optional headless rendering) is slow.
-- [ ] Add scheduled recurring crawls per tracked URL (daily/weekly).
-- [ ] Add trend/diff view: score over time, regressions flagged automatically.
-- [ ] Add alerting (email/webhook) when a tracked page's score drops or a check
-      starts failing.
+### Phase 5 — Autonomy & Monitoring — ✅ Done
+Job queue: **lightweight in-process** (Python `ThreadPoolExecutor`), not Celery/Redis —
+deliberate deviation, chosen to avoid requiring a separately installed/run Redis server
+and worker process for a project this size. Scheduler: **APScheduler** (in-process, no
+external service). Alerting: **webhook only** (no email/SMTP credentials needed).
+
+- [x] Move analysis off the request thread into a background job queue. `POST
+      /analyze` and `POST /compare` now return `{jobId, status}` immediately (202);
+      the frontend polls `GET /jobs/<id>` every 2s. Verified: polled a real job
+      through queued → running → done, and the rendered result matched the old
+      synchronous response exactly.
+- [x] Add scheduled recurring crawls per tracked URL (daily/weekly) — `TrackedUrl`
+      model + `POST /tracked`, `GET /tracked`, `DELETE /tracked/<id>`,
+      `POST /tracked/<id>/run-now`, plus an APScheduler job that checks hourly for
+      URLs due for a crawl. Verified end-to-end: tracked a URL, ran it manually,
+      confirmed `last_run_at` updated and a new score appeared in its history.
+- [x] Add trend/diff view: `GET /history?url=` returns every past analysis of a URL
+      (scores + load time over time); the tracked-URL list also shows recent score
+      history inline.
+- [x] Add regression detection + webhook alerting: `_detect_regression()` flags a
+      >5-point drop in SEO/GEO/PageSpeed score, or any check that flipped from pass
+      to warn/fail since the previous run. On a regression, a JSON payload POSTs to
+      the tracked URL's webhook (or the `ALERT_WEBHOOK_URL` `.env` fallback).
+      Verified with a local receiver: confirmed the exact payload arrives for a
+      score-drop case and a check-regression case, and that a small/no change does
+      *not* fire.
+
+Known limitation: the in-process job queue means queued/running jobs are lost if the
+Flask process restarts (e.g. the debug reloader on a code change). Fine for local/
+personal use; would need Celery+Redis or similar if this ever runs as a real
+multi-user service.
 
 ---
 
@@ -149,9 +173,10 @@ message. Revisit if that becomes limiting.
 - **Rendering**: add Playwright (or Selenium as fallback) for real browser metrics —
   BeautifulSoup + `requests` alone cannot capture Core Web Vitals or JS-rendered
   content.
-- **Jobs**: introduce a task queue (Celery + Redis, or simpler RQ) once scheduled/
-  recurring crawls are added — do not run multi-second crawls synchronously in a
-  Flask request.
+- **Jobs**: a `ThreadPoolExecutor`-backed `Job` table handles async `/analyze` and
+  `/compare`; APScheduler handles recurring `TrackedUrl` crawls. Multi-second crawls
+  no longer block a Flask request. If this ever needs to run as a real multi-user
+  service, swap in Celery + Redis (or RQ) behind the same `Job` interface.
 - **LLM integration**: add an `agent.py` module wrapping the OpenAI API (`openai`
   Python SDK) with function calling (fetch, compare, query-history) rather than a
   single prompt-and-response call, so the agent can reason across data instead of just

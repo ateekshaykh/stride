@@ -152,10 +152,39 @@
       background-color: #0056b3;
     }
 
-    #chatAnswer, #compareResult {
+    #chatAnswer, #compareResult, #historyResult {
       margin-top: 10px;
       font-size: 14px;
       white-space: pre-wrap;
+    }
+
+    select {
+      padding: 10px;
+      margin-bottom: 10px;
+      border: 1px solid #ccc;
+      border-radius: 5px;
+      font-family: inherit;
+    }
+
+    #trackedList {
+      margin-top: 10px;
+      font-size: 14px;
+    }
+
+    .tracked-row {
+      border-top: 1px solid #eee;
+      padding: 10px 0;
+    }
+
+    .tracked-row button {
+      margin-right: 10px;
+      margin-top: 6px;
+      padding: 6px 14px;
+      background-color: #007bff;
+      color: #fff;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
     }
   </style>
 </head>
@@ -188,6 +217,33 @@
         <button type="submit">Compare</button>
       </form>
       <div id="compareResult"></div>
+    </div>
+
+    <div class="agent-section">
+      <h2>Monitoring</h2>
+      <p>Track a URL to have it re-analyzed automatically (daily/weekly). If a score drops
+        or a check regresses, a webhook alert is sent (per-URL, or a global
+        <code>ALERT_WEBHOOK_URL</code> fallback from <code>.env</code>).</p>
+      <form id="trackForm">
+        <input type="text" id="trackUrl" placeholder="https://example.com">
+        <select id="trackFrequency">
+          <option value="daily">Daily</option>
+          <option value="weekly">Weekly</option>
+        </select>
+        <input type="text" id="trackWebhook" placeholder="Webhook URL (optional, overrides the .env default)">
+        <button type="submit">Track</button>
+      </form>
+      <div id="trackedList"></div>
+    </div>
+
+    <div class="agent-section">
+      <h2>History</h2>
+      <p>See every past analysis of a URL (score over time).</p>
+      <form id="historyForm">
+        <input type="text" id="historyUrl" placeholder="https://example.com">
+        <button type="submit">Show history</button>
+      </form>
+      <div id="historyResult"></div>
     </div>
   </div>
 

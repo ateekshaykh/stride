@@ -77,16 +77,29 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+async function pollJob(jobId, { intervalMs = 2000, timeoutMs = 360000 } = {}) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const response = await fetch(`/jobs/${jobId}`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Error: ${response.status}`);
+    if (data.status === 'done') return data.result;
+    if (data.status === 'error') throw new Error(data.error || 'Analysis failed.');
+    await new Promise(resolve => setTimeout(resolve, intervalMs));
+  }
+  throw new Error('Timed out waiting for the analysis to finish.');
+}
+
 form.addEventListener('submit', async function (event) {
   event.preventDefault();
 
   const formData = new FormData(form);
   const url = formData.get('param_name');
 
-  resultDiv.innerHTML = 'Analyzing...';
+  resultDiv.innerHTML = 'Queued...';
 
   try {
-    const response = await fetch('/analyze', {
+    const queueResponse = await fetch('/analyze', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
@@ -94,12 +107,15 @@ form.addEventListener('submit', async function (event) {
       body: JSON.stringify({ param_name: url })
     });
 
-    const data = await response.json();
+    const queueData = await queueResponse.json();
 
-    if (!response.ok) {
-      resultDiv.innerHTML = `<p class="error">${escapeHtml(data.error || `Error: ${response.status}`)}</p>`;
+    if (!queueResponse.ok) {
+      resultDiv.innerHTML = `<p class="error">${escapeHtml(queueData.error || `Error: ${queueResponse.status}`)}</p>`;
       return;
     }
+
+    resultDiv.innerHTML = 'Analyzing...';
+    const data = await pollJob(queueData.jobId);
 
     const headers = data.headers || {};
     const vitals = data.coreWebVitals || {};
@@ -107,7 +123,9 @@ form.addEventListener('submit', async function (event) {
     const fieldMetrics = (pagespeed && pagespeed.fieldMetrics) || {};
 
     let pagespeedHtml = '<p>PageSpeed Insights: not configured (no PAGESPEED_API_KEY set)</p>';
-    if (pagespeed) {
+    if (pagespeed && pagespeed.error) {
+      pagespeedHtml = `<p>PageSpeed Insights: request failed (${escapeHtml(pagespeed.error)})</p>`;
+    } else if (pagespeed) {
       pagespeedHtml = `
         <p>PageSpeed performance score: ${pagespeed.performanceScore != null ? pagespeed.performanceScore + '/100' : 'unavailable'}</p>
         <p>Real-user LCP: ${fieldMetrics.lcp != null ? fieldMetrics.lcp + 'ms' : 'no field data'}</p>
@@ -187,18 +205,21 @@ compareForm.addEventListener('submit', async function (event) {
   event.preventDefault();
   const urls = document.getElementById('compareUrls').value.split(',').map(u => u.trim()).filter(Boolean);
 
-  compareResultDiv.textContent = 'Analyzing all sites, this can take a few minutes...';
+  compareResultDiv.textContent = 'Queued...';
   try {
-    const response = await fetch('/compare', {
+    const queueResponse = await fetch('/compare', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ urls })
     });
-    const data = await response.json();
-    if (!response.ok) {
-      compareResultDiv.textContent = data.error || `Error: ${response.status}`;
+    const queueData = await queueResponse.json();
+    if (!queueResponse.ok) {
+      compareResultDiv.textContent = queueData.error || `Error: ${queueResponse.status}`;
       return;
     }
+
+    compareResultDiv.textContent = 'Analyzing all sites, this can take a few minutes...';
+    const data = await pollJob(queueData.jobId);
 
     const scoreLines = data.results.map(r =>
       `${r.url} — SEO ${r.result.seo.score}, GEO ${r.result.geo.score}, PageSpeed ${(r.result.pagespeed && r.result.pagespeed.performanceScore) ?? 'n/a'}`
@@ -208,3 +229,126 @@ compareForm.addEventListener('submit', async function (event) {
     compareResultDiv.textContent = `Error: ${error}`;
   }
 });
+
+const trackForm = document.getElementById('trackForm');
+const trackedListDiv = document.getElementById('trackedList');
+const historyForm = document.getElementById('historyForm');
+const historyResultDiv = document.getElementById('historyResult');
+
+function scoreOrNa(value) {
+  return value == null ? 'n/a' : value;
+}
+
+async function loadTrackedUrls() {
+  trackedListDiv.textContent = 'Loading...';
+  try {
+    const response = await fetch('/tracked');
+    const tracked = await response.json();
+    if (!response.ok) {
+      trackedListDiv.textContent = tracked.error || `Error: ${response.status}`;
+      return;
+    }
+    if (tracked.length === 0) {
+      trackedListDiv.textContent = 'No URLs tracked yet.';
+      return;
+    }
+
+    trackedListDiv.innerHTML = '';
+    tracked.forEach(t => {
+      const row = document.createElement('div');
+      row.className = 'tracked-row';
+
+      const latest = t.scoreHistory[t.scoreHistory.length - 1];
+      const historyText = t.scoreHistory
+        .map(h => `${scoreOrNa(h.seoScore)}/${scoreOrNa(h.geoScore)}/${scoreOrNa(h.pagespeedScore)}`)
+        .join('  →  ');
+
+      const info = document.createElement('p');
+      info.innerHTML = `<strong>${escapeHtml(t.url)}</strong> (${escapeHtml(t.frequency)})` +
+        `<br>Last run: ${t.lastRunAt ? escapeHtml(t.lastRunAt) : 'never'}` +
+        (latest ? `<br>Latest SEO/GEO/PageSpeed: ${scoreOrNa(latest.seoScore)} / ${scoreOrNa(latest.geoScore)} / ${scoreOrNa(latest.pagespeedScore)}` : '') +
+        (t.scoreHistory.length > 1 ? `<br>History (SEO/GEO/PageSpeed): ${escapeHtml(historyText)}` : '');
+      row.appendChild(info);
+
+      const runNowBtn = document.createElement('button');
+      runNowBtn.type = 'button';
+      runNowBtn.textContent = 'Run now';
+      runNowBtn.addEventListener('click', async () => {
+        runNowBtn.disabled = true;
+        runNowBtn.textContent = 'Running...';
+        try {
+          await fetch(`/tracked/${t.id}/run-now`, { method: 'POST' });
+          setTimeout(loadTrackedUrls, 15000);
+        } finally {
+          runNowBtn.disabled = false;
+          runNowBtn.textContent = 'Run now';
+        }
+      });
+
+      const untrackBtn = document.createElement('button');
+      untrackBtn.type = 'button';
+      untrackBtn.textContent = 'Untrack';
+      untrackBtn.addEventListener('click', async () => {
+        await fetch(`/tracked/${t.id}`, { method: 'DELETE' });
+        loadTrackedUrls();
+      });
+
+      row.appendChild(runNowBtn);
+      row.appendChild(untrackBtn);
+      trackedListDiv.appendChild(row);
+    });
+  } catch (error) {
+    trackedListDiv.textContent = `Error: ${error}`;
+  }
+}
+
+trackForm.addEventListener('submit', async function (event) {
+  event.preventDefault();
+  const url = document.getElementById('trackUrl').value.trim();
+  const frequency = document.getElementById('trackFrequency').value;
+  const webhookUrl = document.getElementById('trackWebhook').value.trim();
+
+  try {
+    const response = await fetch('/tracked', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, frequency, webhookUrl })
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      alert(data.error || `Error: ${response.status}`);
+      return;
+    }
+    document.getElementById('trackUrl').value = '';
+    document.getElementById('trackWebhook').value = '';
+    loadTrackedUrls();
+  } catch (error) {
+    alert(`Error: ${error}`);
+  }
+});
+
+historyForm.addEventListener('submit', async function (event) {
+  event.preventDefault();
+  const url = document.getElementById('historyUrl').value.trim();
+
+  historyResultDiv.textContent = 'Loading...';
+  try {
+    const response = await fetch(`/history?url=${encodeURIComponent(url)}`);
+    const rows = await response.json();
+    if (!response.ok) {
+      historyResultDiv.textContent = rows.error || `Error: ${response.status}`;
+      return;
+    }
+    if (rows.length === 0) {
+      historyResultDiv.textContent = 'No analyses stored for this URL yet.';
+      return;
+    }
+    historyResultDiv.textContent = rows
+      .map(r => `${r.analyzedAt || '?'} — SEO ${scoreOrNa(r.seoScore)}, GEO ${scoreOrNa(r.geoScore)}, PageSpeed ${scoreOrNa(r.pagespeedScore)}, load ${r.loadTime.toFixed(2)}s`)
+      .join('\n');
+  } catch (error) {
+    historyResultDiv.textContent = `Error: ${error}`;
+  }
+});
+
+loadTrackedUrls();
