@@ -142,15 +142,16 @@ def compare_websites(summaries):
         return None
 
 
-def answer_question(question, tool_impls):
+def answer_question(question, tool_impls, history=None):
     client = _get_client()
     if client is None:
         return "The AI agent isn't configured (no OPENAI_API_KEY set)."
 
-    messages = [
-        {'role': 'system', 'content': CHAT_SYSTEM_PROMPT},
-        {'role': 'user', 'content': question},
-    ]
+    messages = [{'role': 'system', 'content': CHAT_SYSTEM_PROMPT}]
+    for turn in (history or []):
+        if turn.get('role') in ('user', 'assistant') and turn.get('content'):
+            messages.append({'role': turn['role'], 'content': turn['content']})
+    messages.append({'role': 'user', 'content': question})
 
     for _ in range(MAX_TOOL_ROUNDS):
         try:

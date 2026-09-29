@@ -204,24 +204,53 @@ form.addEventListener('submit', async function (event) {
 });
 
 const chatForm = document.getElementById('chatForm');
-const chatAnswerDiv = document.getElementById('chatAnswer');
+const chatMessagesDiv = document.getElementById('chatMessages');
+const chatHistory = [];
+
+function appendChatBubble(role, text) {
+  const empty = chatMessagesDiv.querySelector('.chat-empty');
+  if (empty) empty.remove();
+
+  const bubble = document.createElement('div');
+  bubble.className = `chat-bubble chat-bubble-${role}`;
+  bubble.textContent = text;
+  chatMessagesDiv.appendChild(bubble);
+  chatMessagesDiv.scrollTop = chatMessagesDiv.scrollHeight;
+  return bubble;
+}
 
 chatForm.addEventListener('submit', async function (event) {
   event.preventDefault();
-  const question = document.getElementById('chatQuestion').value.trim();
+  const questionInput = document.getElementById('chatQuestion');
+  const question = questionInput.value.trim();
   if (!question) return;
 
-  chatAnswerDiv.textContent = 'Thinking...';
+  appendChatBubble('user', question);
+  questionInput.value = '';
+  const pendingBubble = appendChatBubble('assistant', 'Thinking...');
+  pendingBubble.classList.add('chat-bubble-pending');
+
   try {
     const response = await fetch('/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question })
+      body: JSON.stringify({ question, history: chatHistory })
     });
     const data = await response.json();
-    chatAnswerDiv.textContent = response.ok ? data.answer : (data.error || `Error: ${response.status}`);
+
+    if (!response.ok) {
+      pendingBubble.className = 'chat-bubble chat-bubble-error';
+      pendingBubble.textContent = data.error || `Error: ${response.status}`;
+      return;
+    }
+
+    pendingBubble.className = 'chat-bubble chat-bubble-assistant';
+    pendingBubble.textContent = data.answer;
+    chatHistory.push({ role: 'user', content: question });
+    chatHistory.push({ role: 'assistant', content: data.answer });
   } catch (error) {
-    chatAnswerDiv.textContent = `Error: ${error}`;
+    pendingBubble.className = 'chat-bubble chat-bubble-error';
+    pendingBubble.textContent = `Error: ${error}`;
   }
 });
 

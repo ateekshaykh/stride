@@ -198,8 +198,18 @@ vertical scroll. It works, but reads like a form-submission demo, not a product.
       "65/100" text; grouped check cards with icons; collapsible sections for the 20
       individual checks instead of a flat list.
 - [ ] A line chart for History (score over time) instead of a text dump of past runs.
-- [ ] Chat rendered as proper message bubbles instead of a single textarea + static
-      answer block.
+- [x] Chat rendered as proper message bubbles instead of a single textarea + static
+      answer block. Went further than pure UI: the chat is now genuinely multi-turn —
+      `agent.answer_question()` takes a `history` param and threads prior turns into
+      the OpenAI messages array (only user/assistant text, not intermediate tool-call
+      messages, to keep it simple and bounded); `/ask` accepts and sanitizes a
+      `history` array from the client (capped to last 20 entries); the frontend keeps
+      an in-memory `chatHistory` array and sends it with each question. Without this,
+      bubbles would have been a cosmetic layer over what was still independent,
+      memory-less Q&A per message. Verified live: told it "My name is Atik", then
+      asked "What is my name?" in a separate request — it correctly recalled it — and
+      confirmed a tool-calling question (real SEO score lookup) still works
+      correctly alongside history.
 - [ ] Verify mobile layout once restructured.
 
 Planned stack: keep server-rendered Flask + vanilla JS (matching the current

@@ -290,14 +290,23 @@ def _list_recent_analyses(limit=10):
 
 @app.route('/ask', methods=['POST'])
 def ask():
-    question = (request.get_json(silent=True) or {}).get('question', '').strip()
+    data = request.get_json(silent=True) or {}
+    question = (data.get('question') or '').strip()
     if not question:
         return jsonify({'error': 'Please provide a question.'}), 400
+
+    raw_history = data.get('history') or []
+    history = [
+        {'role': turn.get('role'), 'content': turn.get('content')}
+        for turn in raw_history
+        if isinstance(turn, dict) and turn.get('role') in ('user', 'assistant')
+        and isinstance(turn.get('content'), str)
+    ][-20:]
 
     answer = agent.answer_question(question, {
         'get_latest_analysis': _get_latest_analysis,
         'list_recent_analyses': _list_recent_analyses,
-    })
+    }, history=history)
     return jsonify({'answer': answer})
 
 
