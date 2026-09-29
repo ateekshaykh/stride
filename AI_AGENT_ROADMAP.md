@@ -194,9 +194,20 @@ vertical scroll. It works, but reads like a form-submission demo, not a product.
       Verified in the browser: all four tabs switch correctly, existing
       functionality (analyze, chat, tracked-URL list, history) still works
       unchanged, and the 2x2 mobile tab layout doesn't break.
-- [ ] A proper results view: score gauges/rings for SEO/GEO/PageSpeed instead of plain
-      "65/100" text; grouped check cards with icons; collapsible sections for the 20
-      individual checks instead of a flat list.
+- [x] Score gauges/rings for SEO/GEO/PageSpeed instead of plain "65/100" text.
+      `buildScoreRing()`/`renderScoreRings()` in `main.js` draw a hand-rolled inline
+      SVG donut per score (no charting library), color-coded green/amber/red at the
+      80/50 thresholds (matching the existing pass/warn/fail badge colors), sitting
+      as a row above the detailed stats. A score of `null` (e.g. PageSpeed with no
+      API key configured) renders as a muted gray ring reading "N/A" rather than a
+      misleading 0. The old score-in-heading text ("SEO score: 60/100") was removed
+      from the check-list headings since it's now redundant with the ring above.
+      Math (circumference/offset/color at every threshold boundary, null, and
+      out-of-range clamping) was unit-tested in Node before checking it visually;
+      verified live against a real analysis showing SEO 60 and GEO 55 as amber
+      partial rings and PageSpeed 100 as a full green ring.
+- [ ] Grouped check cards with icons; collapsible sections for the 20 individual
+      checks instead of a flat list.
 - [x] A line chart for History (score over time) instead of a text dump of past runs.
       Hand-rolled inline SVG (`renderHistoryChart()` in `main.js`) rather than pulling
       in a charting library via CDN, to keep the app dependency-free — consistent with

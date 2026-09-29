@@ -95,12 +95,51 @@ function renderHistoryChart(rows) {
   return wrapper;
 }
 
+function scoreRingColor(score) {
+  if (score == null) return '#cbd5e1';
+  if (score >= 80) return '#16a34a';
+  if (score >= 50) return '#d97706';
+  return '#dc2626';
+}
+
+function buildScoreRing(label, score) {
+  const radius = 42;
+  const circumference = 2 * Math.PI * radius;
+  const pct = score == null ? 0 : Math.max(0, Math.min(100, score));
+  const offset = circumference * (1 - pct / 100);
+  const color = scoreRingColor(score);
+  const displayValue = score == null ? 'N/A' : String(score);
+
+  const wrap = document.createElement('div');
+  wrap.className = 'score-ring-wrap';
+  wrap.innerHTML = `
+    <svg viewBox="0 0 100 100" class="score-ring" role="img" aria-label="${escapeHtml(label)} score: ${escapeHtml(displayValue)}">
+      <circle cx="50" cy="50" r="${radius}" fill="none" stroke="#e2e8f0" stroke-width="10" />
+      <circle cx="50" cy="50" r="${radius}" fill="none" stroke="${color}" stroke-width="10"
+        stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"
+        stroke-linecap="round" transform="rotate(-90 50 50)" />
+      <text x="50" y="57" text-anchor="middle" font-size="24" font-weight="700" fill="#1e293b">${escapeHtml(displayValue)}</text>
+    </svg>
+    <div class="score-ring-label">${escapeHtml(label)}</div>
+  `;
+  return wrap;
+}
+
+function renderScoreRings(scores) {
+  const row = document.createElement('div');
+  row.className = 'score-rings';
+  row.appendChild(buildScoreRing('SEO', scores.seo));
+  row.appendChild(buildScoreRing('GEO/AEO', scores.geo));
+  row.appendChild(buildScoreRing('PageSpeed', scores.pagespeed));
+  return row;
+}
+
 function renderCheckSection(title, group) {
   const section = document.createElement('div');
   section.className = 'seo-section';
 
   const heading = document.createElement('h3');
-  heading.textContent = `${title}: ${group.score}/100`;
+  heading.textContent = title;
   section.appendChild(heading);
 
   group.checks.forEach(check => {
@@ -215,14 +254,21 @@ form.addEventListener('submit', async function (event) {
       pagespeedHtml = `<p>PageSpeed Insights: request failed (${escapeHtml(pagespeed.error)})</p>`;
     } else if (pagespeed) {
       pagespeedHtml = `
-        <p>PageSpeed performance score: ${pagespeed.performanceScore != null ? pagespeed.performanceScore + '/100' : 'unavailable'}</p>
         <p>Real-user LCP: ${fieldMetrics.lcp != null ? fieldMetrics.lcp + 'ms' : 'no field data'}</p>
         <p>Real-user CLS: ${fieldMetrics.cls != null ? fieldMetrics.cls : 'no field data'}</p>
         <p>Real-user INP: ${fieldMetrics.inp != null ? fieldMetrics.inp + 'ms' : 'no field data'}</p>
       `;
     }
 
-    resultDiv.innerHTML = `
+    resultDiv.innerHTML = '';
+    resultDiv.appendChild(renderScoreRings({
+      seo: data.seo ? data.seo.score : null,
+      geo: data.geo ? data.geo.score : null,
+      pagespeed: pagespeed && !pagespeed.error ? pagespeed.performanceScore : null,
+    }));
+
+    const statsDiv = document.createElement('div');
+    statsDiv.innerHTML = `
       <p>Time to first byte: ${data.ttfb.toFixed(2)}s</p>
       <p>Total load time: ${data.loadTime.toFixed(2)}s</p>
       <p>Page weight: ${formatBytes(data.pageWeight)}</p>
@@ -235,6 +281,7 @@ form.addEventListener('submit', async function (event) {
       <p>Interaction to Next Paint (lab, simulated): ${vitals.inp != null ? vitals.inp.toFixed(0) + 'ms' : 'unavailable'}</p>
       ${pagespeedHtml}
     `;
+    resultDiv.appendChild(statsDiv);
 
     if (data.slowResources && data.slowResources.length > 0) {
       data.slowResources.forEach(resource => {
@@ -249,14 +296,16 @@ form.addEventListener('submit', async function (event) {
         resultDiv.appendChild(resourceContainer);
       });
     } else {
-      resultDiv.innerHTML += '<p>No slow resources found.</p>';
+      const noneFound = document.createElement('p');
+      noneFound.textContent = 'No slow resources found.';
+      resultDiv.appendChild(noneFound);
     }
 
     if (data.seo) {
-      resultDiv.appendChild(renderCheckSection('SEO score', data.seo));
+      resultDiv.appendChild(renderCheckSection('SEO checks', data.seo));
     }
     if (data.geo) {
-      resultDiv.appendChild(renderCheckSection('GEO/AEO score (AI search readiness)', data.geo));
+      resultDiv.appendChild(renderCheckSection('GEO/AEO checks (AI search readiness)', data.geo));
     }
     resultDiv.appendChild(renderRecommendations(data.recommendations));
   } catch (error) {
