@@ -1,3 +1,30 @@
+const tabButtons = document.querySelectorAll('.tab-btn');
+const tabPanels = document.querySelectorAll('.tab-panel');
+
+function activateTab(name) {
+  let matched = false;
+  tabButtons.forEach(btn => {
+    const isMatch = btn.dataset.tab === name;
+    btn.classList.toggle('active', isMatch);
+    btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+    if (isMatch) matched = true;
+  });
+  if (!matched) return activateTab(tabButtons[0].dataset.tab);
+
+  tabPanels.forEach(panel => {
+    panel.classList.toggle('active', panel.dataset.panel === name);
+  });
+}
+
+tabButtons.forEach(btn => {
+  btn.addEventListener('click', () => {
+    window.location.hash = btn.dataset.tab;
+  });
+});
+
+window.addEventListener('hashchange', () => activateTab(window.location.hash.slice(1)));
+activateTab(window.location.hash.slice(1));
+
 const form = document.getElementById('myForm');
 const resultDiv = document.getElementById('result');
 

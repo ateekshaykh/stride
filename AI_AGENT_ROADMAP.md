@@ -182,13 +182,21 @@ vertical scroll. It works, but reads like a form-submission demo, not a product.
   every tool is still a separate form+output pair.
 
 **Redesign direction:**
-- [ ] Tabbed or sidebar navigation instead of one long scroll: Analyze / Dashboard
-      (tracked URLs + trends) / Ask AI / Compare.
+- [x] Tabbed navigation instead of one long scroll: **Analyze / Dashboard (tracked
+      URLs + trends, merging the old Monitoring + History sections) / Ask AI /
+      Compare.** Chose tabs over a sidebar — simpler to implement well at only 4
+      sections, and sidebars suit apps with many/nested sections, which this isn't.
+      Hash-based routing (`#dashboard` etc.) so tabs are shareable/refreshable.
+      Also replaced the page's visual shell alongside this (system-font stack, a
+      real color palette with CSS variables, card-based layout) since a tab bar on
+      top of the old Courier-New/wheat styling would have looked disjointed. Score
+      gauges, chart, and chat-bubble UI (below) are still separate, un-started work.
+      Verified in the browser: all four tabs switch correctly, existing
+      functionality (analyze, chat, tracked-URL list, history) still works
+      unchanged, and the 2x2 mobile tab layout doesn't break.
 - [ ] A proper results view: score gauges/rings for SEO/GEO/PageSpeed instead of plain
       "65/100" text; grouped check cards with icons; collapsible sections for the 20
       individual checks instead of a flat list.
-- [ ] A real font stack (system UI font or something like Inter) — monospace reserved
-      for actual code/URLs, not the whole page.
 - [ ] A line chart for History (score over time) instead of a text dump of past runs.
 - [ ] Chat rendered as proper message bubbles instead of a single textarea + static
       answer block.
