@@ -163,10 +163,15 @@ Flask process restarts (e.g. the debug reloader on a code change). Fine for loca
 personal use; would need Celery+Redis or similar if this ever runs as a real
 multi-user service.
 
-### Phase 6 — UI/UX Redesign & Branding — 📋 Planned (not started)
-The current UI is a single 700px centered card in `Courier New` on a wheat background,
-with all five tools (Analyze, Ask AI, Compare, Monitor, History) stacked in one long
-vertical scroll. It works, but reads like a form-submission demo, not a product.
+### Phase 6 — UI/UX Redesign & Branding — 🟡 Redesign done, branding still open
+The redesign below is complete (all 4 items). The **branding** decision (picking a
+name from the candidates below, or another) has not been made — that's the only
+open item in this phase.
+
+Originally, the UI was a single 700px centered card in `Courier New` on a wheat
+background, with all five tools (Analyze, Ask AI, Compare, Monitor, History) stacked
+in one long vertical scroll. It worked, but read like a form-submission demo, not a
+product.
 
 **Problems identified:**
 - Monospace font for everything; no visual hierarchy between headings, body text, data.
@@ -206,8 +211,19 @@ vertical scroll. It works, but reads like a form-submission demo, not a product.
       out-of-range clamping) was unit-tested in Node before checking it visually;
       verified live against a real analysis showing SEO 60 and GEO 55 as amber
       partial rings and PageSpeed 100 as a full green ring.
-- [ ] Grouped check cards with icons; collapsible sections for the 20 individual
-      checks instead of a flat list.
+- [x] Grouped check cards with icons; collapsible sections for the 20 individual
+      checks instead of a flat list. Each SEO/GEO section groups its checks by status
+      into three native `<details>`/`<summary>` groups — "Needs attention" (fail),
+      "Warnings" (warn), "Passing" (pass) — each showing a count. Fail/Warn groups
+      are open by default since they're actionable; Passing is collapsed by default
+      to cut clutter, since 13+ passing checks aren't worth scrolling past every
+      time. No JS event listeners needed for expand/collapse — native `<details>`
+      handles it. Each check renders as a bordered card with a colored circular
+      icon (✕/!/✓) instead of the old inline text badge. A group with zero checks
+      of that status isn't rendered at all. Verified live: a mixed real result
+      (2 fail + 4 warn + 4 pass for SEO) rendered fail/warn open and pass collapsed
+      exactly as designed, and clicking the collapsed "Passing" group correctly
+      expanded it, flipped the arrow, and revealed its 4 cards.
 - [x] A line chart for History (score over time) instead of a text dump of past runs.
       Hand-rolled inline SVG (`renderHistoryChart()` in `main.js`) rather than pulling
       in a charting library via CDN, to keep the app dependency-free — consistent with

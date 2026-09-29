@@ -134,6 +134,39 @@ function renderScoreRings(scores) {
   return row;
 }
 
+const CHECK_STATUS_META = {
+  fail: { label: 'Needs attention', icon: '✕', openByDefault: true },
+  warn: { label: 'Warnings', icon: '!', openByDefault: true },
+  pass: { label: 'Passing', icon: '✓', openByDefault: false },
+};
+const CHECK_STATUS_ORDER = ['fail', 'warn', 'pass'];
+
+function buildCheckCard(check) {
+  const card = document.createElement('div');
+  card.className = `check-card check-card-${check.status}`;
+
+  const icon = document.createElement('span');
+  icon.className = 'check-icon';
+  icon.textContent = (CHECK_STATUS_META[check.status] || CHECK_STATUS_META.warn).icon;
+
+  const body = document.createElement('div');
+  body.className = 'check-card-body';
+
+  const label = document.createElement('div');
+  label.className = 'check-card-label';
+  label.textContent = check.label;
+
+  const detail = document.createElement('div');
+  detail.className = 'check-card-detail';
+  detail.textContent = check.detail;
+
+  body.appendChild(label);
+  body.appendChild(detail);
+  card.appendChild(icon);
+  card.appendChild(body);
+  return card;
+}
+
 function renderCheckSection(title, group) {
   const section = document.createElement('div');
   section.className = 'seo-section';
@@ -142,20 +175,30 @@ function renderCheckSection(title, group) {
   heading.textContent = title;
   section.appendChild(heading);
 
+  const byStatus = { fail: [], warn: [], pass: [] };
   group.checks.forEach(check => {
-    const row = document.createElement('p');
-    row.className = 'seo-check';
+    (byStatus[check.status] || byStatus.warn).push(check);
+  });
 
-    const badge = document.createElement('span');
-    badge.className = `badge badge-${check.status}`;
-    badge.textContent = check.status.toUpperCase();
+  CHECK_STATUS_ORDER.forEach(status => {
+    const checks = byStatus[status];
+    if (checks.length === 0) return;
 
-    const text = document.createElement('span');
-    text.textContent = ` ${check.label}: ${check.detail}`;
+    const meta = CHECK_STATUS_META[status];
+    const details = document.createElement('details');
+    details.className = `check-group check-group-${status}`;
+    details.open = meta.openByDefault;
 
-    row.appendChild(badge);
-    row.appendChild(text);
-    section.appendChild(row);
+    const summary = document.createElement('summary');
+    summary.textContent = `${meta.label} (${checks.length})`;
+    details.appendChild(summary);
+
+    const cardsWrap = document.createElement('div');
+    cardsWrap.className = 'check-cards';
+    checks.forEach(check => cardsWrap.appendChild(buildCheckCard(check)));
+    details.appendChild(cardsWrap);
+
+    section.appendChild(details);
   });
 
   return section;
