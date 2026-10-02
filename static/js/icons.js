@@ -24,3 +24,15 @@ function icon(name, { size = 16, className = '' } = {}) {
   if (!d) return '';
   return `<svg class="icon${className ? ' ' + className : ''}" viewBox="0 0 256 256" width="${size}" height="${size}" fill="currentColor" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
 }
+
+// A small rotating ring, for in-progress states (button labels, chat bubbles).
+// Decorative: the adjacent text ("Running...", "Thinking...") already says it's loading.
+function spinnerHTML(size = 16) {
+  return `<span class="spinner" style="width:${size}px;height:${size}px" aria-hidden="true"></span>`;
+}
+
+// A centered spinner + message, for replacing a whole result/list panel while it loads.
+// role="status" announces the message to screen readers when it's inserted.
+function loadingBlock(text) {
+  return `<div class="loading-block" role="status">${spinnerHTML(20)}<span>${text}</span></div>`;
+}

@@ -266,7 +266,7 @@ form.addEventListener('submit', async function (event) {
   const formData = new FormData(form);
   const url = formData.get('param_name');
 
-  resultDiv.innerHTML = 'Queued...';
+  resultDiv.innerHTML = loadingBlock('Queued — waiting for a worker...');
 
   try {
     const queueResponse = await fetch('/analyze', {
@@ -284,7 +284,7 @@ form.addEventListener('submit', async function (event) {
       return;
     }
 
-    resultDiv.innerHTML = 'Analyzing...';
+    resultDiv.innerHTML = loadingBlock('Analyzing — this can take a minute or two...');
     const data = await pollJob(queueData.jobId);
 
     const headers = data.headers || {};
@@ -380,8 +380,9 @@ chatForm.addEventListener('submit', async function (event) {
 
   appendChatBubble('user', question);
   questionInput.value = '';
-  const pendingBubble = appendChatBubble('assistant', 'Thinking...');
+  const pendingBubble = appendChatBubble('assistant', '');
   pendingBubble.classList.add('chat-bubble-pending');
+  pendingBubble.innerHTML = `${spinnerHTML(14)}<span>Thinking...</span>`;
 
   try {
     const response = await fetch('/ask', {
@@ -414,7 +415,7 @@ compareForm.addEventListener('submit', async function (event) {
   event.preventDefault();
   const urls = document.getElementById('compareUrls').value.split(',').map(u => u.trim()).filter(Boolean);
 
-  compareResultDiv.textContent = 'Queued...';
+  compareResultDiv.innerHTML = loadingBlock('Queued — waiting for a worker...');
   try {
     const queueResponse = await fetch('/compare', {
       method: 'POST',
@@ -427,7 +428,7 @@ compareForm.addEventListener('submit', async function (event) {
       return;
     }
 
-    compareResultDiv.textContent = 'Analyzing all sites, this can take a few minutes...';
+    compareResultDiv.innerHTML = loadingBlock('Analyzing all sites — this can take a few minutes...');
     const data = await pollJob(queueData.jobId);
 
     const scoreLines = data.results.map(r =>
@@ -449,7 +450,7 @@ function scoreOrNa(value) {
 }
 
 async function loadTrackedUrls() {
-  trackedListDiv.textContent = 'Loading...';
+  trackedListDiv.innerHTML = loadingBlock('Loading tracked URLs...');
   try {
     const response = await fetch('/tracked');
     const tracked = await response.json();
@@ -484,7 +485,7 @@ async function loadTrackedUrls() {
       runNowBtn.innerHTML = `${icon('play')}Run now`;
       runNowBtn.addEventListener('click', async () => {
         runNowBtn.disabled = true;
-        runNowBtn.innerHTML = `${icon('play')}Running...`;
+        runNowBtn.innerHTML = `${spinnerHTML(14)}Running...`;
         try {
           await fetch(`/tracked/${t.id}/run-now`, { method: 'POST' });
           setTimeout(loadTrackedUrls, 15000);
@@ -540,7 +541,7 @@ historyForm.addEventListener('submit', async function (event) {
   event.preventDefault();
   const url = document.getElementById('historyUrl').value.trim();
 
-  historyResultDiv.textContent = 'Loading...';
+  historyResultDiv.innerHTML = loadingBlock('Loading history...');
   try {
     const response = await fetch(`/history?url=${encodeURIComponent(url)}`);
     const rows = await response.json();
