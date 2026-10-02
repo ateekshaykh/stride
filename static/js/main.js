@@ -35,9 +35,9 @@ function escapeHtml(value) {
 }
 
 const HISTORY_CHART_SERIES = [
-  { key: 'seoScore', label: 'SEO', color: '#2563eb' },
-  { key: 'geoScore', label: 'GEO', color: '#7c3aed' },
-  { key: 'pagespeedScore', label: 'PageSpeed', color: '#ea580c' },
+  { key: 'seoScore', label: 'SEO', color: '#FC6F20' },
+  { key: 'geoScore', label: 'GEO', color: '#2563eb' },
+  { key: 'pagespeedScore', label: 'PageSpeed', color: '#7c3aed' },
 ];
 
 function renderHistoryChart(rows) {
@@ -53,8 +53,8 @@ function renderHistoryChart(rows) {
 
   const gridLines = [0, 25, 50, 75, 100].map(value => {
     const y = yFor(value);
-    return `<line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" stroke="#e2e8f0" stroke-width="1" />` +
-      `<text x="${padding.left - 6}" y="${y + 3}" font-size="10" fill="#64748b" text-anchor="end">${value}</text>`;
+    return `<line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" stroke="#F0D7AE" stroke-width="1" />` +
+      `<text x="${padding.left - 6}" y="${y + 3}" font-size="10" fill="#707070" text-anchor="end">${value}</text>`;
   }).join('');
 
   const seriesSvg = HISTORY_CHART_SERIES.map(series => {
@@ -96,9 +96,9 @@ function renderHistoryChart(rows) {
 }
 
 function scoreRingColor(score) {
-  if (score == null) return '#cbd5e1';
+  if (score == null) return '#E3CBA8';
   if (score >= 80) return '#16a34a';
-  if (score >= 50) return '#d97706';
+  if (score >= 50) return '#EAB308';
   return '#dc2626';
 }
 
@@ -114,11 +114,11 @@ function buildScoreRing(label, score) {
   wrap.className = 'score-ring-wrap';
   wrap.innerHTML = `
     <svg viewBox="0 0 100 100" class="score-ring" role="img" aria-label="${escapeHtml(label)} score: ${escapeHtml(displayValue)}">
-      <circle cx="50" cy="50" r="${radius}" fill="none" stroke="#e2e8f0" stroke-width="10" />
+      <circle cx="50" cy="50" r="${radius}" fill="none" stroke="#F0D7AE" stroke-width="10" />
       <circle cx="50" cy="50" r="${radius}" fill="none" stroke="${color}" stroke-width="10"
         stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"
         stroke-linecap="round" transform="rotate(-90 50 50)" />
-      <text x="50" y="57" text-anchor="middle" font-size="24" font-weight="700" fill="#1e293b">${escapeHtml(displayValue)}</text>
+      <text x="50" y="57" text-anchor="middle" font-size="24" font-weight="700" fill="#323232">${escapeHtml(displayValue)}</text>
     </svg>
     <div class="score-ring-label">${escapeHtml(label)}</div>
   `;
