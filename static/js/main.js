@@ -135,9 +135,9 @@ function renderScoreRings(scores) {
 }
 
 const CHECK_STATUS_META = {
-  fail: { label: 'Needs attention', icon: '✕', openByDefault: true },
-  warn: { label: 'Warnings', icon: '!', openByDefault: true },
-  pass: { label: 'Passing', icon: '✓', openByDefault: false },
+  fail: { label: 'Needs attention', icon: 'x-circle', openByDefault: true },
+  warn: { label: 'Warnings', icon: 'warning-circle', openByDefault: true },
+  pass: { label: 'Passing', icon: 'check-circle', openByDefault: false },
 };
 const CHECK_STATUS_ORDER = ['fail', 'warn', 'pass'];
 
@@ -145,9 +145,9 @@ function buildCheckCard(check) {
   const card = document.createElement('div');
   card.className = `check-card check-card-${check.status}`;
 
-  const icon = document.createElement('span');
-  icon.className = 'check-icon';
-  icon.textContent = (CHECK_STATUS_META[check.status] || CHECK_STATUS_META.warn).icon;
+  const iconEl = document.createElement('span');
+  iconEl.className = 'check-icon';
+  iconEl.innerHTML = icon((CHECK_STATUS_META[check.status] || CHECK_STATUS_META.warn).icon, { size: 20 });
 
   const body = document.createElement('div');
   body.className = 'check-card-body';
@@ -162,7 +162,7 @@ function buildCheckCard(check) {
 
   body.appendChild(label);
   body.appendChild(detail);
-  card.appendChild(icon);
+  card.appendChild(iconEl);
   card.appendChild(body);
   return card;
 }
@@ -280,7 +280,7 @@ form.addEventListener('submit', async function (event) {
     const queueData = await queueResponse.json();
 
     if (!queueResponse.ok) {
-      resultDiv.innerHTML = `<p class="error">${escapeHtml(queueData.error || `Error: ${queueResponse.status}`)}</p>`;
+      resultDiv.innerHTML = `<p class="error">${icon('warning-circle')}${escapeHtml(queueData.error || `Error: ${queueResponse.status}`)}</p>`;
       return;
     }
 
@@ -352,7 +352,7 @@ form.addEventListener('submit', async function (event) {
     }
     resultDiv.appendChild(renderRecommendations(data.recommendations));
   } catch (error) {
-    resultDiv.innerHTML = `<p class="error">Error: ${escapeHtml(String(error))}</p>`;
+    resultDiv.innerHTML = `<p class="error">${icon('warning-circle')}Error: ${escapeHtml(String(error))}</p>`;
   }
 });
 
@@ -393,7 +393,7 @@ chatForm.addEventListener('submit', async function (event) {
 
     if (!response.ok) {
       pendingBubble.className = 'chat-bubble chat-bubble-error';
-      pendingBubble.textContent = data.error || `Error: ${response.status}`;
+      pendingBubble.innerHTML = `${icon('warning-circle')}<span>${escapeHtml(data.error || `Error: ${response.status}`)}</span>`;
       return;
     }
 
@@ -403,7 +403,7 @@ chatForm.addEventListener('submit', async function (event) {
     chatHistory.push({ role: 'assistant', content: data.answer });
   } catch (error) {
     pendingBubble.className = 'chat-bubble chat-bubble-error';
-    pendingBubble.textContent = `Error: ${error}`;
+    pendingBubble.innerHTML = `${icon('warning-circle')}<span>${escapeHtml(`Error: ${error}`)}</span>`;
   }
 });
 
@@ -481,22 +481,22 @@ async function loadTrackedUrls() {
 
       const runNowBtn = document.createElement('button');
       runNowBtn.type = 'button';
-      runNowBtn.textContent = 'Run now';
+      runNowBtn.innerHTML = `${icon('play')}Run now`;
       runNowBtn.addEventListener('click', async () => {
         runNowBtn.disabled = true;
-        runNowBtn.textContent = 'Running...';
+        runNowBtn.innerHTML = `${icon('play')}Running...`;
         try {
           await fetch(`/tracked/${t.id}/run-now`, { method: 'POST' });
           setTimeout(loadTrackedUrls, 15000);
         } finally {
           runNowBtn.disabled = false;
-          runNowBtn.textContent = 'Run now';
+          runNowBtn.innerHTML = `${icon('play')}Run now`;
         }
       });
 
       const untrackBtn = document.createElement('button');
       untrackBtn.type = 'button';
-      untrackBtn.textContent = 'Untrack';
+      untrackBtn.innerHTML = `${icon('trash')}Untrack`;
       untrackBtn.addEventListener('click', async () => {
         await fetch(`/tracked/${t.id}`, { method: 'DELETE' });
         loadTrackedUrls();
