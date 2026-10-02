@@ -173,18 +173,18 @@ background, with all five tools (Analyze, Ask AI, Compare, Monitor, History) sta
 in one long vertical scroll. It worked, but read like a form-submission demo, not a
 product.
 
-**Problems identified:**
-- Monospace font for everything; no visual hierarchy between headings, body text, data.
-- All five tools flowed one after another with no navigation — a visitor scrolls past
-  four sections they don't want to reach the one they need.
-- Results render as flat `<p>` tags: TTFB, scores, 20 individual checks, and AI
-  recommendations all look the same, with only a small colored badge distinguishing
-  pass/warn/fail.
-- Loading states are plain text swaps ("Analyzing...", "Thinking...", "Queued...") with
-  no spinner or progress indication, despite analyses often taking 60-120 seconds.
-- No responsive design considerations beyond the viewport meta tag; untested on mobile.
-- No dashboard/overview despite now having historical data, tracked URLs, and trends —
-  every tool is still a separate form+output pair.
+**Problems identified — ✅ all resolved (see Redesign direction below):**
+- [x] Monospace font for everything; no visual hierarchy between headings, body text, data.
+- [x] All five tools flowed one after another with no navigation — a visitor scrolls past
+      four sections they don't want to reach the one they need.
+- [x] Results render as flat `<p>` tags: TTFB, scores, 20 individual checks, and AI
+      recommendations all look the same, with only a small colored badge distinguishing
+      pass/warn/fail.
+- [x] Loading states are plain text swaps ("Analyzing...", "Thinking...", "Queued...") with
+      no spinner or progress indication, despite analyses often taking 60-120 seconds.
+- [x] No responsive design considerations beyond the viewport meta tag; untested on mobile.
+- [x] No dashboard/overview despite now having historical data, tracked URLs, and trends —
+      every tool is still a separate form+output pair.
 
 **Redesign direction:**
 - [x] Tabbed navigation instead of one long scroll: **Analyze / Dashboard (tracked
