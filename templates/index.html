@@ -16,7 +16,10 @@
       --success: #16a34a;
       --warn: #EAB308;
       --fail: #dc2626;
-      --radius: 10px;
+      --radius: 12px;
+      --shadow-sm: 0 1px 2px rgba(50, 50, 50, 0.05);
+      --shadow-md: 0 4px 16px rgba(50, 50, 50, 0.08);
+      --shadow-primary: 0 2px 8px rgba(252, 111, 32, 0.25);
     }
 
     * {
@@ -43,7 +46,7 @@
     }
 
     .app-shell {
-      max-width: 880px;
+      max-width: 1040px;
       margin: 0 auto;
       padding: 32px 20px 60px;
     }
@@ -121,6 +124,7 @@
       position: sticky;
       top: 12px;
       z-index: 10;
+      box-shadow: var(--shadow-md);
     }
 
     .tabs .tab-btn {
@@ -140,13 +144,21 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
+      transition: background-color 0.15s ease, color 0.15s ease;
     }
 
     .tabs .tab-btn:hover {
       background: var(--bg);
+      color: var(--text);
     }
 
     .tabs .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      box-shadow: var(--shadow-primary);
+    }
+
+    .tabs .tab-btn.active:hover {
       background: var(--primary);
       color: #fff;
     }
@@ -163,8 +175,9 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 24px;
+      padding: 28px;
       margin-bottom: 20px;
+      box-shadow: var(--shadow-md);
     }
 
     .card h2 {
@@ -185,6 +198,32 @@
       margin-top: -6px;
     }
 
+    .feature-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 20px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+
+    .feature-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .feature-chip .icon {
+      color: var(--primary);
+    }
+
     form {
       display: flex;
       flex-direction: column;
@@ -201,16 +240,20 @@
       padding: 11px 12px;
       margin-bottom: 14px;
       border: 1px solid var(--border);
-      border-radius: 6px;
+      border-radius: 8px;
       font-family: inherit;
       font-size: 14px;
       width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
 
     input[type="text"]:focus,
     select:focus {
-      outline: 2px solid var(--primary);
-      outline-offset: -1px;
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(252, 111, 32, 0.15);
     }
 
     button[type="submit"],
@@ -219,7 +262,7 @@
       background-color: var(--primary);
       color: #fff;
       border: none;
-      border-radius: 6px;
+      border-radius: 8px;
       cursor: pointer;
       font-size: 14px;
       font-weight: 600;
@@ -227,11 +270,31 @@
       display: inline-flex;
       align-items: center;
       gap: 8px;
+      box-shadow: var(--shadow-primary);
+      transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
     }
 
     button[type="submit"]:hover,
     button[type="button"]:hover {
       background-color: var(--primary-hover);
+      box-shadow: 0 4px 14px rgba(252, 111, 32, 0.35);
+    }
+
+    button[type="submit"]:active,
+    button[type="button"]:active {
+      box-shadow: var(--shadow-primary);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      button[type="submit"]:hover,
+      button[type="button"]:hover {
+        transform: translateY(-1px);
+      }
+
+      button[type="submit"]:active,
+      button[type="button"]:active {
+        transform: translateY(0);
+      }
     }
 
     button:disabled {
@@ -246,6 +309,41 @@
 
     #chatAnswer, #compareResult, #historyResult {
       white-space: pre-wrap;
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .stat-tile {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .stat-tile-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .stat-tile-value {
+      font-size: 15px;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    .stat-note {
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--text-muted);
     }
 
     .resource-container {
@@ -326,10 +424,26 @@
       display: flex;
       align-items: flex-start;
       gap: 10px;
-      padding: 8px 10px;
+      padding: 10px 12px;
+      background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 8px;
       font-size: 13px;
+      transition: box-shadow 0.15s ease;
+    }
+
+    .check-card:hover {
+      box-shadow: var(--shadow-sm);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .check-card {
+        transition: box-shadow 0.15s ease, transform 0.15s ease;
+      }
+
+      .check-card:hover {
+        transform: translateY(-1px);
+      }
     }
 
     .check-icon {
@@ -384,8 +498,21 @@
     }
 
     .tracked-row {
-      border-top: 1px solid var(--border);
-      padding: 12px 0;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-top: 10px;
+      box-shadow: var(--shadow-sm);
+      transition: box-shadow 0.15s ease;
+    }
+
+    .tracked-row:first-child {
+      margin-top: 0;
+    }
+
+    .tracked-row:hover {
+      box-shadow: var(--shadow-md);
     }
 
     .tracked-row button {
@@ -546,6 +673,12 @@
             <input type="text" id="param" name="param_name" placeholder="https://www.example.com">
             <button type="submit"><svg class="icon" viewBox="0 0 256 256" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></svg>Analyze</button>
           </form>
+          <div class="feature-strip">
+            <span class="feature-chip"><svg class="icon" viewBox="0 0 256 256" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M207.06,72.67A111.24,111.24,0,0,0,128,40h-.4C66.07,40.21,16,91,16,153.13V176a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V152A111.25,111.25,0,0,0,207.06,72.67ZM224,176H119.71l54.76-75.3a8,8,0,0,0-12.94-9.42L99.92,176H32V153.13c0-3.08.15-6.12.43-9.13H56a8,8,0,0,0,0-16H35.27c10.32-38.86,44-68.24,84.73-71.66V80a8,8,0,0,0,16,0V56.33A96.14,96.14,0,0,1,221,128H200a8,8,0,0,0,0,16h23.67c.21,2.65.33,5.31.33,8Z"/></svg>Performance &amp; Core Web Vitals</span>
+            <span class="feature-chip"><svg class="icon" viewBox="0 0 256 256" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></svg>Classic SEO checks</span>
+            <span class="feature-chip"><svg class="icon" viewBox="0 0 256 256" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M232.07,186.76a80,80,0,0,0-62.5-114.17A80,80,0,1,0,23.93,138.76l-7.27,24.71a16,16,0,0,0,19.87,19.87l24.71-7.27a80.39,80.39,0,0,0,25.18,7.35,80,80,0,0,0,108.34,40.65l24.71,7.27a16,16,0,0,0,19.87-19.86ZM62,159.5a8.28,8.28,0,0,0-2.26.32L32,168l8.17-27.76a8,8,0,0,0-.63-6,64,64,0,1,1,26.26,26.26A8,8,0,0,0,62,159.5Zm153.79,28.73L224,216l-27.76-8.17a8,8,0,0,0-6,.63,64.05,64.05,0,0,1-85.87-24.88A79.93,79.93,0,0,0,174.7,89.71a64,64,0,0,1,41.75,92.48A8,8,0,0,0,215.82,188.23Z"/></svg>GEO/AEO — AI search readiness</span>
+            <span class="feature-chip"><svg class="icon" viewBox="0 0 256 256" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"/></svg>AI-written recommendations</span>
+          </div>
           <div id="result"></div>
         </div>
       </section>

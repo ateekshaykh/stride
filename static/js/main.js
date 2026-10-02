@@ -247,6 +247,10 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function statTile(label, value) {
+  return `<div class="stat-tile"><div class="stat-tile-label">${escapeHtml(label)}</div><div class="stat-tile-value">${escapeHtml(String(value))}</div></div>`;
+}
+
 async function pollJob(jobId, { intervalMs = 2000, timeoutMs = 360000 } = {}) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
@@ -292,15 +296,30 @@ form.addEventListener('submit', async function (event) {
     const pagespeed = data.pagespeed;
     const fieldMetrics = (pagespeed && pagespeed.fieldMetrics) || {};
 
-    let pagespeedHtml = '<p>PageSpeed Insights: not configured (no PAGESPEED_API_KEY set)</p>';
+    const tiles = [
+      statTile('Time to first byte', `${data.ttfb.toFixed(2)}s`),
+      statTile('Total load time', `${data.loadTime.toFixed(2)}s`),
+      statTile('Page weight', formatBytes(data.pageWeight)),
+      statTile('Total weight', formatBytes(data.totalWeight)),
+      statTile('Requests made', data.requestCount),
+      statTile('Cache-Control', headers.cacheControl || 'not set'),
+      statTile('Content-Encoding', headers.contentEncoding || 'not set'),
+      statTile('LCP (lab)', vitals.lcp != null ? vitals.lcp.toFixed(0) + 'ms' : 'unavailable'),
+      statTile('CLS (lab)', vitals.cls != null ? vitals.cls.toFixed(3) : 'unavailable'),
+      statTile('INP (lab, simulated)', vitals.inp != null ? vitals.inp.toFixed(0) + 'ms' : 'unavailable'),
+    ];
+
+    let pagespeedNote = '';
     if (pagespeed && pagespeed.error) {
-      pagespeedHtml = `<p>PageSpeed Insights: request failed (${escapeHtml(pagespeed.error)})</p>`;
+      pagespeedNote = `<p class="stat-note">PageSpeed Insights: request failed (${escapeHtml(pagespeed.error)})</p>`;
     } else if (pagespeed) {
-      pagespeedHtml = `
-        <p>Real-user LCP: ${fieldMetrics.lcp != null ? fieldMetrics.lcp + 'ms' : 'no field data'}</p>
-        <p>Real-user CLS: ${fieldMetrics.cls != null ? fieldMetrics.cls : 'no field data'}</p>
-        <p>Real-user INP: ${fieldMetrics.inp != null ? fieldMetrics.inp + 'ms' : 'no field data'}</p>
-      `;
+      tiles.push(
+        statTile('Real-user LCP', fieldMetrics.lcp != null ? fieldMetrics.lcp + 'ms' : 'no field data'),
+        statTile('Real-user CLS', fieldMetrics.cls != null ? fieldMetrics.cls : 'no field data'),
+        statTile('Real-user INP', fieldMetrics.inp != null ? fieldMetrics.inp + 'ms' : 'no field data'),
+      );
+    } else {
+      pagespeedNote = '<p class="stat-note">PageSpeed Insights: not configured (no PAGESPEED_API_KEY set)</p>';
     }
 
     resultDiv.innerHTML = '';
@@ -311,19 +330,7 @@ form.addEventListener('submit', async function (event) {
     }));
 
     const statsDiv = document.createElement('div');
-    statsDiv.innerHTML = `
-      <p>Time to first byte: ${data.ttfb.toFixed(2)}s</p>
-      <p>Total load time: ${data.loadTime.toFixed(2)}s</p>
-      <p>Page weight: ${formatBytes(data.pageWeight)}</p>
-      <p>Total weight (page + resources): ${formatBytes(data.totalWeight)}</p>
-      <p>Requests made: ${data.requestCount}</p>
-      <p>Cache-Control: ${escapeHtml(headers.cacheControl || 'not set')}</p>
-      <p>Content-Encoding: ${escapeHtml(headers.contentEncoding || 'not set')}</p>
-      <p>Largest Contentful Paint (lab): ${vitals.lcp != null ? vitals.lcp.toFixed(0) + 'ms' : 'unavailable'}</p>
-      <p>Cumulative Layout Shift (lab): ${vitals.cls != null ? vitals.cls.toFixed(3) : 'unavailable'}</p>
-      <p>Interaction to Next Paint (lab, simulated): ${vitals.inp != null ? vitals.inp.toFixed(0) + 'ms' : 'unavailable'}</p>
-      ${pagespeedHtml}
-    `;
+    statsDiv.innerHTML = `<div class="stat-grid">${tiles.join('')}</div>${pagespeedNote}`;
     resultDiv.appendChild(statsDiv);
 
     if (data.slowResources && data.slowResources.length > 0) {
