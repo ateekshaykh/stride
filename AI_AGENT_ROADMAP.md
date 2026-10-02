@@ -250,7 +250,30 @@ product.
       asked "What is my name?" in a separate request — it correctly recalled it — and
       confirmed a tool-calling question (real SEO score lookup) still works
       correctly alongside history.
-- [ ] Verify mobile layout once restructured.
+- [x] Replace plain-text loading states ("Analyzing...", "Thinking...", "Loading...")
+      with a real spinner. This was named in the original "Problems identified" list
+      but never had a checklist item of its own, so it was never actually fixed by any
+      of the items above. Added a reusable `spinnerHTML()`/`loadingBlock()` helper
+      (CSS `@keyframes spin`) in `icons.js`/`main.js`: a small inline spinner for
+      button/chat-bubble states, and a centered `role="status"` spinner block that
+      replaces a whole result panel while it loads. Verified live: inspected the DOM
+      mid-request for the Analyze poll and the Ask AI chat bubble and confirmed the
+      spinner markup was present, then confirmed each resolved cleanly to its final
+      result with no leftover spinner.
+- [x] Verify mobile layout once restructured. Tested all four tabs at a 375px mobile
+      viewport. Found and fixed one real bug: long unbroken strings (tracked URLs,
+      slow-resource URLs, compare output) overflowed their container instead of
+      wrapping, because `white-space: pre-wrap` alone doesn't break a single long
+      token — confirmed via `scrollWidth` (443px) exceeding the box width (286px) on
+      a tracked long-path URL. Fixed with a global `overflow-wrap: break-word` on
+      `body` (inherited everywhere) plus `overflow-x: hidden` on `html` as a backstop;
+      re-checked and `scrollWidth` matched the box width afterwards. Also bumped the
+      tab bar to a 44px minimum touch target (was 39px) and the Run now/Untrack
+      buttons from ~30px to 37px. Verified with a full-page scan (every element's
+      `getBoundingClientRect()` checked against the viewport width) on Analyze (with a
+      real result rendered), Dashboard (with a long tracked URL), Ask AI, and Compare
+      — zero overflow offenders on all four, and `document.documentElement.scrollWidth`
+      matched `window.innerWidth` exactly in every case.
 
 Planned stack: keep server-rendered Flask + vanilla JS (matching the current
 architecture) but rebuilt with real CSS — no frontend framework pulled in unless a
