@@ -488,6 +488,20 @@ function scoreOrNa(value) {
   return value == null ? 'n/a' : value;
 }
 
+function formatDate(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function historyRow(r) {
+  const scores = HISTORY_CHART_SERIES.map(series =>
+    `<span class="history-row-score"><span class="history-legend-dot" style="background:${series.color}"></span>${scoreOrNa(r[series.key])}</span>`
+  ).join('');
+  return `<div class="history-row"><span class="history-row-date">${escapeHtml(formatDate(r.analyzedAt) || '?')}</span><span class="history-row-scores">${scores}</span><span class="history-row-load">${r.loadTime.toFixed(2)}s</span></div>`;
+}
+
 async function loadTrackedUrls() {
   trackedListDiv.innerHTML = loadingBlock('Loading tracked URLs...');
   try {
@@ -518,7 +532,7 @@ async function loadTrackedUrls() {
 
       const meta = document.createElement('p');
       meta.className = 'tracked-meta';
-      meta.textContent = `Last run: ${t.lastRunAt || 'never'}`;
+      meta.textContent = `Last run: ${formatDate(t.lastRunAt) || 'never'}`;
       row.appendChild(meta);
 
       if (latest) {
@@ -614,9 +628,7 @@ historyForm.addEventListener('submit', async function (event) {
 
     const list = document.createElement('div');
     list.className = 'history-list';
-    list.textContent = rows
-      .map(r => `${r.analyzedAt || '?'} — SEO ${scoreOrNa(r.seoScore)}, GEO ${scoreOrNa(r.geoScore)}, PageSpeed ${scoreOrNa(r.pagespeedScore)}, load ${r.loadTime.toFixed(2)}s`)
-      .join('\n');
+    list.innerHTML = rows.map(historyRow).join('');
     historyResultDiv.appendChild(list);
   } catch (error) {
     historyResultDiv.innerHTML = errorMessage(`Error: ${error}`);
