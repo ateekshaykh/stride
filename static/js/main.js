@@ -102,6 +102,16 @@ function scoreRingColor(score) {
   return '#dc2626';
 }
 
+function scoreBadge(label, score) {
+  const color = scoreRingColor(score);
+  const value = score == null ? 'N/A' : String(score);
+  return `<div class="score-badge"><div class="score-badge-value" style="color:${color}">${escapeHtml(value)}</div><div class="score-badge-label">${escapeHtml(label)}</div></div>`;
+}
+
+function errorMessage(text) {
+  return `<p class="error">${icon('warning-circle')}${escapeHtml(text)}</p>`;
+}
+
 function buildScoreRing(label, score) {
   const radius = 42;
   const circumference = 2 * Math.PI * radius;
@@ -431,19 +441,41 @@ compareForm.addEventListener('submit', async function (event) {
     });
     const queueData = await queueResponse.json();
     if (!queueResponse.ok) {
-      compareResultDiv.textContent = queueData.error || `Error: ${queueResponse.status}`;
+      compareResultDiv.innerHTML = errorMessage(queueData.error || `Error: ${queueResponse.status}`);
       return;
     }
 
     compareResultDiv.innerHTML = loadingBlock('Analyzing all sites — this can take a few minutes...');
     const data = await pollJob(queueData.jobId);
 
-    const scoreLines = data.results.map(r =>
-      `${r.url} — SEO ${r.result.seo.score}, GEO ${r.result.geo.score}, PageSpeed ${(r.result.pagespeed && r.result.pagespeed.performanceScore) ?? 'n/a'}`
-    ).join('\n');
-    compareResultDiv.textContent = `${scoreLines}\n\n${data.summary || ''}`;
+    const grid = document.createElement('div');
+    grid.className = 'compare-grid';
+    data.results.forEach(r => {
+      const pagespeedScore = (r.result.pagespeed && !r.result.pagespeed.error) ? r.result.pagespeed.performanceScore : null;
+      const card = document.createElement('div');
+      card.className = 'compare-card';
+      card.innerHTML = `
+        <div class="compare-card-url">${escapeHtml(r.url)}</div>
+        <div class="score-badges">
+          ${scoreBadge('SEO', r.result.seo.score)}
+          ${scoreBadge('GEO', r.result.geo.score)}
+          ${scoreBadge('PageSpeed', pagespeedScore)}
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+
+    compareResultDiv.innerHTML = '';
+    compareResultDiv.appendChild(grid);
+
+    if (data.summary) {
+      const summary = document.createElement('div');
+      summary.className = 'compare-summary';
+      summary.innerHTML = `<h3>${icon('chats-circle')}AI comparison</h3><p>${escapeHtml(data.summary)}</p>`;
+      compareResultDiv.appendChild(summary);
+    }
   } catch (error) {
-    compareResultDiv.textContent = `Error: ${error}`;
+    compareResultDiv.innerHTML = errorMessage(`Error: ${error}`);
   }
 });
 
@@ -462,11 +494,11 @@ async function loadTrackedUrls() {
     const response = await fetch('/tracked');
     const tracked = await response.json();
     if (!response.ok) {
-      trackedListDiv.textContent = tracked.error || `Error: ${response.status}`;
+      trackedListDiv.innerHTML = errorMessage(tracked.error || `Error: ${response.status}`);
       return;
     }
     if (tracked.length === 0) {
-      trackedListDiv.textContent = 'No URLs tracked yet.';
+      trackedListDiv.innerHTML = '<p class="empty-state">No URLs tracked yet.</p>';
       return;
     }
 
@@ -480,12 +512,28 @@ async function loadTrackedUrls() {
         .map(h => `${scoreOrNa(h.seoScore)}/${scoreOrNa(h.geoScore)}/${scoreOrNa(h.pagespeedScore)}`)
         .join('  →  ');
 
-      const info = document.createElement('p');
-      info.innerHTML = `<strong>${escapeHtml(t.url)}</strong> (${escapeHtml(t.frequency)})` +
-        `<br>Last run: ${t.lastRunAt ? escapeHtml(t.lastRunAt) : 'never'}` +
-        (latest ? `<br>Latest SEO/GEO/PageSpeed: ${scoreOrNa(latest.seoScore)} / ${scoreOrNa(latest.geoScore)} / ${scoreOrNa(latest.pagespeedScore)}` : '') +
-        (t.scoreHistory.length > 1 ? `<br>History (SEO/GEO/PageSpeed): ${escapeHtml(historyText)}` : '');
-      row.appendChild(info);
+      const header = document.createElement('p');
+      header.innerHTML = `<span class="tracked-url">${escapeHtml(t.url)}</span> <span class="tracked-freq">(${escapeHtml(t.frequency)})</span>`;
+      row.appendChild(header);
+
+      const meta = document.createElement('p');
+      meta.className = 'tracked-meta';
+      meta.textContent = `Last run: ${t.lastRunAt || 'never'}`;
+      row.appendChild(meta);
+
+      if (latest) {
+        const badges = document.createElement('div');
+        badges.className = 'score-badges';
+        badges.innerHTML = scoreBadge('SEO', latest.seoScore) + scoreBadge('GEO', latest.geoScore) + scoreBadge('PageSpeed', latest.pagespeedScore);
+        row.appendChild(badges);
+      }
+
+      if (t.scoreHistory.length > 1) {
+        const historyP = document.createElement('p');
+        historyP.className = 'tracked-meta';
+        historyP.textContent = `History: ${historyText}`;
+        row.appendChild(historyP);
+      }
 
       const runNowBtn = document.createElement('button');
       runNowBtn.type = 'button';
@@ -515,7 +563,7 @@ async function loadTrackedUrls() {
       trackedListDiv.appendChild(row);
     });
   } catch (error) {
-    trackedListDiv.textContent = `Error: ${error}`;
+    trackedListDiv.innerHTML = errorMessage(`Error: ${error}`);
   }
 }
 
@@ -553,11 +601,11 @@ historyForm.addEventListener('submit', async function (event) {
     const response = await fetch(`/history?url=${encodeURIComponent(url)}`);
     const rows = await response.json();
     if (!response.ok) {
-      historyResultDiv.textContent = rows.error || `Error: ${response.status}`;
+      historyResultDiv.innerHTML = errorMessage(rows.error || `Error: ${response.status}`);
       return;
     }
     if (rows.length === 0) {
-      historyResultDiv.textContent = 'No analyses stored for this URL yet.';
+      historyResultDiv.innerHTML = '<p class="empty-state">No analyses stored for this URL yet.</p>';
       return;
     }
 
@@ -571,7 +619,7 @@ historyForm.addEventListener('submit', async function (event) {
       .join('\n');
     historyResultDiv.appendChild(list);
   } catch (error) {
-    historyResultDiv.textContent = `Error: ${error}`;
+    historyResultDiv.innerHTML = errorMessage(`Error: ${error}`);
   }
 });
 
