@@ -40,10 +40,17 @@ const HISTORY_CHART_SERIES = [
   { key: 'pagespeedScore', label: 'PageSpeed', color: '#7c3aed' },
 ];
 
+function shortDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 function renderHistoryChart(rows) {
   const width = 600;
-  const height = 220;
-  const padding = { top: 10, right: 10, bottom: 10, left: 30 };
+  const height = 234;
+  const padding = { top: 10, right: 10, bottom: 24, left: 30 };
   const innerWidth = width - padding.left - padding.right;
   const innerHeight = height - padding.top - padding.bottom;
   const n = rows.length;
@@ -55,6 +62,26 @@ function renderHistoryChart(rows) {
     const y = yFor(value);
     return `<line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" stroke="#F0D7AE" stroke-width="1" />` +
       `<text x="${padding.left - 6}" y="${y + 3}" font-size="10" fill="#707070" text-anchor="end">${value}</text>`;
+  }).join('');
+
+  const maxLabels = 6;
+  let labelIndices;
+  if (n <= maxLabels) {
+    labelIndices = rows.map((_, i) => i);
+  } else {
+    const step = (n - 1) / (maxLabels - 1);
+    labelIndices = [...new Set(Array.from({ length: maxLabels }, (_, i) => Math.round(i * step)))];
+  }
+  let lastLabelText = null;
+  const xLabels = labelIndices.map((i, idx) => {
+    const label = shortDate(rows[i].analyzedAt);
+    if (!label) return '';
+    const isEndpoint = idx === 0 || idx === labelIndices.length - 1;
+    if (!isEndpoint && label === lastLabelText) return '';
+    lastLabelText = label;
+    const anchor = n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle';
+    const x = n === 1 ? xFor(i) : i === 0 ? padding.left : i === n - 1 ? width - padding.right : xFor(i);
+    return `<text x="${x.toFixed(1)}" y="${height - padding.bottom + 15}" font-size="9" fill="#707070" text-anchor="${anchor}">${escapeHtml(label)}</text>`;
   }).join('');
 
   const seriesSvg = HISTORY_CHART_SERIES.map(series => {
@@ -72,7 +99,7 @@ function renderHistoryChart(rows) {
 
     const circles = points.map(p => {
       const row = rows[p.i];
-      const label = `${series.label}: ${p.value} (${row.analyzedAt || 'unknown date'})`;
+      const label = `${series.label}: ${p.value} (${formatDate(row.analyzedAt) || 'unknown date'})`;
       return `<circle cx="${xFor(p.i).toFixed(1)}" cy="${yFor(p.value).toFixed(1)}" r="3.5" fill="${series.color}">` +
         `<title>${escapeHtml(label)}</title></circle>`;
     }).join('');
@@ -84,6 +111,7 @@ function renderHistoryChart(rows) {
   wrapper.innerHTML = `
     <svg viewBox="0 0 ${width} ${height}" class="history-chart" role="img" aria-label="Score history chart">
       ${gridLines}
+      ${xLabels}
       ${seriesSvg}
     </svg>
     <div class="history-legend">
