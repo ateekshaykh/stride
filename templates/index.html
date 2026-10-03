@@ -556,6 +556,18 @@
       border-radius: 8px;
     }
 
+    .score-badge-winner {
+      border-color: var(--primary);
+      background: rgba(252, 111, 32, 0.08);
+    }
+
+    .score-badge-winner .score-badge-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      color: var(--primary-hover);
+    }
+
     .score-badge-value {
       font-size: 17px;
       font-weight: 700;
@@ -595,6 +607,11 @@
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 14px;
+    }
+
+    .compare-card .score-badge {
+      flex: 1;
+      min-width: 0;
     }
 
     .compare-card-url {

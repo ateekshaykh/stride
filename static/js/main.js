@@ -102,10 +102,12 @@ function scoreRingColor(score) {
   return '#dc2626';
 }
 
-function scoreBadge(label, score) {
+function scoreBadge(label, score, isWinner) {
   const color = scoreRingColor(score);
   const value = score == null ? 'N/A' : String(score);
-  return `<div class="score-badge"><div class="score-badge-value" style="color:${color}">${escapeHtml(value)}</div><div class="score-badge-label">${escapeHtml(label)}</div></div>`;
+  const winnerClass = isWinner ? ' score-badge-winner' : '';
+  const labelContent = isWinner ? `${icon('check-circle', { size: 10 })}${escapeHtml(label)}` : escapeHtml(label);
+  return `<div class="score-badge${winnerClass}"><div class="score-badge-value" style="color:${color}">${escapeHtml(value)}</div><div class="score-badge-label">${labelContent}</div></div>`;
 }
 
 function errorMessage(text) {
@@ -448,18 +450,29 @@ compareForm.addEventListener('submit', async function (event) {
     compareResultDiv.innerHTML = loadingBlock('Analyzing all sites — this can take a few minutes...');
     const data = await pollJob(queueData.jobId);
 
+    const pagespeedScoreOf = r => (r.result.pagespeed && !r.result.pagespeed.error) ? r.result.pagespeed.performanceScore : null;
+    const maxOf = scores => {
+      const present = scores.filter(s => s != null);
+      return present.length ? Math.max(...present) : null;
+    };
+    const maxSeo = maxOf(data.results.map(r => r.result.seo.score));
+    const maxGeo = maxOf(data.results.map(r => r.result.geo.score));
+    const maxPagespeed = maxOf(data.results.map(pagespeedScoreOf));
+
     const grid = document.createElement('div');
     grid.className = 'compare-grid';
     data.results.forEach(r => {
-      const pagespeedScore = (r.result.pagespeed && !r.result.pagespeed.error) ? r.result.pagespeed.performanceScore : null;
+      const seoScore = r.result.seo.score;
+      const geoScore = r.result.geo.score;
+      const pagespeedScore = pagespeedScoreOf(r);
       const card = document.createElement('div');
       card.className = 'compare-card';
       card.innerHTML = `
         <div class="compare-card-url">${escapeHtml(r.url)}</div>
         <div class="score-badges">
-          ${scoreBadge('SEO', r.result.seo.score)}
-          ${scoreBadge('GEO', r.result.geo.score)}
-          ${scoreBadge('PageSpeed', pagespeedScore)}
+          ${scoreBadge('SEO', seoScore, seoScore != null && seoScore === maxSeo)}
+          ${scoreBadge('GEO', geoScore, geoScore != null && geoScore === maxGeo)}
+          ${scoreBadge('PageSpeed', pagespeedScore, pagespeedScore != null && pagespeedScore === maxPagespeed)}
         </div>
       `;
       grid.appendChild(card);
