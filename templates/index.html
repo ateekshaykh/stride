@@ -581,6 +581,31 @@
       margin: 12px 0;
     }
 
+    .composer {
+      position: relative;
+    }
+
+    .composer input[type="text"] {
+      width: 100%;
+      margin-bottom: 0;
+      border-radius: 999px;
+      padding-right: 54px;
+    }
+
+    button.composer-send {
+      position: absolute;
+      top: 50%;
+      right: 5px;
+      margin-top: -17px;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
     .history-chart {
       width: 100%;
       height: auto;
@@ -721,9 +746,9 @@
           <div id="chatMessages" class="chat-messages">
             <p class="chat-empty">No messages yet — ask something about a site you've analyzed.</p>
           </div>
-          <form id="chatForm">
+          <form id="chatForm" class="composer">
             <input type="text" id="chatQuestion" placeholder="e.g. Why is the LCP bad on https://example.com?">
-            <button type="submit"><svg class="icon" viewBox="0 0 256 256" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M227.32,28.68a16,16,0,0,0-15.66-4.08l-.15,0L19.57,82.84a16,16,0,0,0-2.49,29.8L102,154l41.3,84.87A15.86,15.86,0,0,0,157.74,248q.69,0,1.38-.06a15.88,15.88,0,0,0,14-11.51l58.2-191.94c0-.05,0-.1,0-.15A16,16,0,0,0,227.32,28.68ZM157.83,231.85l-.05.14,0-.07-40.06-82.3,48-48a8,8,0,0,0-11.31-11.31l-48,48L24.08,98.25l-.07,0,.14,0L216,40Z"/></svg>Ask</button>
+            <button type="submit" class="composer-send" aria-label="Ask"><svg class="icon" viewBox="0 0 256 256" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M227.32,28.68a16,16,0,0,0-15.66-4.08l-.15,0L19.57,82.84a16,16,0,0,0-2.49,29.8L102,154l41.3,84.87A15.86,15.86,0,0,0,157.74,248q.69,0,1.38-.06a15.88,15.88,0,0,0,14-11.51l58.2-191.94c0-.05,0-.1,0-.15A16,16,0,0,0,227.32,28.68ZM157.83,231.85l-.05.14,0-.07-40.06-82.3,48-48a8,8,0,0,0-11.31-11.31l-48,48L24.08,98.25l-.07,0,.14,0L216,40Z"/></svg></button>
           </form>
         </div>
       </section>
