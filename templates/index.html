@@ -451,16 +451,19 @@
 
     .check-icon {
       flex: none;
-      width: 20px;
-      height: 20px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
+      color: var(--check-color);
+      background: color-mix(in srgb, var(--check-color) 14%, transparent);
     }
 
-    .check-card-fail .check-icon { color: var(--fail); }
-    .check-card-warn .check-icon { color: var(--warn); }
-    .check-card-pass .check-icon { color: var(--success); }
+    .check-card-fail { --check-color: var(--fail); }
+    .check-card-warn { --check-color: var(--warn); }
+    .check-card-pass { --check-color: var(--success); }
 
     .check-card-body {
       min-width: 0;

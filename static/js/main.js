@@ -187,7 +187,7 @@ function buildCheckCard(check) {
 
   const iconEl = document.createElement('span');
   iconEl.className = 'check-icon';
-  iconEl.innerHTML = icon((CHECK_STATUS_META[check.status] || CHECK_STATUS_META.warn).icon, { size: 20 });
+  iconEl.innerHTML = icon((CHECK_STATUS_META[check.status] || CHECK_STATUS_META.warn).icon, { size: 16 });
 
   const body = document.createElement('div');
   body.className = 'check-card-body';
