@@ -393,6 +393,9 @@
       background: var(--bg);
       color: var(--text-muted);
       list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
     }
 
     .check-group summary::-webkit-details-marker {
@@ -402,7 +405,6 @@
     .check-group summary::before {
       content: '\25B8';
       display: inline-block;
-      margin-right: 6px;
       transition: transform 0.15s ease;
     }
 
@@ -415,9 +417,9 @@
     .check-group-pass summary { color: var(--success); }
 
     .check-cards {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 8px;
       margin-top: 8px;
     }
 

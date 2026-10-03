@@ -200,7 +200,7 @@ function renderCheckSection(title, group) {
     details.open = meta.openByDefault;
 
     const summary = document.createElement('summary');
-    summary.textContent = `${meta.label} (${checks.length})`;
+    summary.innerHTML = `${icon(meta.icon, { size: 15 })}${escapeHtml(meta.label)} (${checks.length})`;
     details.appendChild(summary);
 
     const cardsWrap = document.createElement('div');
