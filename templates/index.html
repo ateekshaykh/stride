@@ -136,8 +136,8 @@
     }
 
     .tabs {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
       gap: 4px;
       background: var(--surface);
       border: 1px solid var(--border);
@@ -151,12 +151,10 @@
     }
 
     .tabs .tab-btn {
-      flex: 1 1 auto;
-      min-width: 110px;
       min-height: 44px;
       padding: 10px 12px;
-      border: 1px solid var(--text);
-      background: var(--bg);
+      border: 1px solid transparent;
+      background: color-mix(in srgb, var(--bg) 55%, transparent);
       border-radius: calc(var(--radius) - 4px);
       cursor: pointer;
       font-size: 14px;
@@ -173,6 +171,12 @@
     .tabs .tab-btn:hover {
       background: var(--bg);
       color: var(--text);
+    }
+
+    .tabs .tab-btn:focus-visible {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(252, 111, 32, 0.25);
     }
 
     .tabs .tab-btn.active {
@@ -1182,9 +1186,9 @@
       color: var(--text-muted);
     }
 
-    @media (max-width: 480px) {
-      .tab-btn {
-        min-width: 45%;
+    @media (max-width: 560px) {
+      .tabs {
+        grid-template-columns: repeat(2, 1fr);
       }
     }
   </style>
