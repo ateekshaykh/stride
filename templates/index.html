@@ -103,7 +103,16 @@
     }
 
     .app-header h1 .icon {
+      flex: none;
       color: var(--primary);
+    }
+
+    @media (max-width: 520px) {
+      .app-header h1 {
+        flex-direction: column;
+        gap: 6px;
+        font-size: 24px;
+      }
     }
 
     .tagline {
