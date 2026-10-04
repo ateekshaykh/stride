@@ -390,12 +390,29 @@
       font-weight: 600;
       padding: 8px 10px;
       border-radius: 6px;
-      background: var(--bg);
-      color: var(--text-muted);
+      border-left: 3px solid var(--check-color);
+      background: color-mix(in srgb, var(--check-color) 8%, var(--bg));
+      color: var(--text);
       list-style: none;
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
+    }
+
+    .check-group summary .icon {
+      color: var(--check-color);
+    }
+
+    .check-count {
+      margin-left: auto;
+      min-width: 22px;
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      color: var(--text);
+      background: color-mix(in srgb, var(--check-color) 20%, transparent);
     }
 
     .check-group summary::-webkit-details-marker {
@@ -412,9 +429,9 @@
       transform: rotate(90deg);
     }
 
-    .check-group-fail summary { color: var(--fail); }
-    .check-group-warn summary { color: var(--warn); }
-    .check-group-pass summary { color: var(--success); }
+    .check-group-fail { --check-color: var(--fail); }
+    .check-group-warn { --check-color: var(--warn); }
+    .check-group-pass { --check-color: var(--success); }
 
     .check-cards {
       display: grid;
