@@ -175,6 +175,37 @@ function renderScoreRings(scores) {
   return row;
 }
 
+// Summary card at the top of the Analyze results: URL, an overall average of
+// whichever scores are available, check counts, and the score rings.
+function renderResultSummary(url, scores, checkGroups) {
+  const present = [scores.seo, scores.geo, scores.pagespeed].filter(s => s != null);
+  const overall = present.length ? Math.round(present.reduce((a, b) => a + b, 0) / present.length) : null;
+  const verdict = overall == null ? '' : overall >= 80 ? 'Good' : overall >= 50 ? 'Needs work' : 'Poor';
+
+  const counts = { fail: 0, warn: 0, pass: 0 };
+  checkGroups.filter(Boolean).forEach(group => {
+    group.checks.forEach(check => { counts[check.status in counts ? check.status : 'warn']++; });
+  });
+
+  const card = document.createElement('div');
+  card.className = 'result-summary';
+
+  const overallHtml = overall == null ? '' :
+    `<span class="overall-pill" style="--overall-color:${scoreRingColor(overall)}"><strong>${overall}</strong>${escapeHtml(verdict)}</span>`;
+  const countsHtml = CHECK_STATUS_ORDER.map(status =>
+    `<span class="count-pill count-pill-${status}">${icon(CHECK_STATUS_META[status].icon, { size: 14 })}${counts[status]} ${status === 'fail' ? 'failing' : status === 'warn' ? 'warnings' : 'passing'}</span>`
+  ).join('');
+
+  card.innerHTML = `
+    <div class="result-summary-head">
+      <span class="result-summary-url">${escapeHtml(url || '')}</span>
+      ${overallHtml}
+    </div>
+    <div class="result-summary-counts">${countsHtml}</div>`;
+  card.appendChild(renderScoreRings(scores));
+  return card;
+}
+
 const CHECK_STATUS_META = {
   fail: { label: 'Needs attention', icon: 'x-circle', openByDefault: true },
   warn: { label: 'Warnings', icon: 'warning-circle', openByDefault: true },
@@ -255,6 +286,7 @@ function renderRecommendations(recommendations) {
 
   if (!recommendations || recommendations.length === 0) {
     const empty = document.createElement('p');
+    empty.className = 'empty-state';
     empty.textContent = 'No recommendations (either everything passed, or the AI agent is not configured — set OPENAI_API_KEY).';
     section.appendChild(empty);
     return section;
@@ -333,7 +365,7 @@ form.addEventListener('submit', async function (event) {
       return;
     }
 
-    resultDiv.innerHTML = loadingBlock('Analyzing — this can take a minute or two...');
+    resultDiv.innerHTML = loadingBlock('Analyzing — this can take a minute or two...', 'Checking performance, SEO, and AI-search readiness.');
     const data = await pollJob(queueData.jobId);
 
     const headers = data.headers || {};
@@ -368,30 +400,29 @@ form.addEventListener('submit', async function (event) {
     }
 
     resultDiv.innerHTML = '';
-    resultDiv.appendChild(renderScoreRings({
+    resultDiv.appendChild(renderResultSummary(url, {
       seo: data.seo ? data.seo.score : null,
       geo: data.geo ? data.geo.score : null,
       pagespeed: pagespeed && !pagespeed.error ? pagespeed.performanceScore : null,
-    }));
+    }, [data.seo, data.geo]));
 
     const statsDiv = document.createElement('div');
     statsDiv.innerHTML = `<div class="stat-grid">${tiles.join('')}</div>${pagespeedNote}`;
     resultDiv.appendChild(statsDiv);
 
     if (data.slowResources && data.slowResources.length > 0) {
+      const list = document.createElement('div');
+      list.className = 'resource-list';
       data.slowResources.forEach(resource => {
         const resourceContainer = document.createElement('div');
         resourceContainer.className = 'resource-container';
-
-        const loadTimeParagraph = document.createElement('p');
-        loadTimeParagraph.className = 'load-time';
-        loadTimeParagraph.textContent = `${resource.url} — ${resource.loadTime.toFixed(2)}s`;
-
-        resourceContainer.appendChild(loadTimeParagraph);
-        resultDiv.appendChild(resourceContainer);
+        resourceContainer.innerHTML = `<span class="resource-url" title="${escapeHtml(resource.url)}">${escapeHtml(resource.url)}</span><span class="resource-time">${resource.loadTime.toFixed(2)}s</span>`;
+        list.appendChild(resourceContainer);
       });
+      resultDiv.appendChild(list);
     } else {
       const noneFound = document.createElement('p');
+      noneFound.className = 'empty-state';
       noneFound.textContent = 'No slow resources found.';
       resultDiv.appendChild(noneFound);
     }
@@ -480,7 +511,7 @@ compareForm.addEventListener('submit', async function (event) {
       return;
     }
 
-    compareResultDiv.innerHTML = loadingBlock('Analyzing all sites — this can take a few minutes...');
+    compareResultDiv.innerHTML = loadingBlock('Analyzing all sites — this can take a few minutes...', 'Each site gets a full analysis before the AI comparison is written.');
     const data = await pollJob(queueData.jobId);
 
     const pagespeedScoreOf = r => (r.result.pagespeed && !r.result.pagespeed.error) ? r.result.pagespeed.performanceScore : null;
@@ -572,8 +603,9 @@ async function loadTrackedUrls() {
         .map(h => `${scoreOrNa(h.seoScore)}/${scoreOrNa(h.geoScore)}/${scoreOrNa(h.pagespeedScore)}`)
         .join('  →  ');
 
-      const header = document.createElement('p');
-      header.innerHTML = `<span class="tracked-url">${escapeHtml(t.url)}</span> <span class="tracked-freq">(${escapeHtml(t.frequency)})</span>`;
+      const header = document.createElement('div');
+      header.className = 'tracked-head';
+      header.innerHTML = `<span class="tracked-url">${escapeHtml(t.url)}</span><span class="tracked-freq">${escapeHtml(t.frequency)}</span>`;
       row.appendChild(header);
 
       const meta = document.createElement('p');
@@ -595,6 +627,9 @@ async function loadTrackedUrls() {
         row.appendChild(historyP);
       }
 
+      const actions = document.createElement('div');
+      actions.className = 'tracked-actions';
+
       const runNowBtn = document.createElement('button');
       runNowBtn.type = 'button';
       runNowBtn.innerHTML = `${icon('play')}Run now`;
@@ -612,14 +647,16 @@ async function loadTrackedUrls() {
 
       const untrackBtn = document.createElement('button');
       untrackBtn.type = 'button';
+      untrackBtn.className = 'btn-danger-ghost';
       untrackBtn.innerHTML = `${icon('trash')}Untrack`;
       untrackBtn.addEventListener('click', async () => {
         await fetch(`/tracked/${t.id}`, { method: 'DELETE' });
         loadTrackedUrls();
       });
 
-      row.appendChild(runNowBtn);
-      row.appendChild(untrackBtn);
+      actions.appendChild(runNowBtn);
+      actions.appendChild(untrackBtn);
+      row.appendChild(actions);
       trackedListDiv.appendChild(row);
     });
   } catch (error) {

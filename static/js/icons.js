@@ -33,6 +33,7 @@ function spinnerHTML(size = 16) {
 
 // A centered spinner + message, for replacing a whole result/list panel while it loads.
 // role="status" announces the message to screen readers when it's inserted.
-function loadingBlock(text) {
-  return `<div class="loading-block" role="status">${spinnerHTML(20)}<span>${text}</span></div>`;
+function loadingBlock(text, hint = '') {
+  const hintHtml = hint ? `<span class="loading-hint">${hint}</span>` : '';
+  return `<div class="loading-block" role="status">${spinnerHTML(20)}<span class="loading-text"><span>${text}</span>${hintHtml}</span></div>`;
 }
