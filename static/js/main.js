@@ -266,15 +266,19 @@ function renderRecommendations(recommendations) {
       const item = document.createElement('div');
       item.className = 'recommendation';
 
-      const issue = document.createElement('p');
-      issue.innerHTML = `<strong>${rec.priority}. ${escapeHtml(rec.issue || '')}</strong> — ${escapeHtml(rec.impact || '')}`;
+      const badge = document.createElement('span');
+      badge.className = 'rec-priority';
+      badge.textContent = rec.priority;
 
-      const fix = document.createElement('p');
-      fix.className = 'fix';
-      fix.textContent = `Fix: ${rec.fix || ''}`;
+      const body = document.createElement('div');
+      body.className = 'rec-body';
+      body.innerHTML = `
+        <p class="rec-issue">${escapeHtml(rec.issue || '')}</p>
+        <p class="rec-impact">${escapeHtml(rec.impact || '')}</p>
+        <p class="fix"><span class="fix-label">Fix</span>${escapeHtml(rec.fix || '')}</p>`;
 
-      item.appendChild(issue);
-      item.appendChild(fix);
+      item.appendChild(badge);
+      item.appendChild(body);
       section.appendChild(item);
     });
 
