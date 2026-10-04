@@ -732,8 +732,11 @@
 
     .compare-summary {
       margin-top: 20px;
-      padding-top: 16px;
-      border-top: 1px solid var(--border);
+      padding: 16px;
+      background: color-mix(in srgb, var(--surface) 35%, var(--bg));
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--primary);
+      border-radius: 8px;
     }
 
     .compare-summary h3 {
@@ -744,9 +747,18 @@
       margin: 0 0 8px;
     }
 
+    .compare-summary h3 .icon {
+      box-sizing: content-box;
+      padding: 5px;
+      border-radius: 50%;
+      color: var(--primary-hover);
+      background: color-mix(in srgb, var(--primary) 14%, transparent);
+    }
+
     .compare-summary p {
       white-space: pre-wrap;
       font-size: 14px;
+      line-height: 1.5;
       margin: 0;
     }
 
@@ -796,7 +808,8 @@
       justify-content: center;
     }
 
-    [data-panel="ask"] .card h2 .icon {
+    [data-panel="ask"] .card h2 .icon,
+    [data-panel="compare"] .card h2 .icon {
       box-sizing: content-box;
       padding: 6px;
       border-radius: 50%;
@@ -804,8 +817,9 @@
       background: color-mix(in srgb, var(--primary) 14%, transparent);
     }
 
-    [data-panel="ask"] .card > p {
-      margin: -6px 0 0;
+    [data-panel="ask"] .card > p,
+    [data-panel="compare"] .card > p {
+      margin: -6px 0 14px;
       font-size: 13px;
       color: var(--text-muted);
     }
