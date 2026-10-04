@@ -48,9 +48,9 @@ function shortDate(iso) {
 }
 
 function renderHistoryChart(rows) {
-  const width = 600;
-  const height = 234;
-  const padding = { top: 10, right: 10, bottom: 24, left: 30 };
+  const width = 360;
+  const height = 200;
+  const padding = { top: 10, right: 10, bottom: 26, left: 30 };
   const innerWidth = width - padding.left - padding.right;
   const innerHeight = height - padding.top - padding.bottom;
   const n = rows.length;
@@ -61,7 +61,7 @@ function renderHistoryChart(rows) {
   const gridLines = [0, 25, 50, 75, 100].map(value => {
     const y = yFor(value);
     return `<line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" stroke="#F0D7AE" stroke-width="1" />` +
-      `<text x="${padding.left - 6}" y="${y + 3}" font-size="10" fill="#707070" text-anchor="end">${value}</text>`;
+      `<text x="${padding.left - 6}" y="${y + 3}" font-size="11" fill="#707070" text-anchor="end">${value}</text>`;
   }).join('');
 
   const maxLabels = 6;
@@ -81,7 +81,7 @@ function renderHistoryChart(rows) {
     lastLabelText = label;
     const anchor = n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle';
     const x = n === 1 ? xFor(i) : i === 0 ? padding.left : i === n - 1 ? width - padding.right : xFor(i);
-    return `<text x="${x.toFixed(1)}" y="${height - padding.bottom + 15}" font-size="9" fill="#707070" text-anchor="${anchor}">${escapeHtml(label)}</text>`;
+    return `<text x="${x.toFixed(1)}" y="${height - padding.bottom + 16}" font-size="11" fill="#707070" text-anchor="${anchor}">${escapeHtml(label)}</text>`;
   }).join('');
 
   const seriesSvg = HISTORY_CHART_SERIES.map(series => {
@@ -108,6 +108,7 @@ function renderHistoryChart(rows) {
   }).join('');
 
   const wrapper = document.createElement('div');
+  wrapper.className = 'history-chart-panel';
   wrapper.innerHTML = `
     <svg viewBox="0 0 ${width} ${height}" class="history-chart" role="img" aria-label="Score history chart">
       ${gridLines}

@@ -912,6 +912,13 @@
       justify-content: center;
     }
 
+    .history-chart-panel {
+      padding: 12px 12px 10px;
+      background: color-mix(in srgb, var(--surface) 25%, var(--bg));
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
     .history-chart {
       width: 100%;
       height: auto;
@@ -919,9 +926,11 @@
 
     .history-legend {
       display: flex;
+      justify-content: center;
       gap: 16px;
       margin-top: 6px;
-      font-size: 13px;
+      font-size: 12px;
+      font-weight: 600;
       color: var(--text-muted);
     }
 
@@ -939,9 +948,10 @@
     }
 
     .history-list {
-      margin-top: 14px;
-      padding-top: 10px;
-      border-top: 1px solid var(--border);
+      margin-top: 12px;
+      padding: 2px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
       max-height: 180px;
       overflow-y: auto;
     }
@@ -951,9 +961,10 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 6px 4px;
+      padding: 8px 0;
       font-size: 13px;
       color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
       border-bottom: 1px solid var(--border);
     }
 
@@ -979,6 +990,7 @@
       display: inline-flex;
       align-items: center;
       gap: 4px;
+      min-width: 38px;
       font-weight: 700;
       color: var(--text);
     }
