@@ -211,18 +211,23 @@
     .feature-chip {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 7px 14px;
+      gap: 8px;
+      padding: 4px 14px 4px 5px;
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 999px;
+      box-shadow: var(--shadow-sm);
       font-size: 12px;
       font-weight: 600;
-      color: var(--text-muted);
+      color: var(--text);
     }
 
     .feature-chip .icon {
-      color: var(--primary);
+      box-sizing: content-box;
+      padding: 4px;
+      border-radius: 50%;
+      color: var(--primary-hover);
+      background: color-mix(in srgb, var(--primary) 14%, transparent);
     }
 
     form {
