@@ -693,7 +693,7 @@
 
     .dashboard-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
       gap: 20px;
       align-items: start;
     }
@@ -1253,6 +1253,53 @@
     @media (max-width: 560px) {
       .tabs {
         grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 520px) {
+      .app-shell {
+        padding: 20px 12px 40px;
+      }
+
+      .tabs {
+        position: static;
+      }
+
+      .card {
+        padding: 18px;
+      }
+
+      .card:has(.dashboard-grid) {
+        padding: 12px;
+      }
+
+      .dashboard-section {
+        padding: 14px;
+      }
+
+      .dashboard-grid {
+        gap: 12px;
+      }
+
+      .result-summary {
+        padding: 12px;
+      }
+
+      .score-rings {
+        gap: 10px;
+      }
+
+      .score-ring {
+        width: 84px;
+        height: 84px;
+      }
+
+      .chat-messages {
+        height: min(420px, 60vh);
+      }
+
+      .check-cards {
+        grid-template-columns: 1fr;
       }
     }
   </style>
