@@ -691,6 +691,8 @@ trackForm.addEventListener('submit', async function (event) {
   const url = document.getElementById('trackUrl').value.trim();
   const frequency = document.getElementById('trackFrequency').value;
   const webhookUrl = document.getElementById('trackWebhook').value.trim();
+  const trackErrorDiv = document.getElementById('trackError');
+  trackErrorDiv.innerHTML = '';
 
   try {
     const response = await fetch('/tracked', {
@@ -700,14 +702,14 @@ trackForm.addEventListener('submit', async function (event) {
     });
     const data = await response.json();
     if (!response.ok) {
-      alert(data.error || `Error: ${response.status}`);
+      trackErrorDiv.innerHTML = errorMessage(data.error || `Error: ${response.status}`);
       return;
     }
     document.getElementById('trackUrl').value = '';
     document.getElementById('trackWebhook').value = '';
     loadTrackedUrls();
   } catch (error) {
-    alert(`Error: ${error}`);
+    trackErrorDiv.innerHTML = errorMessage(`Error: ${error}`);
   }
 });
 
