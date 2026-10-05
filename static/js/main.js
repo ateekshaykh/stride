@@ -34,6 +34,25 @@ function escapeHtml(value) {
   return div.innerHTML;
 }
 
+// Disables a form's submit button and swaps its icon for a spinner while a
+// request is in flight, so a slow analysis can't be started twice.
+function setFormBusy(formEl, busy) {
+  const btn = formEl.querySelector('button[type="submit"]');
+  if (!btn) return;
+  if (busy) {
+    btn.dataset.idleHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    const iconEl = btn.querySelector('.icon');
+    if (iconEl) iconEl.outerHTML = spinnerHTML(16);
+  } else if (btn.dataset.idleHtml != null) {
+    btn.innerHTML = btn.dataset.idleHtml;
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+    delete btn.dataset.idleHtml;
+  }
+}
+
 const HISTORY_CHART_SERIES = [
   { key: 'seoScore', label: 'SEO', color: '#FC6F20' },
   { key: 'geoScore', label: 'GEO', color: '#2563eb' },
@@ -137,6 +156,11 @@ function scoreBadge(label, score, isWinner) {
   const winnerClass = isWinner ? ' score-badge-winner' : '';
   const labelContent = isWinner ? `${icon('check-circle', { size: 10 })}${escapeHtml(label)}` : escapeHtml(label);
   return `<div class="score-badge${winnerClass}"><div class="score-badge-value" style="color:${color}">${escapeHtml(value)}</div><div class="score-badge-label">${labelContent}</div></div>`;
+}
+
+// "Error: x" for a caught exception, without doubling the prefix an Error's own string form already has.
+function errorText(error) {
+  return `Error: ${error && error.message ? error.message : error}`;
 }
 
 function errorMessage(text) {
@@ -362,6 +386,7 @@ form.addEventListener('submit', async function (event) {
   const url = formData.get('param_name');
 
   resultDiv.innerHTML = loadingBlock('Queued — waiting for a worker...');
+  setFormBusy(form, true);
 
   try {
     const queueResponse = await fetch('/analyze', {
@@ -457,7 +482,9 @@ form.addEventListener('submit', async function (event) {
     }
     resultDiv.appendChild(renderRecommendations(data.recommendations));
   } catch (error) {
-    resultDiv.innerHTML = `<p class="error">${icon('warning-circle')}Error: ${escapeHtml(String(error))}</p>`;
+    resultDiv.innerHTML = errorMessage(errorText(error));
+  } finally {
+    setFormBusy(form, false);
   }
 });
 
@@ -488,6 +515,7 @@ chatForm.addEventListener('submit', async function (event) {
   const pendingBubble = appendChatBubble('assistant', '');
   pendingBubble.classList.add('chat-bubble-pending');
   pendingBubble.innerHTML = `${spinnerHTML(14)}<span>Thinking...</span>`;
+  setFormBusy(chatForm, true);
 
   try {
     const response = await fetch('/ask', {
@@ -509,7 +537,9 @@ chatForm.addEventListener('submit', async function (event) {
     chatHistory.push({ role: 'assistant', content: data.answer });
   } catch (error) {
     pendingBubble.className = 'chat-bubble chat-bubble-error';
-    pendingBubble.innerHTML = `${icon('warning-circle')}<span>${escapeHtml(`Error: ${error}`)}</span>`;
+    pendingBubble.innerHTML = `${icon('warning-circle')}<span>${escapeHtml(errorText(error))}</span>`;
+  } finally {
+    setFormBusy(chatForm, false);
   }
 });
 
@@ -521,6 +551,7 @@ compareForm.addEventListener('submit', async function (event) {
   const urls = document.getElementById('compareUrls').value.split(',').map(u => u.trim()).filter(Boolean);
 
   compareResultDiv.innerHTML = loadingBlock('Queued — waiting for a worker...');
+  setFormBusy(compareForm, true);
   try {
     const queueResponse = await fetch('/compare', {
       method: 'POST',
@@ -574,7 +605,9 @@ compareForm.addEventListener('submit', async function (event) {
       compareResultDiv.appendChild(summary);
     }
   } catch (error) {
-    compareResultDiv.innerHTML = errorMessage(`Error: ${error}`);
+    compareResultDiv.innerHTML = errorMessage(errorText(error));
+  } finally {
+    setFormBusy(compareForm, false);
   }
 });
 
@@ -682,7 +715,7 @@ async function loadTrackedUrls() {
       trackedListDiv.appendChild(row);
     });
   } catch (error) {
-    trackedListDiv.innerHTML = errorMessage(`Error: ${error}`);
+    trackedListDiv.innerHTML = errorMessage(errorText(error));
   }
 }
 
@@ -693,6 +726,7 @@ trackForm.addEventListener('submit', async function (event) {
   const webhookUrl = document.getElementById('trackWebhook').value.trim();
   const trackErrorDiv = document.getElementById('trackError');
   trackErrorDiv.innerHTML = '';
+  setFormBusy(trackForm, true);
 
   try {
     const response = await fetch('/tracked', {
@@ -709,7 +743,9 @@ trackForm.addEventListener('submit', async function (event) {
     document.getElementById('trackWebhook').value = '';
     loadTrackedUrls();
   } catch (error) {
-    trackErrorDiv.innerHTML = errorMessage(`Error: ${error}`);
+    trackErrorDiv.innerHTML = errorMessage(errorText(error));
+  } finally {
+    setFormBusy(trackForm, false);
   }
 });
 
@@ -718,6 +754,7 @@ historyForm.addEventListener('submit', async function (event) {
   const url = document.getElementById('historyUrl').value.trim();
 
   historyResultDiv.innerHTML = loadingBlock('Loading history...');
+  setFormBusy(historyForm, true);
   try {
     const response = await fetch(`/history?url=${encodeURIComponent(url)}`);
     const rows = await response.json();
@@ -738,7 +775,9 @@ historyForm.addEventListener('submit', async function (event) {
     list.innerHTML = rows.map(historyRow).join('');
     historyResultDiv.appendChild(list);
   } catch (error) {
-    historyResultDiv.innerHTML = errorMessage(`Error: ${error}`);
+    historyResultDiv.innerHTML = errorMessage(errorText(error));
+  } finally {
+    setFormBusy(historyForm, false);
   }
 });
 

@@ -1008,8 +1008,10 @@
 
     .chat-bubble-error {
       align-self: flex-start;
-      background: #fee2e2;
+      background: color-mix(in srgb, var(--fail) 8%, var(--bg));
       color: var(--fail);
+      border: 1px solid color-mix(in srgb, var(--fail) 25%, transparent);
+      border-left: 3px solid var(--fail);
       display: flex;
       align-items: flex-start;
       gap: 6px;
