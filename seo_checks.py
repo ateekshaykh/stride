@@ -8,8 +8,9 @@ REQUEST_HEADERS = {
     'User-Agent': 'Mozilla/5.0 (compatible; WebsitePerformanceAnalyzer/1.0)',
 }
 MAX_LINKS_CHECKED = 25
-# Sites like LinkedIn answer bots with these; the link works for real users, so it isn't "broken".
-BOT_BLOCK_STATUSES = (401, 403, 429, 999)
+# Only these statuses reliably mean "gone". Other 4xx codes (401/403/429, LinkedIn's 999,
+# Hacker News's 419, ...) are how sites turn bots away; the link works for real users.
+BROKEN_STATUSES = (404, 410)
 TITLE_LENGTH = (30, 60)
 DESCRIPTION_LENGTH = (70, 160)
 
@@ -146,7 +147,7 @@ def _link_is_broken(url):
         response = requests.head(url, timeout=REQUEST_TIMEOUT, headers=REQUEST_HEADERS, allow_redirects=True)
         if response.status_code in (403, 405, 501):
             response = requests.get(url, timeout=REQUEST_TIMEOUT, headers=REQUEST_HEADERS, stream=True)
-        return response.status_code >= 400 and response.status_code not in BOT_BLOCK_STATUSES
+        return response.status_code in BROKEN_STATUSES or response.status_code >= 500
     except requests.RequestException:
         return True
 

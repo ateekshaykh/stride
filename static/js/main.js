@@ -218,7 +218,8 @@ function renderResultSummary(url, scores, checkGroups) {
 
   const overallHtml = overall == null ? '' :
     `<span class="overall-pill" style="--overall-color:${scoreRingColor(overall)}"><strong>${overall}</strong>${escapeHtml(verdict)}</span>`;
-  const countsHtml = CHECK_STATUS_ORDER.map(status =>
+  const totalChecks = counts.fail + counts.warn + counts.pass;
+  const countsHtml = totalChecks === 0 ? '' : CHECK_STATUS_ORDER.map(status =>
     `<span class="count-pill count-pill-${status}">${icon(CHECK_STATUS_META[status].icon, { size: 14 })}${counts[status]} ${status === 'fail' ? 'failing' : status === 'warn' ? 'warnings' : 'passing'}</span>`
   ).join('');
 
@@ -227,8 +228,9 @@ function renderResultSummary(url, scores, checkGroups) {
       <span class="result-summary-url">${escapeHtml(url || '')}</span>
       ${overallHtml}
     </div>
-    <div class="result-summary-counts">${countsHtml}</div>`;
-  card.appendChild(renderScoreRings(scores));
+    ${countsHtml ? `<div class="result-summary-counts">${countsHtml}</div>` : ''}`;
+  // With no score at all (a blocked site with only field data) the rings would be three "N/A"s.
+  if (present.length) card.appendChild(renderScoreRings(scores));
   return card;
 }
 
@@ -418,21 +420,28 @@ form.addEventListener('submit', async function (event) {
     const pagespeed = data.pagespeed;
     const fieldMetrics = (pagespeed && pagespeed.fieldMetrics) || {};
 
-    const loadTiles = [
-      statTile('Time to first byte', `${data.ttfb.toFixed(2)}s`),
-      statTile('Total load time', `${data.loadTime.toFixed(2)}s`),
-      statTile('Page weight', formatBytes(data.pageWeight)),
-      statTile('Total weight', formatBytes(data.totalWeight)),
-      statTile('Requests made', data.requestCount),
-      statTile('Cache-Control', headers.cacheControl || 'not set'),
-      statTile('Content-Encoding', headers.contentEncoding || 'not set'),
-    ];
+    // A partial result (site blocked our scanner) leaves un-measured values null; show
+    // only what exists instead of tiles full of "unavailable".
+    const isPartial = Boolean(data.partial);
+    const loadTiles = [];
+    if (data.ttfb != null) loadTiles.push(statTile('Time to first byte', `${data.ttfb.toFixed(2)}s`));
+    if (data.loadTime != null) loadTiles.push(statTile('Total load time', `${data.loadTime.toFixed(2)}s`));
+    if (data.pageWeight != null) loadTiles.push(statTile('Page weight', formatBytes(data.pageWeight)));
+    if (data.totalWeight != null) loadTiles.push(statTile('Total weight', formatBytes(data.totalWeight)));
+    if (data.requestCount != null) loadTiles.push(statTile('Requests made', data.requestCount));
+    if (!isPartial) {
+      loadTiles.push(statTile('Cache-Control', headers.cacheControl || 'not set'));
+      loadTiles.push(statTile('Content-Encoding', headers.contentEncoding || 'not set'));
+    }
     const labTiles = [
       statTile('LCP', vitals.lcp != null ? vitals.lcp.toFixed(0) + 'ms' : 'unavailable', vitalStatus('lcp', vitals.lcp)),
       statTile('CLS', vitals.cls != null ? vitals.cls.toFixed(3) : 'unavailable', vitalStatus('cls', vitals.cls)),
       statTile('INP (simulated)', vitals.inp != null ? vitals.inp.toFixed(0) + 'ms' : 'unavailable', vitalStatus('inp', vitals.inp)),
     ];
-    const statGroups = [statGroup('Load & weight', loadTiles), statGroup('Core Web Vitals (lab)', labTiles)];
+    const hasLabVitals = vitals.lcp != null || vitals.cls != null || vitals.inp != null;
+    const statGroups = [];
+    if (loadTiles.length) statGroups.push(statGroup('Load & weight', loadTiles));
+    if (!isPartial || hasLabVitals) statGroups.push(statGroup('Core Web Vitals (lab)', labTiles));
 
     let pagespeedNote = '';
     if (pagespeed && pagespeed.error) {
@@ -448,6 +457,13 @@ form.addEventListener('submit', async function (event) {
     }
 
     resultDiv.innerHTML = '';
+    if (isPartial) {
+      const banner = document.createElement('div');
+      banner.className = 'partial-banner';
+      banner.setAttribute('role', 'status');
+      banner.innerHTML = `${icon('warning-circle', { size: 16 })}<span>${escapeHtml(data.partial.message)}</span>`;
+      resultDiv.appendChild(banner);
+    }
     resultDiv.appendChild(renderResultSummary(url, {
       seo: data.seo ? data.seo.score : null,
       geo: data.geo ? data.geo.score : null,
@@ -458,12 +474,17 @@ form.addEventListener('submit', async function (event) {
     statsDiv.innerHTML = `${statGroups.join('')}${pagespeedNote}`;
     resultDiv.appendChild(statsDiv);
 
-    const slowHeading = document.createElement('h3');
-    slowHeading.className = 'stat-group-title stat-group-title-spaced';
-    slowHeading.textContent = 'Slow resources';
-    resultDiv.appendChild(slowHeading);
+    // Slow-resource timing needs our own scanner, so a partial result has nothing to list.
+    if (!isPartial) {
+      const slowHeading = document.createElement('h3');
+      slowHeading.className = 'stat-group-title stat-group-title-spaced';
+      slowHeading.textContent = 'Slow resources';
+      resultDiv.appendChild(slowHeading);
+    }
 
-    if (data.slowResources && data.slowResources.length > 0) {
+    if (isPartial) {
+      // nothing to show
+    } else if (data.slowResources && data.slowResources.length > 0) {
       const list = document.createElement('div');
       list.className = 'resource-list';
       data.slowResources.forEach(resource => {
@@ -480,13 +501,13 @@ form.addEventListener('submit', async function (event) {
       resultDiv.appendChild(noneFound);
     }
 
-    if (data.seo) {
+    if (data.seo && data.seo.checks.length) {
       resultDiv.appendChild(renderCheckSection('SEO checks', data.seo));
     }
-    if (data.geo) {
+    if (data.geo && data.geo.checks.length) {
       resultDiv.appendChild(renderCheckSection('GEO/AEO checks (AI search readiness)', data.geo));
     }
-    resultDiv.appendChild(renderRecommendations(data.recommendations));
+    if (!isPartial) resultDiv.appendChild(renderRecommendations(data.recommendations));
   } catch (error) {
     resultDiv.innerHTML = errorMessage(errorText(error));
   } finally {
