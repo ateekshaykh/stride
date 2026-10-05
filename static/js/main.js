@@ -1,3 +1,29 @@
+// Light/dark switch. With no saved choice the app follows the system setting.
+const themeToggle = document.getElementById('themeToggle');
+const systemDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+function effectiveTheme() {
+  return document.documentElement.dataset.appTheme || (systemDarkQuery.matches ? 'dark' : 'light');
+}
+
+function syncThemeToggle() {
+  const mode = effectiveTheme();
+  const label = mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+  themeToggle.dataset.mode = mode;
+  themeToggle.setAttribute('aria-label', label);
+  themeToggle.title = label;
+}
+
+themeToggle.addEventListener('click', () => {
+  const next = effectiveTheme() === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.appTheme = next;
+  try { localStorage.setItem('wpa-theme', next); } catch (e) {}
+  syncThemeToggle();
+});
+
+systemDarkQuery.addEventListener('change', syncThemeToggle);
+syncThemeToggle();
+
 const tabButtons = document.querySelectorAll('.tab-btn');
 const tabPanels = document.querySelectorAll('.tab-panel');
 
@@ -53,10 +79,11 @@ function setFormBusy(formEl, busy) {
   }
 }
 
+// Colors are CSS variables so a light/dark switch recolors charts that are already on screen.
 const HISTORY_CHART_SERIES = [
-  { key: 'seoScore', label: 'SEO', color: '#FC6F20' },
-  { key: 'geoScore', label: 'GEO', color: '#2563eb' },
-  { key: 'pagespeedScore', label: 'PageSpeed', color: '#7c3aed' },
+  { key: 'seoScore', label: 'SEO', color: 'var(--series-seo)' },
+  { key: 'geoScore', label: 'GEO', color: 'var(--series-geo)' },
+  { key: 'pagespeedScore', label: 'PageSpeed', color: 'var(--series-pagespeed)' },
 ];
 
 function shortDate(iso) {
@@ -79,11 +106,11 @@ function renderHistoryChart(rows) {
 
   const gridLines = [0, 25, 50, 75, 100].map(value => {
     const y = yFor(value);
-    return `<line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" stroke="#F0D7AE" stroke-width="1" />` +
-      `<text x="${padding.left - 6}" y="${y + 3}" font-size="11" fill="#707070" text-anchor="end">${value}</text>`;
+    return `<line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" class="chart-grid-line" stroke-width="1" />` +
+      `<text x="${padding.left - 6}" y="${y + 3}" font-size="11" class="chart-axis-text" text-anchor="end">${value}</text>`;
   }).join('');
 
-  const maxLabels = 6;
+  const maxLabels = 5;
   let labelIndices;
   if (n <= maxLabels) {
     labelIndices = rows.map((_, i) => i);
@@ -100,7 +127,7 @@ function renderHistoryChart(rows) {
     lastLabelText = label;
     const anchor = n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle';
     const x = n === 1 ? xFor(i) : i === 0 ? padding.left : i === n - 1 ? width - padding.right : xFor(i);
-    return `<text x="${x.toFixed(1)}" y="${height - padding.bottom + 16}" font-size="11" fill="#707070" text-anchor="${anchor}">${escapeHtml(label)}</text>`;
+    return `<text x="${x.toFixed(1)}" y="${height - padding.bottom + 16}" font-size="11" class="chart-axis-text" text-anchor="${anchor}">${escapeHtml(label)}</text>`;
   }).join('');
 
   const seriesSvg = HISTORY_CHART_SERIES.map(series => {
@@ -119,11 +146,11 @@ function renderHistoryChart(rows) {
     const circles = points.map(p => {
       const row = rows[p.i];
       const label = `${series.label}: ${p.value} (${formatDate(row.analyzedAt) || 'unknown date'})`;
-      return `<circle cx="${xFor(p.i).toFixed(1)}" cy="${yFor(p.value).toFixed(1)}" r="3.5" fill="${series.color}">` +
+      return `<circle cx="${xFor(p.i).toFixed(1)}" cy="${yFor(p.value).toFixed(1)}" r="3.5" style="fill:${series.color}">` +
         `<title>${escapeHtml(label)}</title></circle>`;
     }).join('');
 
-    return `<path d="${pathData.trim()}" fill="none" stroke="${series.color}" stroke-width="2" />${circles}`;
+    return `<path d="${pathData.trim()}" fill="none" style="stroke:${series.color}" stroke-width="2" />${circles}`;
   }).join('');
 
   const wrapper = document.createElement('div');
@@ -144,10 +171,10 @@ function renderHistoryChart(rows) {
 }
 
 function scoreRingColor(score) {
-  if (score == null) return '#E3CBA8';
-  if (score >= 80) return '#16a34a';
-  if (score >= 50) return '#EAB308';
-  return '#dc2626';
+  if (score == null) return 'var(--score-none)';
+  if (score >= 80) return 'var(--success)';
+  if (score >= 50) return 'var(--warn)';
+  return 'var(--fail)';
 }
 
 function scoreBadge(label, score, isWinner) {
@@ -179,11 +206,11 @@ function buildScoreRing(label, score) {
   wrap.className = 'score-ring-wrap';
   wrap.innerHTML = `
     <svg viewBox="0 0 100 100" class="score-ring" role="img" aria-label="${escapeHtml(label)} score: ${escapeHtml(displayValue)}">
-      <circle cx="50" cy="50" r="${radius}" fill="none" stroke="#F0D7AE" stroke-width="10" />
-      <circle cx="50" cy="50" r="${radius}" fill="none" stroke="${color}" stroke-width="10"
+      <circle cx="50" cy="50" r="${radius}" fill="none" class="ring-track" stroke-width="10" />
+      <circle cx="50" cy="50" r="${radius}" fill="none" style="stroke:${color}" stroke-width="10"
         stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"
         stroke-linecap="round" transform="rotate(-90 50 50)" />
-      <text x="50" y="57" text-anchor="middle" font-size="24" font-weight="700" fill="#323232">${escapeHtml(displayValue)}</text>
+      <text x="50" y="57" text-anchor="middle" font-size="24" font-weight="700" class="ring-value">${escapeHtml(displayValue)}</text>
     </svg>
     <div class="score-ring-label">${escapeHtml(label)}</div>
   `;
@@ -215,7 +242,7 @@ function renderResultSummary(url, scores, checkGroups) {
   card.className = 'result-summary';
 
   const overallHtml = overall == null ? '' :
-    `<span class="overall-pill" style="--overall-color:${scoreRingColor(overall)}"><strong>${overall}</strong>${escapeHtml(verdict)}</span>`;
+    `<span class="overall-pill" style="--overall-color:${scoreRingColor(overall)};--overall-text:${overall >= 50 && overall < 80 ? '#1a1511' : '#fff'}"><strong>${overall}</strong>${escapeHtml(verdict)}</span>`;
   const countsHtml = CHECK_STATUS_ORDER.map(status =>
     `<span class="count-pill count-pill-${status}">${icon(CHECK_STATUS_META[status].icon, { size: 14 })}${counts[status]} ${status === 'fail' ? 'failing' : status === 'warn' ? 'warnings' : 'passing'}</span>`
   ).join('');
@@ -357,8 +384,12 @@ function vitalStatus(kind, value) {
   return value <= good ? 'good' : value <= ok ? 'ok' : 'poor';
 }
 
+// Values longer than this (e.g. a long Cache-Control header) get a full-width tile.
+const STAT_TILE_WIDE_THRESHOLD = 20;
+
 function statTile(label, value, status = '') {
-  const statusClass = status ? ` stat-tile-${status}` : '';
+  const statusClass = (status ? ` stat-tile-${status}` : '') +
+    (String(value).length > STAT_TILE_WIDE_THRESHOLD ? ' stat-tile-wide' : '');
   return `<div class="stat-tile${statusClass}"><div class="stat-tile-label">${escapeHtml(label)}</div><div class="stat-tile-value">${escapeHtml(String(value))}</div></div>`;
 }
 

@@ -4,6 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Website Performance Analyzer</title>
+  <script>
+    // Apply a saved theme choice before first paint to avoid a flash of the wrong theme.
+    try {
+      var savedTheme = localStorage.getItem('wpa-theme');
+      if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.dataset.appTheme = savedTheme;
+    } catch (e) {}
+  </script>
   <style>
     :root {
       --bg: #ffffff;
@@ -13,6 +20,7 @@
       --text-muted: #707070;
       --primary: #FC6F20;
       --primary-hover: #D65E1B;
+      --accent-text: #D65E1B;
       --success: #16a34a;
       --warn: #EAB308;
       --fail: #dc2626;
@@ -20,7 +28,58 @@
       --shadow-sm: 0 1px 2px rgba(50, 50, 50, 0.05);
       --shadow-md: 0 4px 16px rgba(50, 50, 50, 0.08);
       --shadow-primary: 0 2px 8px rgba(252, 111, 32, 0.25);
+      --score-none: #E3CBA8;
+      --series-seo: #FC6F20;
+      --series-geo: #2563eb;
+      --series-pagespeed: #7c3aed;
+      color-scheme: light dark;
     }
+
+    :root[data-app-theme="light"] { color-scheme: light; }
+    :root[data-app-theme="dark"] { color-scheme: dark; }
+
+    /* Dark palette: applied for an explicit choice, or when the system prefers dark
+       and the user has not forced light. Keep the two blocks in sync. */
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-app-theme="light"]) {
+        --bg: #1a1511;
+        --surface: #2b2119;
+        --border: #4a3a2c;
+        --text: #f2ebe3;
+        --text-muted: #a99f93;
+        --accent-text: #ff9a5c;
+        --success: #22c55e;
+        --warn: #facc15;
+        --fail: #f87171;
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+        --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
+        --score-none: #6b5a49;
+        --series-geo: #60a5fa;
+        --series-pagespeed: #a78bfa;
+      }
+    }
+
+    :root[data-app-theme="dark"] {
+      --bg: #1a1511;
+      --surface: #2b2119;
+      --border: #4a3a2c;
+      --text: #f2ebe3;
+      --text-muted: #a99f93;
+      --accent-text: #ff9a5c;
+      --success: #22c55e;
+      --warn: #facc15;
+      --fail: #f87171;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+      --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
+      --score-none: #6b5a49;
+      --series-geo: #60a5fa;
+      --series-pagespeed: #a78bfa;
+    }
+
+    .chart-grid-line { stroke: var(--border); }
+    .chart-axis-text { fill: var(--text-muted); }
+    .ring-track { stroke: var(--border); }
+    .ring-value { fill: var(--text); }
 
     * {
       box-sizing: border-box;
@@ -103,9 +162,45 @@
     }
 
     .app-header {
+      position: relative;
       text-align: center;
       margin-bottom: 24px;
     }
+
+    .app-header button.theme-toggle {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      justify-content: center;
+      color: var(--text-muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .app-header button.theme-toggle:hover {
+      color: var(--accent-text);
+      background: var(--surface);
+      box-shadow: var(--shadow-sm);
+      transform: none;
+    }
+
+    .theme-toggle svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .theme-toggle .icon-sun { display: none; }
+    .theme-toggle[data-mode="dark"] .icon-sun { display: block; }
+    .theme-toggle[data-mode="dark"] .icon-moon { display: none; }
 
     .app-header h1 {
       margin: 0 0 4px;
@@ -121,7 +216,7 @@
       color: var(--primary);
     }
 
-    @media (max-width: 520px) {
+    @media (max-width: 600px) {
       .app-header h1 {
         flex-direction: column;
         gap: 6px;
@@ -253,7 +348,7 @@
       box-sizing: content-box;
       padding: 4px;
       border-radius: 50%;
-      color: var(--primary-hover);
+      color: var(--accent-text);
       background: color-mix(in srgb, var(--primary) 14%, transparent);
     }
 
@@ -300,6 +395,16 @@
       background-repeat: no-repeat;
       background-position: right 12px center;
       background-size: 14px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-app-theme="light"]) select {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23a99f93'%3E%3Cpath d='M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z'/%3E%3C/svg%3E");
+      }
+    }
+
+    :root[data-app-theme="dark"] select {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23a99f93'%3E%3Cpath d='M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z'/%3E%3C/svg%3E");
     }
 
     input[type="text"]:focus,
@@ -408,6 +513,7 @@
     .stat-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      grid-auto-flow: dense;
       gap: 10px;
       margin-top: 4px;
     }
@@ -433,6 +539,10 @@
       border-left: 3px solid var(--border);
       border-radius: 8px;
       padding: 10px 12px;
+    }
+
+    .stat-tile-wide {
+      grid-column: 1 / -1;
     }
 
     .stat-tile-good { border-left-color: var(--success); }
@@ -677,7 +787,7 @@
       justify-content: center;
       font-size: 12px;
       font-weight: 700;
-      color: var(--primary-hover);
+      color: var(--accent-text);
       background: color-mix(in srgb, var(--primary) 14%, transparent);
     }
 
@@ -776,7 +886,7 @@
       box-sizing: content-box;
       padding: 6px;
       border-radius: 50%;
-      color: var(--primary-hover);
+      color: var(--accent-text);
       background: color-mix(in srgb, var(--primary) 14%, transparent);
     }
 
@@ -814,7 +924,7 @@
       display: inline-flex;
       align-items: center;
       gap: 3px;
-      color: var(--primary-hover);
+      color: var(--accent-text);
     }
 
     .score-badge-value {
@@ -850,7 +960,7 @@
       font-size: 11px;
       font-weight: 700;
       text-transform: capitalize;
-      color: var(--primary-hover);
+      color: var(--accent-text);
       background: color-mix(in srgb, var(--primary) 14%, transparent);
     }
 
@@ -906,7 +1016,7 @@
       box-sizing: content-box;
       padding: 5px;
       border-radius: 50%;
-      color: var(--primary-hover);
+      color: var(--accent-text);
       background: color-mix(in srgb, var(--primary) 14%, transparent);
     }
 
@@ -987,7 +1097,7 @@
       box-sizing: content-box;
       padding: 6px;
       border-radius: 50%;
-      color: var(--primary-hover);
+      color: var(--accent-text);
       background: color-mix(in srgb, var(--primary) 14%, transparent);
     }
 
@@ -1059,7 +1169,7 @@
       box-sizing: content-box;
       padding: 14px;
       border-radius: 50%;
-      color: var(--primary-hover);
+      color: var(--accent-text);
       background: color-mix(in srgb, var(--primary) 12%, transparent);
     }
 
@@ -1220,7 +1330,7 @@
       border-radius: 999px;
       text-align: center;
       font-size: 13px;
-      color: #fff;
+      color: var(--overall-text, #fff);
       background: var(--overall-color);
     }
 
@@ -1328,11 +1438,34 @@
         grid-template-columns: 1fr;
       }
     }
+
+    @media (max-width: 360px) {
+      .score-rings {
+        gap: 6px;
+      }
+
+      .score-ring {
+        width: 68px;
+        height: 68px;
+      }
+
+      .stat-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .stat-tile {
+        padding: 8px 10px;
+      }
+    }
   </style>
 </head>
 <body>
   <div class="app-shell">
     <div class="app-header">
+      <button type="button" id="themeToggle" class="theme-toggle" aria-label="Switch to dark mode" title="Switch to dark mode">
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+      </button>
       <h1><svg class="icon" viewBox="0 0 256 256" width="26" height="26" fill="currentColor" aria-hidden="true" focusable="false"><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"/></svg>Website Performance Analyzer</h1>
       <p class="tagline">Performance, SEO, and AI-search (GEO/AEO) auditing agent</p>
     </div>
