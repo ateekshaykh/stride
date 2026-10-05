@@ -10,7 +10,7 @@ from flask import Flask, jsonify, render_template, request
 from flask_sqlalchemy import SQLAlchemy
 
 import agent
-from performance_analyzer import analyze_website
+from performance_analyzer import SiteBlockedError, analyze_website
 
 load_dotenv()
 
@@ -164,9 +164,12 @@ def _run_analyze_job(job_id, url):
         job.status = 'running'
         db.session.commit()
         try:
-            result = analyze_website(url)
-            _website, recommendations = _persist_analysis(url, result)
-            result['recommendations'] = recommendations
+            result = analyze_website(url, allow_partial=True)
+            # Partial results (site blocked our scanner) are shown but not stored: they
+            # are not comparable to full runs and would trip score-drop alerts.
+            if not result.get('partial'):
+                _website, recommendations = _persist_analysis(url, result)
+                result['recommendations'] = recommendations
             job.result_data = json.dumps(result, default=str)
             job.status = 'done'
         except Exception as exc:
@@ -184,7 +187,11 @@ def _run_compare_job(job_id, urls):
         try:
             results = []
             for url in urls:
-                result = analyze_website(url)
+                try:
+                    result = analyze_website(url)
+                except SiteBlockedError as exc:
+                    # Say which site, since the comparison stops at the first one.
+                    raise RuntimeError(f'{url}: {exc}') from exc
                 _website, recommendations = _persist_analysis(url, result)
                 result['recommendations'] = recommendations
                 results.append({'url': url, 'result': result})

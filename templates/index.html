@@ -504,6 +504,26 @@
       border-radius: 8px;
     }
 
+    .partial-banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin: 0 0 16px;
+      padding: 12px 14px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text);
+      background: color-mix(in srgb, var(--st-ok) 8%, var(--surface));
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--st-ok);
+      border-radius: 8px;
+    }
+
+    .partial-banner .icon {
+      margin-top: 2px;
+      color: var(--st-ok);
+    }
+
     .resource-list {
       margin-top: 0;
       padding: 2px 12px;
@@ -588,6 +608,10 @@
       display: flex;
       align-items: center;
       gap: 8px;
+    }
+
+    .check-group summary:hover {
+      background: color-mix(in srgb, var(--check-color) 16%, var(--bg));
     }
 
     .check-group summary .icon {

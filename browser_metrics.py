@@ -1,3 +1,4 @@
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
 NAV_TIMEOUT_MS = 15000
@@ -43,18 +44,27 @@ def measure_core_web_vitals(url):
         try:
             page = browser.new_page()
             page.add_init_script(INIT_SCRIPT)
-            page.goto(url, wait_until='load', timeout=NAV_TIMEOUT_MS)
+            try:
+                page.goto(url, wait_until='load', timeout=NAV_TIMEOUT_MS)
+            except PlaywrightTimeoutError:
+                # Ad/tracker-heavy pages may never fire `load`; the page is still
+                # rendered, and LCP/CLS observed so far are valid.
+                pass
             page.wait_for_timeout(SETTLE_MS)
 
+            rendered_words = len(page.inner_text('body').split())
+            vitals = page.evaluate('() => window.__vitals')
+
+            # The click below can land on a link; cancelling navigation keeps the page
+            # (and its recorded vitals) alive. Event timing is still measured.
             viewport = page.viewport_size or {'width': 800, 'height': 600}
             try:
+                page.evaluate("document.addEventListener('click', (e) => e.preventDefault(), true)")
                 page.mouse.click(viewport['width'] // 2, viewport['height'] // 2)
+                page.wait_for_timeout(200)
+                vitals = page.evaluate('() => window.__vitals')
             except Exception:
-                pass
-            page.wait_for_timeout(200)
-
-            vitals = page.evaluate('() => window.__vitals')
-            rendered_words = len(page.inner_text('body').split())
+                pass  # keep the pre-click snapshot; INP stays unavailable
         finally:
             browser.close()
 
