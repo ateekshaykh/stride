@@ -324,8 +324,22 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function statTile(label, value) {
-  return `<div class="stat-tile"><div class="stat-tile-label">${escapeHtml(label)}</div><div class="stat-tile-value">${escapeHtml(String(value))}</div></div>`;
+// Google's published Core Web Vitals thresholds: [good up to, needs-improvement up to].
+const VITAL_THRESHOLDS = { lcp: [2500, 4000], cls: [0.1, 0.25], inp: [200, 500] };
+
+function vitalStatus(kind, value) {
+  if (value == null) return '';
+  const [good, ok] = VITAL_THRESHOLDS[kind];
+  return value <= good ? 'good' : value <= ok ? 'ok' : 'poor';
+}
+
+function statTile(label, value, status = '') {
+  const statusClass = status ? ` stat-tile-${status}` : '';
+  return `<div class="stat-tile${statusClass}"><div class="stat-tile-label">${escapeHtml(label)}</div><div class="stat-tile-value">${escapeHtml(String(value))}</div></div>`;
+}
+
+function statGroup(title, tiles) {
+  return `<div class="stat-group"><h3 class="stat-group-title">${escapeHtml(title)}</h3><div class="stat-grid">${tiles.join('')}</div></div>`;
 }
 
 async function pollJob(jobId, { intervalMs = 2000, timeoutMs = 360000 } = {}) {
@@ -373,7 +387,7 @@ form.addEventListener('submit', async function (event) {
     const pagespeed = data.pagespeed;
     const fieldMetrics = (pagespeed && pagespeed.fieldMetrics) || {};
 
-    const tiles = [
+    const loadTiles = [
       statTile('Time to first byte', `${data.ttfb.toFixed(2)}s`),
       statTile('Total load time', `${data.loadTime.toFixed(2)}s`),
       statTile('Page weight', formatBytes(data.pageWeight)),
@@ -381,22 +395,25 @@ form.addEventListener('submit', async function (event) {
       statTile('Requests made', data.requestCount),
       statTile('Cache-Control', headers.cacheControl || 'not set'),
       statTile('Content-Encoding', headers.contentEncoding || 'not set'),
-      statTile('LCP (lab)', vitals.lcp != null ? vitals.lcp.toFixed(0) + 'ms' : 'unavailable'),
-      statTile('CLS (lab)', vitals.cls != null ? vitals.cls.toFixed(3) : 'unavailable'),
-      statTile('INP (lab, simulated)', vitals.inp != null ? vitals.inp.toFixed(0) + 'ms' : 'unavailable'),
     ];
+    const labTiles = [
+      statTile('LCP', vitals.lcp != null ? vitals.lcp.toFixed(0) + 'ms' : 'unavailable', vitalStatus('lcp', vitals.lcp)),
+      statTile('CLS', vitals.cls != null ? vitals.cls.toFixed(3) : 'unavailable', vitalStatus('cls', vitals.cls)),
+      statTile('INP (simulated)', vitals.inp != null ? vitals.inp.toFixed(0) + 'ms' : 'unavailable', vitalStatus('inp', vitals.inp)),
+    ];
+    const statGroups = [statGroup('Load & weight', loadTiles), statGroup('Core Web Vitals (lab)', labTiles)];
 
     let pagespeedNote = '';
     if (pagespeed && pagespeed.error) {
-      pagespeedNote = `<p class="stat-note">PageSpeed Insights: request failed (${escapeHtml(pagespeed.error)})</p>`;
+      pagespeedNote = `<p class="stat-note">${icon('warning-circle', { size: 14 })}PageSpeed Insights: request failed (${escapeHtml(pagespeed.error)})</p>`;
     } else if (pagespeed) {
-      tiles.push(
-        statTile('Real-user LCP', fieldMetrics.lcp != null ? fieldMetrics.lcp + 'ms' : 'no field data'),
-        statTile('Real-user CLS', fieldMetrics.cls != null ? fieldMetrics.cls : 'no field data'),
-        statTile('Real-user INP', fieldMetrics.inp != null ? fieldMetrics.inp + 'ms' : 'no field data'),
-      );
+      statGroups.push(statGroup('Real-user Core Web Vitals', [
+        statTile('LCP', fieldMetrics.lcp != null ? fieldMetrics.lcp + 'ms' : 'no field data', vitalStatus('lcp', fieldMetrics.lcp)),
+        statTile('CLS', fieldMetrics.cls != null ? fieldMetrics.cls : 'no field data', vitalStatus('cls', fieldMetrics.cls)),
+        statTile('INP', fieldMetrics.inp != null ? fieldMetrics.inp + 'ms' : 'no field data', vitalStatus('inp', fieldMetrics.inp)),
+      ]));
     } else {
-      pagespeedNote = '<p class="stat-note">PageSpeed Insights: not configured (no PAGESPEED_API_KEY set)</p>';
+      pagespeedNote = `<p class="stat-note">${icon('warning-circle', { size: 14 })}PageSpeed Insights: not configured (no PAGESPEED_API_KEY set)</p>`;
     }
 
     resultDiv.innerHTML = '';
@@ -407,8 +424,13 @@ form.addEventListener('submit', async function (event) {
     }, [data.seo, data.geo]));
 
     const statsDiv = document.createElement('div');
-    statsDiv.innerHTML = `<div class="stat-grid">${tiles.join('')}</div>${pagespeedNote}`;
+    statsDiv.innerHTML = `${statGroups.join('')}${pagespeedNote}`;
     resultDiv.appendChild(statsDiv);
+
+    const slowHeading = document.createElement('h3');
+    slowHeading.className = 'stat-group-title stat-group-title-spaced';
+    slowHeading.textContent = 'Slow resources';
+    resultDiv.appendChild(slowHeading);
 
     if (data.slowResources && data.slowResources.length > 0) {
       const list = document.createElement('div');

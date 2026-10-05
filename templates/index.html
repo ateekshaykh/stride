@@ -351,12 +351,32 @@
       margin-top: 4px;
     }
 
+    .stat-group + .stat-group {
+      margin-top: 16px;
+    }
+
+    .stat-group-title {
+      margin: 0 0 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .stat-group-title-spaced {
+      margin-top: 20px;
+    }
+
     .stat-tile {
       background: var(--bg);
       border: 1px solid var(--border);
+      border-left: 3px solid var(--border);
       border-radius: 8px;
       padding: 10px 12px;
     }
+
+    .stat-tile-good { border-left-color: var(--success); }
+    .stat-tile-ok { border-left-color: var(--warn); }
+    .stat-tile-poor { border-left-color: var(--fail); }
 
     .stat-tile-label {
       font-size: 11px;
@@ -374,13 +394,20 @@
     }
 
     .stat-note {
-      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 12px 0 0;
+      padding: 8px 12px;
       font-size: 13px;
       color: var(--text-muted);
+      background: color-mix(in srgb, var(--surface) 35%, var(--bg));
+      border: 1px dashed var(--border);
+      border-radius: 8px;
     }
 
     .resource-list {
-      margin-top: 16px;
+      margin-top: 0;
       padding: 2px 12px;
       border: 1px solid var(--border);
       border-radius: 8px;
