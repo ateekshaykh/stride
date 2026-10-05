@@ -7,6 +7,7 @@ function activateTab(name) {
     const isMatch = btn.dataset.tab === name;
     btn.classList.toggle('active', isMatch);
     btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+    btn.tabIndex = isMatch ? 0 : -1;  // only the selected tab is in the Tab order; arrows move between tabs
     if (isMatch) matched = true;
   });
   if (!matched) return activateTab(tabButtons[0].dataset.tab);
@@ -20,6 +21,23 @@ tabButtons.forEach(btn => {
   btn.addEventListener('click', () => {
     window.location.hash = btn.dataset.tab;
   });
+});
+
+// Arrow keys, Home and End move between tabs (the ARIA tablist pattern), activating as they go.
+document.querySelector('.tabs').addEventListener('keydown', event => {
+  const tabs = [...tabButtons];
+  const current = tabs.indexOf(document.activeElement);
+  if (current === -1) return;
+  const target = {
+    ArrowRight: (current + 1) % tabs.length,
+    ArrowLeft: (current - 1 + tabs.length) % tabs.length,
+    Home: 0,
+    End: tabs.length - 1,
+  }[event.key];
+  if (target === undefined) return;
+  event.preventDefault();
+  tabs[target].focus();
+  window.location.hash = tabs[target].dataset.tab;
 });
 
 window.addEventListener('hashchange', () => activateTab(window.location.hash.slice(1)));
@@ -387,6 +405,51 @@ async function pollJob(jobId, { intervalMs = 2000, timeoutMs = 360000 } = {}) {
   throw new Error('Timed out waiting for the analysis to finish.');
 }
 
+// Example sites for a first visit, replaced by the user's own recent analyses once they have some.
+const EXAMPLE_URLS = ['https://example.com', 'https://www.python.org', 'https://www.wikipedia.org', 'https://github.com'];
+const RECENT_URLS_KEY = 'wpa.recentUrls';
+const MAX_RECENT_URLS = 4;
+const quickPicksDiv = document.getElementById('quickPicks');
+
+function loadRecentUrls() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(RECENT_URLS_KEY));
+    return Array.isArray(stored) ? stored.filter(u => typeof u === 'string').slice(0, MAX_RECENT_URLS) : [];
+  } catch (error) {
+    return [];  // storage unavailable (private window, blocked site data) or unreadable
+  }
+}
+
+function rememberRecentUrl(url) {
+  const recent = [url, ...loadRecentUrls().filter(u => u !== url)].slice(0, MAX_RECENT_URLS);
+  try {
+    localStorage.setItem(RECENT_URLS_KEY, JSON.stringify(recent));
+  } catch (error) {
+    // Not persisted; the picks just fall back to the examples next time.
+  }
+}
+
+function renderQuickPicks() {
+  const recent = loadRecentUrls();
+  const urls = recent.length ? recent : EXAMPLE_URLS;
+  quickPicksDiv.innerHTML = `<span class="quick-picks-label">${recent.length ? 'Recent' : 'Try an example'}</span>`;
+  urls.forEach(url => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'quick-pick';
+    button.textContent = url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+    button.title = url;
+    button.addEventListener('click', () => {
+      if (form.querySelector('button[type="submit"]').disabled) return;  // an analysis is already running
+      document.getElementById('param').value = url;
+      form.requestSubmit();
+    });
+    quickPicksDiv.appendChild(button);
+  });
+}
+
+renderQuickPicks();
+
 form.addEventListener('submit', async function (event) {
   event.preventDefault();
 
@@ -414,6 +477,8 @@ form.addEventListener('submit', async function (event) {
 
     resultDiv.innerHTML = loadingBlock('Analyzing — this can take a minute or two...', 'Checking performance, SEO, and AI-search readiness.');
     const data = await pollJob(queueData.jobId);
+    rememberRecentUrl(url);
+    renderQuickPicks();
 
     const headers = data.headers || {};
     const vitals = data.coreWebVitals || {};
@@ -661,6 +726,24 @@ function historyRow(r) {
   return `<div class="history-row"><span class="history-row-date">${escapeHtml(formatDate(r.analyzedAt) || '?')}</span><span class="history-row-scores">${scores}</span><span class="history-row-load">${r.loadTime.toFixed(2)}s</span></div>`;
 }
 
+// Polls /tracked until this URL's lastRunAt changes. Resolves false if it never does.
+async function waitForTrackedRun(trackedId, previousLastRunAt, { intervalMs = 5000, timeoutMs = 300000 } = {}) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    await new Promise(resolve => setTimeout(resolve, intervalMs));
+    try {
+      const response = await fetch('/tracked');
+      if (!response.ok) continue;
+      const tracked = (await response.json()).find(item => item.id === trackedId);
+      if (!tracked) return true;  // untracked in the meantime; nothing left to wait for
+      if (tracked.lastRunAt !== previousLastRunAt) return true;
+    } catch (error) {
+      // transient network error; keep polling until the timeout
+    }
+  }
+  return false;
+}
+
 async function loadTrackedUrls() {
   trackedListDiv.innerHTML = loadingBlock('Loading tracked URLs...');
   try {
@@ -712,19 +795,38 @@ async function loadTrackedUrls() {
       const actions = document.createElement('div');
       actions.className = 'tracked-actions';
 
+      const status = document.createElement('p');
+      status.className = 'tracked-status';
+      status.setAttribute('role', 'status');
+
       const runNowBtn = document.createElement('button');
       runNowBtn.type = 'button';
       runNowBtn.innerHTML = `${icon('play')}Run now`;
       runNowBtn.addEventListener('click', async () => {
-        runNowBtn.disabled = true;
-        runNowBtn.innerHTML = `${spinnerHTML(14)}Running...`;
-        try {
-          await fetch(`/tracked/${t.id}/run-now`, { method: 'POST' });
-          setTimeout(loadTrackedUrls, 15000);
-        } finally {
+        const resetButton = () => {
           runNowBtn.disabled = false;
           runNowBtn.innerHTML = `${icon('play')}Run now`;
+        };
+        status.className = 'tracked-status';
+        runNowBtn.disabled = true;
+        runNowBtn.innerHTML = `${spinnerHTML(14)}Running...`;
+        status.textContent = 'Started. A full analysis usually takes 1-2 minutes; this row updates when it finishes.';
+        try {
+          const response = await fetch(`/tracked/${t.id}/run-now`, { method: 'POST' });
+          if (!response.ok) throw new Error(`Error: ${response.status}`);
+          // The run records last_run_at when it ends (even if the site could not be fetched),
+          // so a changed timestamp is the signal that it is done.
+          const finished = await waitForTrackedRun(t.id, t.lastRunAt);
+          if (finished) {
+            loadTrackedUrls();
+            return;
+          }
+          status.textContent = 'Still running after several minutes. Reload this list later to see the result.';
+        } catch (error) {
+          status.className = 'tracked-status tracked-status-error';
+          status.textContent = `Could not start the run (${error.message}).`;
         }
+        resetButton();
       });
 
       const untrackBtn = document.createElement('button');
@@ -739,6 +841,7 @@ async function loadTrackedUrls() {
       actions.appendChild(runNowBtn);
       actions.appendChild(untrackBtn);
       row.appendChild(actions);
+      row.appendChild(status);
       trackedListDiv.appendChild(row);
     });
   } catch (error) {
