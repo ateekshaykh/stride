@@ -1,29 +1,3 @@
-// Light/dark switch. With no saved choice the app follows the system setting.
-const themeToggle = document.getElementById('themeToggle');
-const systemDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-
-function effectiveTheme() {
-  return document.documentElement.dataset.appTheme || (systemDarkQuery.matches ? 'dark' : 'light');
-}
-
-function syncThemeToggle() {
-  const mode = effectiveTheme();
-  const label = mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
-  themeToggle.dataset.mode = mode;
-  themeToggle.setAttribute('aria-label', label);
-  themeToggle.title = label;
-}
-
-themeToggle.addEventListener('click', () => {
-  const next = effectiveTheme() === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.appTheme = next;
-  try { localStorage.setItem('wpa-theme', next); } catch (e) {}
-  syncThemeToggle();
-});
-
-systemDarkQuery.addEventListener('change', syncThemeToggle);
-syncThemeToggle();
-
 const tabButtons = document.querySelectorAll('.tab-btn');
 const tabPanels = document.querySelectorAll('.tab-panel');
 
@@ -170,11 +144,12 @@ function renderHistoryChart(rows) {
   return wrapper;
 }
 
+// Bright status colors; they are only ever drawn on dark "ink" surfaces.
 function scoreRingColor(score) {
   if (score == null) return 'var(--score-none)';
-  if (score >= 80) return 'var(--success)';
-  if (score >= 50) return 'var(--warn)';
-  return 'var(--fail)';
+  if (score >= 80) return 'var(--st-good)';
+  if (score >= 50) return 'var(--st-ok)';
+  return 'var(--st-poor)';
 }
 
 function scoreBadge(label, score, isWinner) {
@@ -242,7 +217,7 @@ function renderResultSummary(url, scores, checkGroups) {
   card.className = 'result-summary';
 
   const overallHtml = overall == null ? '' :
-    `<span class="overall-pill" style="--overall-color:${scoreRingColor(overall)};--overall-text:${overall >= 50 && overall < 80 ? '#1a1511' : '#fff'}"><strong>${overall}</strong>${escapeHtml(verdict)}</span>`;
+    `<span class="overall-pill" style="--overall-color:${scoreRingColor(overall)}"><strong>${overall}</strong>${escapeHtml(verdict)}</span>`;
   const countsHtml = CHECK_STATUS_ORDER.map(status =>
     `<span class="count-pill count-pill-${status}">${icon(CHECK_STATUS_META[status].icon, { size: 14 })}${counts[status]} ${status === 'fail' ? 'failing' : status === 'warn' ? 'warnings' : 'passing'}</span>`
   ).join('');

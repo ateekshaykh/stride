@@ -3,77 +3,48 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#1c1917">
   <title>Website Performance Analyzer</title>
-  <script>
-    // Apply a saved theme choice before first paint to avoid a flash of the wrong theme.
-    try {
-      var savedTheme = localStorage.getItem('wpa-theme');
-      if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.dataset.appTheme = savedTheme;
-    } catch (e) {}
-  </script>
   <style>
     :root {
-      --bg: #ffffff;
-      --surface: #FEE8D0;
-      --border: #F0D7AE;
-      --text: #323232;
-      --text-muted: #707070;
-      --primary: #FC6F20;
-      --primary-hover: #D65E1B;
-      --accent-text: #D65E1B;
-      --success: #16a34a;
-      --warn: #EAB308;
-      --fail: #dc2626;
-      --radius: 12px;
-      --shadow-sm: 0 1px 2px rgba(50, 50, 50, 0.05);
-      --shadow-md: 0 4px 16px rgba(50, 50, 50, 0.08);
-      --shadow-primary: 0 2px 8px rgba(252, 111, 32, 0.25);
-      --score-none: #E3CBA8;
-      --series-seo: #FC6F20;
-      --series-geo: #2563eb;
-      --series-pagespeed: #7c3aed;
-      color-scheme: light dark;
-    }
-
-    :root[data-app-theme="light"] { color-scheme: light; }
-    :root[data-app-theme="dark"] { color-scheme: dark; }
-
-    /* Dark palette: applied for an explicit choice, or when the system prefers dark
-       and the user has not forced light. Keep the two blocks in sync. */
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-app-theme="light"]) {
-        --bg: #1a1511;
-        --surface: #2b2119;
-        --border: #4a3a2c;
-        --text: #f2ebe3;
-        --text-muted: #a99f93;
-        --accent-text: #ff9a5c;
-        --success: #22c55e;
-        --warn: #facc15;
-        --fail: #f87171;
-        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-        --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
-        --score-none: #6b5a49;
-        --series-geo: #60a5fa;
-        --series-pagespeed: #a78bfa;
-      }
-    }
-
-    :root[data-app-theme="dark"] {
-      --bg: #1a1511;
-      --surface: #2b2119;
-      --border: #4a3a2c;
-      --text: #f2ebe3;
-      --text-muted: #a99f93;
-      --accent-text: #ff9a5c;
+      --bg: #1c1917;
+      --surface: #292524;
+      --border: #44403c;
+      --border-strong: #78716c;
+      --text: #f5f5f4;
+      --text-muted: #a8a29e;
+      --placeholder: #9a948d;
+      /* Brand blue. White text on it is 6.2:1; --primary-strong is the lighter blue used for
+         focus rings and graphics on the dark background. */
+      --primary: #1453e5;
+      --primary-fill: #1453e5;
+      --primary-fill-hover: #0f45c4;
+      --primary-strong: #6c9bff;
+      --on-fill: #ffffff;
+      --accent-text: #8fb3ff;
+      --glow: rgba(108, 155, 255, 0.35);
+      /* Status colors for text/graphics on the card surfaces. */
       --success: #22c55e;
-      --warn: #facc15;
       --fail: #f87171;
+      /* Bright status colors for the deeper --ink tiles (yellow is 11:1 there). */
+      --st-good: #4ade80;
+      --st-ok: #FACC15;
+      --st-poor: #f87171;
+      --ink: #0c0a09;
+      --ink-text: #f5f5f4;
+      --ink-muted: #a8a29e;
+      --ink-border: #44403c;
+      --ink-accent: #7aa2ff;
+      --radius: 12px;
       --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
       --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
-      --score-none: #6b5a49;
-      --series-geo: #60a5fa;
-      --series-pagespeed: #a78bfa;
+      --shadow-primary: 0 2px 8px rgba(20, 83, 229, 0.35);
+      --score-none: #57534e;
+      --series-seo: #6c9bff;
+      --series-geo: #2dd4bf;
+      --series-pagespeed: #f472b6;
+      color-scheme: dark;
     }
 
     .chart-grid-line { stroke: var(--border); }
@@ -145,7 +116,7 @@
     }
 
     .loading-block .spinner {
-      color: var(--primary);
+      color: var(--primary-strong);
       width: 20px;
       height: 20px;
     }
@@ -167,41 +138,6 @@
       margin-bottom: 24px;
     }
 
-    .app-header button.theme-toggle {
-      position: absolute;
-      top: 0;
-      right: 0;
-      width: 38px;
-      height: 38px;
-      padding: 0;
-      justify-content: center;
-      color: var(--text-muted);
-      background: var(--surface);
-      border: 1px solid var(--border);
-      box-shadow: var(--shadow-sm);
-    }
-
-    .app-header button.theme-toggle:hover {
-      color: var(--accent-text);
-      background: var(--surface);
-      box-shadow: var(--shadow-sm);
-      transform: none;
-    }
-
-    .theme-toggle svg {
-      width: 18px;
-      height: 18px;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-
-    .theme-toggle .icon-sun { display: none; }
-    .theme-toggle[data-mode="dark"] .icon-sun { display: block; }
-    .theme-toggle[data-mode="dark"] .icon-moon { display: none; }
-
     .app-header h1 {
       margin: 0 0 4px;
       font-size: 28px;
@@ -213,7 +149,7 @@
 
     .app-header h1 .icon {
       flex: none;
-      color: var(--primary);
+      color: var(--primary-strong);
     }
 
     @media (max-width: 600px) {
@@ -270,19 +206,19 @@
 
     .tabs .tab-btn:focus-visible {
       outline: none;
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(252, 111, 32, 0.25);
+      border-color: var(--primary-strong);
+      box-shadow: 0 0 0 3px var(--glow);
     }
 
     .tabs .tab-btn.active {
-      background: var(--primary);
-      color: #fff;
+      background: var(--primary-fill);
+      color: var(--on-fill);
       box-shadow: var(--shadow-primary);
     }
 
     .tabs .tab-btn.active:hover {
-      background: var(--primary);
-      color: #fff;
+      background: var(--primary-fill);
+      color: var(--on-fill);
     }
 
     .tab-panel {
@@ -311,7 +247,7 @@
     }
 
     .card h2 .icon {
-      color: var(--primary);
+      color: var(--primary-strong);
     }
 
     .card > p:first-of-type {
@@ -367,7 +303,7 @@
     select {
       padding: 11px 12px;
       margin-bottom: 14px;
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-strong);
       border-radius: 8px;
       font-family: inherit;
       font-size: 14px;
@@ -378,12 +314,13 @@
     }
 
     input[type="text"]::placeholder {
-      color: color-mix(in srgb, var(--text-muted) 75%, transparent);
+      color: var(--placeholder);
+      opacity: 1;
     }
 
     input[type="text"]:hover,
     select:hover {
-      border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+      border-color: color-mix(in srgb, var(--primary-strong) 70%, var(--border-strong));
     }
 
     select {
@@ -391,32 +328,22 @@
       -webkit-appearance: none;
       padding-right: 34px;
       cursor: pointer;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23707070'%3E%3Cpath d='M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z'/%3E%3C/svg%3E");
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23a8a29e'%3E%3Cpath d='M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z'/%3E%3C/svg%3E");
       background-repeat: no-repeat;
       background-position: right 12px center;
       background-size: 14px;
     }
 
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-app-theme="light"]) select {
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23a99f93'%3E%3Cpath d='M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z'/%3E%3C/svg%3E");
-      }
-    }
-
-    :root[data-app-theme="dark"] select {
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23a99f93'%3E%3Cpath d='M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z'/%3E%3C/svg%3E");
-    }
-
     input[type="text"]:focus,
     select:focus {
       outline: none;
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(252, 111, 32, 0.15);
+      border-color: var(--primary-strong);
+      box-shadow: 0 0 0 3px var(--glow);
     }
 
     button:focus-visible,
     summary:focus-visible {
-      outline: 2px solid var(--primary);
+      outline: 2px solid var(--primary-strong);
       outline-offset: 2px;
     }
 
@@ -427,8 +354,8 @@
     button[type="submit"],
     button[type="button"] {
       padding: 11px 20px;
-      background-color: var(--primary);
-      color: #fff;
+      background-color: var(--primary-fill);
+      color: var(--on-fill);
       border: none;
       border-radius: 8px;
       cursor: pointer;
@@ -444,8 +371,8 @@
 
     button[type="submit"]:hover,
     button[type="button"]:hover {
-      background-color: var(--primary-hover);
-      box-shadow: 0 4px 14px rgba(252, 111, 32, 0.35);
+      background-color: var(--primary-fill-hover);
+      box-shadow: 0 4px 14px var(--glow);
     }
 
     button[type="submit"]:active,
@@ -473,7 +400,7 @@
     button:disabled:hover,
     button:disabled:active {
       transform: none;
-      background-color: var(--primary);
+      background-color: var(--primary-fill);
       box-shadow: var(--shadow-primary);
     }
 
@@ -545,9 +472,9 @@
       grid-column: 1 / -1;
     }
 
-    .stat-tile-good { border-left-color: var(--success); }
-    .stat-tile-ok { border-left-color: var(--warn); }
-    .stat-tile-poor { border-left-color: var(--fail); }
+    .stat-tile-good { border-left-color: var(--st-good); }
+    .stat-tile-ok { border-left-color: var(--st-ok); }
+    .stat-tile-poor { border-left-color: var(--st-poor); }
 
     .stat-tile-label {
       font-size: 11px;
@@ -693,9 +620,9 @@
       transform: rotate(90deg);
     }
 
-    .check-group-fail { --check-color: var(--fail); }
-    .check-group-warn { --check-color: var(--warn); }
-    .check-group-pass { --check-color: var(--success); }
+    .check-group-fail { --check-color: var(--st-poor); }
+    .check-group-warn { --check-color: var(--st-ok); }
+    .check-group-pass { --check-color: var(--st-good); }
 
     .check-cards {
       display: grid;
@@ -742,9 +669,9 @@
       background: color-mix(in srgb, var(--check-color) 14%, transparent);
     }
 
-    .check-card-fail { --check-color: var(--fail); }
-    .check-card-warn { --check-color: var(--warn); }
-    .check-card-pass { --check-color: var(--success); }
+    .check-card-fail { --check-color: var(--st-poor); }
+    .check-card-warn { --check-color: var(--st-ok); }
+    .check-card-pass { --check-color: var(--st-good); }
 
     .check-card-body {
       min-width: 0;
@@ -916,15 +843,14 @@
     }
 
     .score-badge-winner {
-      border-color: var(--primary);
-      background: rgba(252, 111, 32, 0.08);
+      border-color: var(--ink-accent);
     }
 
     .score-badge-winner .score-badge-label {
       display: inline-flex;
       align-items: center;
       gap: 3px;
-      color: var(--accent-text);
+      color: var(--ink-accent);
     }
 
     .score-badge-value {
@@ -1000,7 +926,7 @@
       padding: 16px;
       background: color-mix(in srgb, var(--surface) 35%, var(--bg));
       border: 1px solid var(--border);
-      border-left: 3px solid var(--primary);
+      border-left: 3px solid var(--primary-strong);
       border-radius: 8px;
     }
 
@@ -1066,7 +992,7 @@
     .tracked-row button.btn-danger-ghost {
       background-color: transparent;
       color: var(--fail);
-      border: 1px solid color-mix(in srgb, var(--fail) 35%, transparent);
+      border: 1px solid color-mix(in srgb, var(--fail) 70%, transparent);
       box-shadow: none;
     }
 
@@ -1121,8 +1047,8 @@
 
     .chat-bubble-user {
       align-self: flex-end;
-      background: var(--primary);
-      color: #fff;
+      background: var(--primary-fill);
+      color: var(--on-fill);
       border-bottom-right-radius: 4px;
     }
 
@@ -1330,7 +1256,7 @@
       border-radius: 999px;
       text-align: center;
       font-size: 13px;
-      color: var(--overall-text, #fff);
+      color: var(--ink);
       background: var(--overall-color);
     }
 
@@ -1354,9 +1280,9 @@
     }
 
     .count-pill .icon { color: var(--pill-color); }
-    .count-pill-fail { --pill-color: var(--fail); }
-    .count-pill-warn { --pill-color: var(--warn); }
-    .count-pill-pass { --pill-color: var(--success); }
+    .count-pill-fail { --pill-color: var(--st-poor); }
+    .count-pill-warn { --pill-color: var(--st-ok); }
+    .count-pill-pass { --pill-color: var(--st-good); }
 
     .score-rings {
       display: flex;
@@ -1384,6 +1310,27 @@
       font-size: 13px;
       font-weight: 600;
       color: var(--text-muted);
+    }
+
+    /* Ink surfaces: everything that shows a score or status. Bright yellow/green/red only
+       appear on these, where they are 6-11:1. Re-scoping the tokens here lets the existing
+       text, border and ring rules inside pick up light-on-dark colors automatically. */
+    .result-summary,
+    .score-badge,
+    .stat-tile-good,
+    .stat-tile-ok,
+    .stat-tile-poor,
+    .check-icon,
+    .check-group summary {
+      --text: var(--ink-text);
+      --text-muted: var(--ink-muted);
+      --border: var(--ink-border);
+      background: var(--ink);
+      color: var(--ink-text);
+    }
+
+    .check-icon {
+      color: var(--check-color);
     }
 
     @media (max-width: 560px) {
@@ -1462,10 +1409,6 @@
 <body>
   <div class="app-shell">
     <div class="app-header">
-      <button type="button" id="themeToggle" class="theme-toggle" aria-label="Switch to dark mode" title="Switch to dark mode">
-        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-      </button>
       <h1><svg class="icon" viewBox="0 0 256 256" width="26" height="26" fill="currentColor" aria-hidden="true" focusable="false"><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"/></svg>Website Performance Analyzer</h1>
       <p class="tagline">Performance, SEO, and AI-search (GEO/AEO) auditing agent</p>
     </div>
