@@ -462,18 +462,28 @@ function showStage(container, stage) {
   if (hint && stage && hint.textContent !== `${stage}…`) hint.textContent = `${stage}…`;
 }
 
-async function pollJob(jobId, { intervalMs = 2000, timeoutMs = 360000, onProgress = null } = {}) {
+// A job is given up on only when it stops making progress (its reported stage stops changing),
+// not after a fixed total time: a Compare of four heavy sites legitimately runs for many minutes.
+// maxMs is a backstop for a job that keeps reporting but never finishes.
+async function pollJob(jobId, { intervalMs = 2000, stallMs = 300000, maxMs = 1800000, onProgress = null } = {}) {
   const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
+  let lastStage = null;
+  let lastProgressAt = start;
+  while (Date.now() - start < maxMs) {
     const response = await fetch(`/jobs/${jobId}`);
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || `Error: ${response.status}`);
     if (data.status === 'done') return data.result;
     if (data.status === 'error') throw new Error(data.error || 'Analysis failed.');
+    if (data.stage && data.stage !== lastStage) {
+      lastStage = data.stage;
+      lastProgressAt = Date.now();
+    }
     if (onProgress && data.stage) onProgress(data.stage);
+    if (Date.now() - lastProgressAt > stallMs) break;
     await new Promise(resolve => setTimeout(resolve, intervalMs));
   }
-  throw new Error('Timed out waiting for the analysis to finish.');
+  throw new Error('The analysis stopped making progress. Please try again.');
 }
 
 // Example sites for a first visit, replaced by the user's own recent analyses once they have some.
@@ -607,7 +617,10 @@ form.addEventListener('submit', async function (event) {
     }, [data.seo, data.geo]));
 
     const statsDiv = document.createElement('div');
-    statsDiv.innerHTML = `${statGroups.join('')}${pagespeedNote}`;
+    const vitalsNote = vitals.unavailableReason
+      ? `<p class="stat-note">${icon('warning-circle', { size: 14 })}${escapeHtml(vitals.unavailableReason)}</p>`
+      : '';
+    statsDiv.innerHTML = `${statGroups.join('')}${vitalsNote}${pagespeedNote}`;
     resultDiv.appendChild(statsDiv);
 
     // Slow-resource timing needs our own scanner, so a partial result has nothing to list.

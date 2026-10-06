@@ -59,13 +59,22 @@ ANALYSIS = {
 
 def test_client_is_created_once_and_only_with_a_key(monkeypatch):
     created = []
-    monkeypatch.setattr(agent, 'OpenAI', lambda api_key: created.append(api_key) or f'client-{api_key}')
+    options = []
+
+    def fake_openai(api_key, **kwargs):
+        created.append(api_key)
+        options.append(kwargs)
+        return f'client-{api_key}'
+
+    monkeypatch.setattr(agent, 'OpenAI', fake_openai)
     monkeypatch.setattr(agent, '_client', None)
     monkeypatch.setattr(agent, '_client_checked', False)
     monkeypatch.setenv('OPENAI_API_KEY', 'sk-test')
     assert agent._get_client() == 'client-sk-test'
     assert agent._get_client() == 'client-sk-test'
     assert created == ['sk-test']
+    # A hung request must not hold a job worker for the library's 10-minute default.
+    assert options[0]['timeout'] == agent.OPENAI_TIMEOUT_SECONDS
 
 
 def test_no_key_means_no_client(monkeypatch):

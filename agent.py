@@ -69,6 +69,8 @@ TOOLS = [
     },
 ]
 
+OPENAI_TIMEOUT_SECONDS = 45.0
+
 _client = None
 _client_checked = False
 
@@ -77,7 +79,9 @@ def _get_client():
     global _client, _client_checked
     if not _client_checked:
         api_key = os.environ.get('OPENAI_API_KEY')
-        _client = OpenAI(api_key=api_key) if api_key else None
+        # The library default is a 10-minute timeout with 2 retries; one hung request would
+        # hold one of the two job workers for that long.
+        _client = OpenAI(api_key=api_key, timeout=OPENAI_TIMEOUT_SECONDS, max_retries=1) if api_key else None
         _client_checked = True
     return _client
 

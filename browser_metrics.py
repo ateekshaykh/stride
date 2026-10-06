@@ -1,9 +1,18 @@
 from urllib.parse import urlsplit
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
 from url_safety import host_is_public
+
+BROWSER_MISSING_HINT = ('The headless browser is not installed, so Core Web Vitals could not be measured. '
+                        'Run "playwright install chromium" and restart the app.')
+
+
+class BrowserNotInstalledError(RuntimeError):
+    """Chromium for Playwright has not been downloaded (`playwright install chromium`)."""
+
 
 NAV_TIMEOUT_MS = 15000
 SETTLE_MS = 2000
@@ -52,7 +61,12 @@ def measure_core_web_vitals(url):
     click to approximate INP (real INP needs genuine user interaction, which
     an automated run can't produce)."""
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        try:
+            browser = playwright.chromium.launch()
+        except PlaywrightError as exc:
+            if "Executable doesn't exist" in str(exc) or 'playwright install' in str(exc):
+                raise BrowserNotInstalledError(BROWSER_MISSING_HINT) from exc
+            raise
         try:
             context = browser.new_context()
             # The page can redirect or load subresources from anywhere, so each request's

@@ -1,5 +1,6 @@
 import json
 import os
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
@@ -10,7 +11,8 @@ from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import inspect as sa_inspect, text
+from sqlalchemy import event, inspect as sa_inspect, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -24,6 +26,18 @@ load_dotenv()
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'sqlite:///analysis_results.db')
 db = SQLAlchemy(app)
+
+
+@event.listens_for(Engine, 'connect')
+def _configure_sqlite(dbapi_connection, _record):
+    """Two job workers, the scheduler and request threads all write. WAL lets readers proceed
+    during a write, and the busy timeout makes a competing writer wait instead of failing
+    with "database is locked"."""
+    if isinstance(dbapi_connection, sqlite3.Connection):
+        cursor = dbapi_connection.cursor()
+        cursor.execute('PRAGMA journal_mode=WAL')
+        cursor.execute('PRAGMA busy_timeout=15000')
+        cursor.close()
 
 
 
@@ -333,6 +347,7 @@ def _run_analyze_job(job_id, url):
             job.status = 'error'
             job.error = _friendly_error(exc)
         except Exception as exc:
+            app.logger.exception('Analyze job %s for %s failed', job_id, url)
             db.session.rollback()
             job.status = 'error'
             job.error = str(exc)
@@ -375,6 +390,7 @@ def _run_compare_job(job_id, urls):
             job.result_data = json.dumps({'results': results, 'summary': summary}, default=str)
             job.status = 'done'
         except Exception as exc:
+            app.logger.exception('Compare job %s for %s failed', job_id, urls)
             db.session.rollback()
             job.status = 'error'
             job.error = str(exc)

@@ -264,6 +264,27 @@ def test_analyze_job_records_errors(app_ctx, monkeypatch):
     assert job.status == 'error' and 'cannot be analyzed' in job.error
 
 
+def test_unexpected_job_failure_is_logged_with_traceback(app_ctx, monkeypatch, caplog):
+    def broken(url, allow_partial=False, progress=None):
+        raise ValueError('boom')
+
+    monkeypatch.setattr(app_ctx, 'analyze_website', broken)
+    job_id = make_job(app_ctx)
+    app_ctx._run_analyze_job(job_id, PUBLIC)
+    assert app_ctx.db.session.get(app_ctx.Job, job_id).status == 'error'
+    assert any(r.exc_info and 'boom' in str(r.exc_info[1]) for r in caplog.records)
+
+
+def test_sqlite_uses_wal_and_a_busy_timeout(app_ctx):
+    with app_ctx.app.app_context():
+        conn = app_ctx.db.engine.raw_connection()
+        try:
+            assert conn.execute('PRAGMA journal_mode').fetchone()[0] == 'wal'
+            assert conn.execute('PRAGMA busy_timeout').fetchone()[0] == 15000
+        finally:
+            conn.close()
+
+
 # ---- scheduled crawls
 
 def test_crawl_tolerates_a_blocked_site(app_ctx, monkeypatch):

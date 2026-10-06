@@ -45,3 +45,20 @@ def test_browser_never_reaches_an_internal_server(internal_server):
     except Exception:
         pass  # the navigation is aborted, which surfaces as an error; what matters is below
     assert internal_server.hits == []
+
+
+def test_missing_chromium_raises_an_actionable_error(monkeypatch):
+    class FakeChromium:
+        def launch(self):
+            raise browser_metrics.PlaywrightError("BrowserType.launch: Executable doesn't exist at /x")
+
+    class FakePlaywright:
+        def __enter__(self):
+            return SimpleNamespace(chromium=FakeChromium())
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(browser_metrics, 'sync_playwright', lambda: FakePlaywright())
+    with pytest.raises(browser_metrics.BrowserNotInstalledError, match='playwright install chromium'):
+        browser_metrics.measure_core_web_vitals('https://example.com')

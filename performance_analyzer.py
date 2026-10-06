@@ -1,3 +1,4 @@
+import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urljoin
@@ -6,10 +7,12 @@ import requests
 from bs4 import BeautifulSoup
 
 import url_safety  # noqa: F401  (installs the connection guard before any fetch)
-from browser_metrics import measure_core_web_vitals
+from browser_metrics import BrowserNotInstalledError, measure_core_web_vitals
 from pagespeed_insights import get_pagespeed_report, get_partial_report
 from geo_checks import run_geo_checks
 from seo_checks import run_seo_checks
+
+logger = logging.getLogger(__name__)
 
 REQUEST_TIMEOUT = 10
 SLOW_RESOURCE_THRESHOLD = 2.0
@@ -180,9 +183,14 @@ def _analyze_directly(url, progress=None):
     _report(progress, 'Measuring Core Web Vitals in a headless browser')
     try:
         core_web_vitals = measure_core_web_vitals(url)
+    except BrowserNotInstalledError as exc:
+        logger.warning('%s', exc)
+        core_web_vitals = {'lcp': None, 'cls': None, 'inp': None, 'renderedWordCount': None,
+                           'unavailableReason': str(exc)}
     except Exception:
-        # Headless browser unavailable or the page failed to render there;
-        # the requests-based metrics above are still valid on their own.
+        # The page failed to render in the headless browser; the requests-based
+        # metrics above are still valid on their own.
+        logger.warning('Core Web Vitals measurement failed for %s', url, exc_info=True)
         core_web_vitals = {'lcp': None, 'cls': None, 'inp': None, 'renderedWordCount': None}
 
     _report(progress, 'Running SEO and AI-readiness checks, including link health')
