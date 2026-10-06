@@ -39,6 +39,8 @@ def page(browser, base_url):
     page.errors = []
     page.on('pageerror', lambda error: page.errors.append(str(error)))
     page.goto(base_url)
+    # Colors fade over 150ms; axe sampling mid-fade reads blended colors and reports false contrast failures.
+    page.add_style_tag(content='*, *::before, *::after { transition: none !important; animation: none !important; }')
     yield page
     context.close()
     assert page.errors == [], 'the page raised JavaScript errors'
