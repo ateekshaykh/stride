@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#1c1917">
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <meta name="description" content="Audit a web page for performance, Core Web Vitals, classic SEO and AI-search (GEO/AEO) readiness, with AI-written recommendations.">
   <title>Website Performance Analyzer</title>
   <style>
     :root {
@@ -21,6 +22,7 @@
       --primary: #1453e5;
       --primary-fill: #1453e5;
       --primary-fill-hover: #0f45c4;
+      --primary-fill-active: #0a3394;  /* white text on it is 11:1 */
       --primary-strong: #6c9bff;
       --on-fill: #ffffff;
       --accent-text: #8fb3ff;
@@ -459,6 +461,7 @@
 
     button[type="submit"]:active,
     button[type="button"]:active {
+      background-color: var(--primary-fill-active);
       box-shadow: var(--shadow-primary);
     }
 
@@ -585,6 +588,18 @@
       background: color-mix(in srgb, var(--surface) 35%, var(--bg));
       border: 1px dashed var(--border);
       border-radius: 8px;
+    }
+
+    .noscript-notice {
+      max-width: 640px;
+      margin: 24px auto;
+      padding: 12px 16px;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--st-ok);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 14px;
     }
 
     .partial-banner {
@@ -1583,6 +1598,7 @@
   </style>
 </head>
 <body>
+  <noscript><p class="noscript-notice">This tool needs JavaScript to run analyses and show results. Please enable it and reload the page.</p></noscript>
   <div class="app-shell">
     <div class="app-header">
       <h1><svg class="icon" viewBox="0 0 256 256" width="26" height="26" fill="currentColor" aria-hidden="true" focusable="false"><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"/></svg>Website Performance Analyzer</h1>

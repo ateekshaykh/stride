@@ -1,0 +1,81 @@
+# Website Performance Analyzer
+
+Audits a web page for performance, Core Web Vitals, classic SEO and AI-search (GEO/AEO)
+readiness, then has an AI write prioritized recommendations. It can also compare sites, track
+URLs on a schedule with alerts, and answer questions about past analyses.
+
+## Setup
+
+Developed and tested on Python 3.12.
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+playwright install chromium       # the headless browser used to measure Core Web Vitals
+# copy .env.example to .env, then add your two API keys (see below)
+python app.py                     # http://127.0.0.1:8000
+```
+
+| Key in `.env` | Used for | Without it |
+|---|---|---|
+| `PAGESPEED_API_KEY` | Google PageSpeed Insights score and real-user vitals | those fields show "not configured" |
+| `OPENAI_API_KEY` | recommendations, comparison summaries, the Ask AI tab | analysis works, the AI parts are skipped |
+
+Every other setting is optional and documented in [.env.example](.env.example): rate limits,
+data retention, the host and port, and whether private-network addresses may be analyzed.
+
+## Using it
+
+- **Analyze:** a URL gives scores, Core Web Vitals, SEO and GEO checks, slow resources and
+  recommendations. A full run takes one to two minutes.
+- **Compare:** two to four sites side by side, with an AI summary.
+- **Dashboard:** track URLs daily or weekly (with an optional webhook alert when a score drops or a
+  check regresses) and look at the score history of any analyzed URL.
+- **Ask AI:** questions answered from your stored analyses.
+
+### Sites that block scanners
+
+Some sites (large publishers, shops, ticketing and travel sites) put bot protection in front of
+their pages and refuse automated requests. The analyzer detects that, then falls back to what
+Google PageSpeed Insights can see, which often means partial results (and sometimes only
+real-user Core Web Vitals). Those partial results are shown but not saved to history. If you host
+this on a cloud server instead of a home connection, expect more sites to block it.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The default run is offline and takes about 20 seconds. See [tests/README.md](tests/README.md).
+
+## Running it somewhere other than your own computer
+
+The built-in server is Flask's development server and is meant for local use. Before exposing the
+app:
+
+- Run it under a production WSGI server (for example `waitress` or `gunicorn`) behind a reverse
+  proxy, and set `TRUSTED_PROXY_COUNT` to the number of proxies so rate limits use the real client
+  address.
+- Leave `ALLOW_PRIVATE_URLS` unset. By default the server refuses to fetch localhost,
+  private-network and cloud-metadata addresses, including through redirects and page resources.
+- Keep debug mode off. It is on by default only when the server listens on localhost.
+- The rate limiter is in memory and per process; use a shared store if you run several workers.
+
+## Layout
+
+| File | Role |
+|---|---|
+| `app.py` | Flask app: routes, background jobs, scheduling, retention |
+| `performance_analyzer.py` | The analysis pipeline and the blocked-site fallback |
+| `seo_checks.py`, `geo_checks.py` | The check suites |
+| `browser_metrics.py` | Core Web Vitals in headless Chromium |
+| `pagespeed_insights.py` | Google PageSpeed Insights client |
+| `agent.py` | Recommendations, comparison and the tool-calling chat |
+| `url_safety.py`, `rate_limit.py` | SSRF protection and abuse limits |
+| `templates/`, `static/` | The single-page front end |
+
+[AI_AGENT_ROADMAP.md](AI_AGENT_ROADMAP.md) holds the original plan for the AI agent. It was written early on,
+so its "current state" section describes an older version of the code.

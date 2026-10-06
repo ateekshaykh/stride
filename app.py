@@ -8,8 +8,10 @@ import requests
 from apscheduler.schedulers.background import BackgroundScheduler
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
+from werkzeug.exceptions import HTTPException
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import inspect as sa_inspect, text
+from sqlalchemy.exc import OperationalError
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import agent
@@ -148,9 +150,17 @@ def _add_missing_columns(engine):
             continue
         existing = {c['name'] for c in inspector.get_columns(table)}
         for name, column_type in columns:
-            if name not in existing:
+            if name in existing:
+                continue
+            try:
                 with engine.begin() as connection:
                     connection.execute(text(f'ALTER TABLE {table} ADD COLUMN {name} {column_type}'))
+            except OperationalError as exc:
+                # Two processes can start together (the debug reloader restarts quickly when
+                # several files change) and both see the column as missing; the loser of that
+                # race has nothing left to do. Any other database error is real.
+                if 'duplicate column' not in str(exc).lower():
+                    raise
 
 
 def _prune_old_data(now=None):
@@ -224,6 +234,21 @@ def _too_busy():
     response.status_code = 503
     response.headers['Retry-After'] = '60'
     return response
+
+
+@app.errorhandler(HTTPException)
+def _http_error(error):
+    # The page talks to this server with fetch() and parses JSON, so even a 404 or 405
+    # should be JSON rather than Flask's HTML error page.
+    return jsonify({'error': error.description or error.name}), error.code
+
+
+@app.errorhandler(Exception)
+def _unexpected_error(error):
+    if app.debug:
+        raise error  # keep the interactive debugger for local development
+    app.logger.exception('Unhandled error on %s %s', request.method, request.path)
+    return jsonify({'error': 'Something went wrong on the server. Please try again.'}), 500
 
 
 @app.route('/', methods=['GET'])

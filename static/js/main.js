@@ -140,6 +140,13 @@ function shortDate(iso) {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+function shortTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
 function renderHistoryChart(rows) {
   const width = 360;
   const height = 200;
@@ -165,12 +172,13 @@ function renderHistoryChart(rows) {
     const step = (n - 1) / (maxLabels - 1);
     labelIndices = [...new Set(Array.from({ length: maxLabels }, (_, i) => Math.round(i * step)))];
   }
+  // When every run is on the same day, dates would all read the same, so label with times instead.
+  const sameDay = n > 1 && new Set(rows.map(r => shortDate(r.analyzedAt))).size === 1;
+  const labelFor = row => (sameDay ? shortTime(row.analyzedAt) : shortDate(row.analyzedAt));
   let lastLabelText = null;
-  const xLabels = labelIndices.map((i, idx) => {
-    const label = shortDate(rows[i].analyzedAt);
-    if (!label) return '';
-    const isEndpoint = idx === 0 || idx === labelIndices.length - 1;
-    if (!isEndpoint && label === lastLabelText) return '';
+  const xLabels = labelIndices.map(i => {
+    const label = labelFor(rows[i]);
+    if (!label || label === lastLabelText) return '';  // never print the same label twice in a row
     lastLabelText = label;
     const anchor = n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle';
     const x = n === 1 ? xFor(i) : i === 0 ? padding.left : i === n - 1 ? width - padding.right : xFor(i);

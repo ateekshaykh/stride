@@ -321,6 +321,36 @@ def test_upgrade_is_idempotent_and_ignores_missing_tables(app_ctx, old_database,
     empty.dispose()
 
 
+def test_upgrade_survives_another_process_adding_the_column_first(app_ctx, old_database, monkeypatch):
+    # Simulates the startup race: this process inspected the tables before the other one's ALTER
+    # landed, so it believes the columns are missing even though they now exist.
+    app_ctx._add_missing_columns(old_database)          # the "other process" wins the race
+    real_inspect = app_ctx.sa_inspect
+
+    class StaleInspector:
+        def __init__(self, engine):
+            self._real = real_inspect(engine)
+
+        def has_table(self, table):
+            return self._real.has_table(table)
+
+        def get_columns(self, table):
+            return [c for c in self._real.get_columns(table)
+                    if c['name'] not in ('stage', 'last_status', 'last_error')]
+
+    monkeypatch.setattr(app_ctx, 'sa_inspect', StaleInspector)
+    app_ctx._add_missing_columns(old_database)          # must not raise "duplicate column name"
+    assert {'stage'} <= columns(old_database, 'job')
+
+
+def test_other_database_errors_during_upgrade_are_not_hidden(app_ctx, old_database):
+    with old_database.begin() as connection:
+        connection.execute(text('DROP TABLE job'))
+        connection.execute(text('CREATE VIEW job AS SELECT 1 AS id'))   # a view cannot be altered
+    with pytest.raises(Exception):
+        app_ctx._add_missing_columns(old_database)
+
+
 def test_current_schema_already_has_the_columns(app_ctx):
     assert {'stage'} <= columns(app_ctx.db.engine, 'job')
     assert {'last_status', 'last_error'} <= columns(app_ctx.db.engine, 'tracked_url')
