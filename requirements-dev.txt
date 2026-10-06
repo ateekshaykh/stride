@@ -1,2 +1,3 @@
 -r requirements.txt
 pytest>=9.0
+axe-playwright-python>=0.1.8

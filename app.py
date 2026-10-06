@@ -65,6 +65,14 @@ MAX_HISTORY_TURN_LENGTH = 4000
 if _env_int('TRUSTED_PROXY_COUNT', 0) > 0:
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=_env_int('TRUSTED_PROXY_COUNT', 0))
 
+# DNS rebinding: a malicious page can point its own domain at 127.0.0.1 and then talk to a
+# local copy of this app from the visitor's browser. The browser still sends the page's
+# domain as the Host header, so refusing unknown Host values shuts that route. Behind a
+# proxy or on another machine, list the names the app is served under in ALLOWED_HOSTS.
+ALLOWED_HOSTS = {'localhost', '127.0.0.1', '::1'} | {
+    h.strip().lower() for h in os.environ.get('ALLOWED_HOSTS', '').split(',') if h.strip()
+}
+
 limiter = RateLimiter()
 executor = ThreadPoolExecutor(max_workers=2)
 FREQUENCY_DELTAS = {'daily': timedelta(days=1), 'weekly': timedelta(weeks=1)}
@@ -248,6 +256,17 @@ def _too_busy():
     response.status_code = 503
     response.headers['Retry-After'] = '60'
     return response
+
+
+@app.before_request
+def _reject_unexpected_host():
+    try:
+        hostname = urlsplit('//' + request.host).hostname
+    except ValueError:
+        hostname = None
+    if hostname not in ALLOWED_HOSTS:
+        return jsonify({'error': 'Unrecognized Host header. If this app is served under another '
+                                 'name, add it to ALLOWED_HOSTS.'}), 400
 
 
 @app.errorhandler(HTTPException)
@@ -756,11 +775,23 @@ def should_start_scheduler(debug, environ=os.environ):
     return not debug or environ.get('WERKZEUG_RUN_MAIN') == 'true'
 
 
-def main():
+def prepare_database():
     with app.app_context():
         db.create_all()
         _add_missing_columns(db.engine)
         _prune_old_data()
+
+
+def start_scheduler():
+    scheduler = BackgroundScheduler()
+    scheduler.add_job(_run_due_scheduled_crawls, 'interval', minutes=60)
+    scheduler.add_job(_run_prune, 'interval', hours=24)
+    scheduler.start()
+    return scheduler
+
+
+def main():
+    prepare_database()
 
     settings = server_settings()
     if settings['warning']:
@@ -768,10 +799,7 @@ def main():
     app.debug = settings['debug']
 
     if should_start_scheduler(settings['debug']):
-        scheduler = BackgroundScheduler()
-        scheduler.add_job(_run_due_scheduled_crawls, 'interval', minutes=60)
-        scheduler.add_job(_run_prune, 'interval', hours=24)
-        scheduler.start()
+        start_scheduler()
 
     app.run(debug=settings['debug'], host=settings['host'], port=settings['port'])
 

@@ -321,3 +321,15 @@ def test_home_page_and_favicon(client):
     assert page.status_code == 200
     assert b'id="tab-analyze"' in page.data and b'favicon.svg' in page.data
     assert client.get('/static/favicon.svg').status_code == 200
+
+
+# ---- Host header (DNS rebinding)
+
+def test_unexpected_host_header_is_refused(client):
+    response = client.get('/', headers={'Host': 'evil.example.com:8000'})
+    assert response.status_code == 400 and 'ALLOWED_HOSTS' in response.get_json()['error']
+
+
+@pytest.mark.parametrize('host', ['localhost', 'localhost:8000', '127.0.0.1:8000', '[::1]:8000'])
+def test_loopback_hosts_are_accepted(client, host):
+    assert client.get('/', headers={'Host': host}).status_code == 200

@@ -59,10 +59,28 @@ app:
 - Run it under a production WSGI server (for example `waitress` or `gunicorn`) behind a reverse
   proxy, and set `TRUSTED_PROXY_COUNT` to the number of proxies so rate limits use the real client
   address.
+- Set `ALLOWED_HOSTS` to the hostname(s) the app is served under (comma-separated). Requests with any
+  other `Host` header are refused, which blocks DNS-rebinding attacks; `localhost` is always allowed.
+  The app has no login of its own, so put authentication in front of it before sharing it.
 - Leave `ALLOW_PRIVATE_URLS` unset. By default the server refuses to fetch localhost,
   private-network and cloud-metadata addresses, including through redirects and page resources.
 - Keep debug mode off. It is on by default only when the server listens on localhost.
 - The rate limiter is in memory and per process; use a shared store if you run several workers.
+
+## Deploying
+
+A `Dockerfile` (based on Playwright's image, so Chromium is included) and a `Procfile` are provided.
+Both serve the app with `waitress` through [wsgi.py](wsgi.py), which also starts the scheduler.
+
+```bash
+docker build -t website-analyzer .
+docker run -p 8000:8000 -v analyzer-data:/data --env-file .env   -e ALLOWED_HOSTS=analyzer.example.com website-analyzer
+```
+
+Run exactly one process: the job queue, rate limiter and scheduler live in memory, so scale with
+threads (`--threads`), not workers or replicas. The database is a SQLite file, kept in the `/data`
+volume. The container has not been built or run by the maintainer's tooling yet, so treat it as
+a starting point and check it before relying on it.
 
 ## Layout
 
