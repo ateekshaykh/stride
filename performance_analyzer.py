@@ -5,6 +5,7 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
+import url_safety  # noqa: F401  (installs the connection guard before any fetch)
 from browser_metrics import measure_core_web_vitals
 from pagespeed_insights import get_pagespeed_report, get_partial_report
 from geo_checks import run_geo_checks

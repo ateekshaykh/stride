@@ -1,5 +1,9 @@
+from urllib.parse import urlsplit
+
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
+
+from url_safety import host_is_public
 
 NAV_TIMEOUT_MS = 15000
 SETTLE_MS = 2000
@@ -35,6 +39,14 @@ try {
 """
 
 
+def _block_non_public_requests(route):
+    parts = urlsplit(route.request.url)
+    if parts.scheme in ('http', 'https') and not host_is_public(parts.hostname or ''):
+        route.abort()
+    else:
+        route.continue_()
+
+
 def measure_core_web_vitals(url):
     """Load a page in headless Chromium and capture LCP/CLS, plus a simulated
     click to approximate INP (real INP needs genuine user interaction, which
@@ -42,7 +54,11 @@ def measure_core_web_vitals(url):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         try:
-            page = browser.new_page()
+            context = browser.new_context()
+            # The page can redirect or load subresources from anywhere, so each request's
+            # host is checked, not just the starting URL.
+            context.route('**/*', _block_non_public_requests)
+            page = context.new_page()
             page.add_init_script(INIT_SCRIPT)
             try:
                 page.goto(url, wait_until='load', timeout=NAV_TIMEOUT_MS)

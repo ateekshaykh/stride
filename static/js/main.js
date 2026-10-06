@@ -813,7 +813,10 @@ async function loadTrackedUrls() {
         status.textContent = 'Started. A full analysis usually takes 1-2 minutes; this row updates when it finishes.';
         try {
           const response = await fetch(`/tracked/${t.id}/run-now`, { method: 'POST' });
-          if (!response.ok) throw new Error(`Error: ${response.status}`);
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.error || `Error: ${response.status}`);
+          }
           // The run records last_run_at when it ends (even if the site could not be fetched),
           // so a changed timestamp is the signal that it is done.
           const finished = await waitForTrackedRun(t.id, t.lastRunAt);

@@ -1,0 +1,104 @@
+"""Keeps the server from being used to reach internal addresses (SSRF).
+
+Two layers:
+- validate_public_url() rejects bad URLs up front with a readable message.
+- install_connection_guard() checks every address a connection actually goes to, so
+  redirects, page subresources, link checks, webhooks and DNS tricks are covered too.
+
+Set ALLOW_PRIVATE_URLS=1 to analyze sites on localhost or a private network.
+"""
+import ipaddress
+import os
+import socket
+from functools import lru_cache
+from urllib.parse import urlsplit
+
+import urllib3.util.connection as _urllib3_connection
+
+
+class UnsafeAddressError(OSError):
+    """A connection would have gone to a non-public address."""
+
+
+def _private_urls_allowed():
+    return os.environ.get('ALLOW_PRIVATE_URLS') == '1'
+
+
+def is_public_ip(address):
+    ip = ipaddress.ip_address(address.split('%', 1)[0])  # drop an IPv6 zone id
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    # is_global is false for private, loopback, link-local, carrier-grade NAT, reserved
+    # and unspecified ranges (this includes cloud metadata at 169.254.169.254).
+    return ip.is_global and not ip.is_multicast
+
+
+def _resolve(host, port):
+    return [info[4][0] for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+
+
+def validate_public_url(url):
+    """Returns an error message if the URL should not be fetched, otherwise None."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return 'That does not look like a valid URL.'
+    if parts.scheme not in ('http', 'https'):
+        return 'The URL must start with http:// or https://'
+    if not parts.hostname:
+        return 'The URL has no hostname.'
+    if parts.username or parts.password:
+        return 'URLs containing a username or password are not allowed.'
+    if _private_urls_allowed():
+        return None
+
+    try:
+        addresses = _resolve(parts.hostname, port or (443 if parts.scheme == 'https' else 80))
+    except socket.gaierror:
+        return 'Could not resolve that hostname. Check the spelling of the URL.'
+    if not addresses or not all(is_public_ip(a) for a in addresses):
+        return 'That address points to a private or internal network, which cannot be analyzed.'
+    return None
+
+
+@lru_cache(maxsize=1024)
+def host_is_public(host):
+    """For the headless browser's per-request check; cached because pages repeat hosts."""
+    if _private_urls_allowed():
+        return True
+    try:
+        addresses = _resolve(host, 443)
+    except socket.gaierror:
+        return False
+    return bool(addresses) and all(is_public_ip(a) for a in addresses)
+
+
+_original_create_connection = _urllib3_connection.create_connection
+
+
+def _guarded_create_connection(address, *args, **kwargs):
+    host, port = address
+    if _private_urls_allowed():
+        return _original_create_connection(address, *args, **kwargs)
+
+    # Resolve once, validate, then connect to the validated IP itself. Resolving again
+    # inside the connect would let a DNS answer change between check and use. TLS still
+    # verifies against the original hostname, which urllib3 tracks separately.
+    last_error = None
+    for ip in _resolve(host.strip('[]'), port):
+        if not is_public_ip(ip):
+            raise UnsafeAddressError(f'Refusing to connect to non-public address {ip}')
+        try:
+            return _original_create_connection((ip, port), *args, **kwargs)
+        except OSError as exc:
+            last_error = exc
+    raise last_error or OSError(f'Could not connect to {host}')
+
+
+def install_connection_guard():
+    _urllib3_connection.create_connection = _guarded_create_connection
+
+
+# Installed on import so no code path that imports this module can forget to.
+install_connection_guard()

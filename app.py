@@ -8,9 +8,12 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
 from flask_sqlalchemy import SQLAlchemy
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 import agent
+import url_safety
 from performance_analyzer import SiteBlockedError, analyze_website
+from rate_limit import RateLimiter
 
 load_dotenv()
 
@@ -18,6 +21,31 @@ app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///analysis_results.db'
 db = SQLAlchemy(app)
 
+
+
+def _env_int(name, default):
+    try:
+        return int(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+# Abuse limits, per client IP. Set any of these to 0 in .env to turn that limit off.
+ANALYZE_LIMIT_PER_HOUR = _env_int('ANALYZE_LIMIT_PER_HOUR', 20)  # a compare of N sites counts as N
+ASK_LIMIT_PER_HOUR = _env_int('ASK_LIMIT_PER_HOUR', 60)
+TRACK_LIMIT_PER_HOUR = _env_int('TRACK_LIMIT_PER_HOUR', 20)
+MAX_PENDING_JOBS = _env_int('MAX_PENDING_JOBS', 10)
+MAX_TRACKED_URLS = _env_int('MAX_TRACKED_URLS', 25)
+PENDING_JOB_WINDOW = timedelta(minutes=15)  # older "running" jobs are leftovers from a restart
+MAX_QUESTION_LENGTH = 2000
+MAX_HISTORY_TURN_LENGTH = 4000
+
+# Behind a reverse proxy every request arrives from the proxy's address; say how many
+# proxies to trust so limits apply to the real client rather than to everyone at once.
+if _env_int('TRUSTED_PROXY_COUNT', 0) > 0:
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=_env_int('TRUSTED_PROXY_COUNT', 0))
+
+limiter = RateLimiter()
 executor = ThreadPoolExecutor(max_workers=2)
 FREQUENCY_DELTAS = {'daily': timedelta(days=1), 'weekly': timedelta(weeks=1)}
 SCORE_DROP_THRESHOLD = 5
@@ -96,6 +124,31 @@ class TrackedUrl(db.Model):
     webhook_url = db.Column(db.String(500))
     last_run_at = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, default=_utcnow)
+
+
+def _rate_limited(bucket, limit, cost=1, noun='requests'):
+    retry_after = limiter.hit(f'{bucket}:{request.remote_addr}', limit, 3600, cost)
+    if retry_after is None:
+        return None
+    minutes = max(1, round(retry_after / 60))
+    unit = 'minute' if minutes == 1 else 'minutes'
+    response = jsonify({'error': f'Limit reached: {limit} {noun} per hour. Try again in about {minutes} {unit}.'})
+    response.status_code = 429
+    response.headers['Retry-After'] = str(retry_after)
+    return response
+
+
+def _too_busy():
+    if MAX_PENDING_JOBS <= 0:
+        return None
+    cutoff = _utcnow() - PENDING_JOB_WINDOW
+    pending = Job.query.filter(Job.status.in_(('queued', 'running')), Job.created_at > cutoff).count()
+    if pending < MAX_PENDING_JOBS:
+        return None
+    response = jsonify({'error': 'The analyzer is busy right now. Please try again in a few minutes.'})
+    response.status_code = 503
+    response.headers['Retry-After'] = '60'
+    return response
 
 
 @app.route('/', methods=['GET'])
@@ -218,9 +271,16 @@ def _run_compare_job(job_id, urls):
 
 @app.route('/analyze', methods=['POST'])
 def analyze():
-    url = request.get_json(silent=True) and request.get_json().get('param_name')
-    if not url or not url.startswith(('http://', 'https://')):
+    data = request.get_json(silent=True)
+    url = data.get('param_name') if isinstance(data, dict) else None
+    if not isinstance(url, str) or not url.startswith(('http://', 'https://')):
         return jsonify({'error': 'Please provide a valid URL starting with http:// or https://'}), 400
+    url_error = url_safety.validate_public_url(url)
+    if url_error:
+        return jsonify({'error': url_error}), 400
+    blocked = _too_busy() or _rate_limited('analyze', ANALYZE_LIMIT_PER_HOUR, 1, 'analyses')
+    if blocked:
+        return blocked
 
     job = Job(job_type='analyze', status='queued')
     db.session.add(job)
@@ -231,12 +291,20 @@ def analyze():
 
 @app.route('/compare', methods=['POST'])
 def compare():
-    urls = (request.get_json(silent=True) or {}).get('urls', [])
-    urls = [u.strip() for u in urls if isinstance(u, str) and u.strip()]
+    data = request.get_json(silent=True)
+    urls = data.get('urls', []) if isinstance(data, dict) else []
+    urls = [u.strip() for u in urls if isinstance(u, str) and u.strip()] if isinstance(urls, list) else []
     if not 2 <= len(urls) <= 4:
         return jsonify({'error': 'Provide between 2 and 4 URLs to compare.'}), 400
     if not all(u.startswith(('http://', 'https://')) for u in urls):
         return jsonify({'error': 'Every URL must start with http:// or https://'}), 400
+    for u in urls:
+        url_error = url_safety.validate_public_url(u)
+        if url_error:
+            return jsonify({'error': f'{u}: {url_error}'}), 400
+    blocked = _too_busy() or _rate_limited('analyze', ANALYZE_LIMIT_PER_HOUR, len(urls), 'analyses')
+    if blocked:
+        return blocked
 
     job = Job(job_type='compare', status='queued')
     db.session.add(job)
@@ -298,13 +366,18 @@ def _list_recent_analyses(limit=10):
 @app.route('/ask', methods=['POST'])
 def ask():
     data = request.get_json(silent=True) or {}
-    question = (data.get('question') or '').strip()
+    question = data.get('question', '').strip() if isinstance(data.get('question'), str) else ''
     if not question:
         return jsonify({'error': 'Please provide a question.'}), 400
+    if len(question) > MAX_QUESTION_LENGTH:
+        return jsonify({'error': f'Questions are limited to {MAX_QUESTION_LENGTH} characters.'}), 400
+    limited = _rate_limited('ask', ASK_LIMIT_PER_HOUR, 1, 'questions')
+    if limited:
+        return limited
 
     raw_history = data.get('history') or []
     history = [
-        {'role': turn.get('role'), 'content': turn.get('content')}
+        {'role': turn.get('role'), 'content': turn.get('content')[:MAX_HISTORY_TURN_LENGTH]}
         for turn in raw_history
         if isinstance(turn, dict) and turn.get('role') in ('user', 'assistant')
         and isinstance(turn.get('content'), str)
@@ -443,10 +516,23 @@ def add_tracked():
 
     if not url or not url.startswith(('http://', 'https://')):
         return jsonify({'error': 'Please provide a valid URL starting with http:// or https://'}), 400
+    url_error = url_safety.validate_public_url(url)
+    if url_error:
+        return jsonify({'error': url_error}), 400
+    if webhook_url:
+        # The server POSTs alerts to this address, so it must not be an internal one either.
+        webhook_error = url_safety.validate_public_url(webhook_url)
+        if webhook_error:
+            return jsonify({'error': f'Webhook URL: {webhook_error}'}), 400
     if frequency not in FREQUENCY_DELTAS:
         return jsonify({'error': 'Frequency must be "daily" or "weekly".'}), 400
     if TrackedUrl.query.filter_by(url=url).first():
         return jsonify({'error': 'This URL is already tracked.'}), 400
+    if MAX_TRACKED_URLS > 0 and TrackedUrl.query.count() >= MAX_TRACKED_URLS:
+        return jsonify({'error': f'You can track up to {MAX_TRACKED_URLS} URLs. Untrack one first.'}), 400
+    limited = _rate_limited('track', TRACK_LIMIT_PER_HOUR, 1, 'tracked URLs added')
+    if limited:
+        return limited
 
     tracked = TrackedUrl(url=url, frequency=frequency, webhook_url=webhook_url)
     db.session.add(tracked)
@@ -469,6 +555,9 @@ def run_tracked_now(tracked_id):
     tracked = db.session.get(TrackedUrl, tracked_id)
     if not tracked:
         return jsonify({'error': 'Not found.'}), 404
+    blocked = _too_busy() or _rate_limited('analyze', ANALYZE_LIMIT_PER_HOUR, 1, 'analyses')
+    if blocked:
+        return blocked
     executor.submit(_crawl_tracked_url, tracked_id)
     return jsonify({'started': True}), 202
 
@@ -477,6 +566,16 @@ if __name__ == '__main__':
     with app.app_context():
         db.create_all()
 
+    # Bind to localhost unless told otherwise. The Werkzeug debugger lets anyone who can
+    # reach it run code, so debug defaults on only for a loopback bind (handy for local
+    # development) and must be requested explicitly with FLASK_DEBUG=1 for anything else.
+    host = os.environ.get('HOST', '127.0.0.1')
+    is_loopback = host in ('127.0.0.1', 'localhost', '::1')
+    debug = os.environ.get('FLASK_DEBUG', '1' if is_loopback else '0') == '1'
+    if debug and not is_loopback:
+        print(f'WARNING: debug mode is on while listening on {host}; anyone who can reach this port can run code.')
+    app.debug = debug
+
     # Avoid starting the scheduler twice under Flask's debug reloader, which
     # runs this file in both a watcher process and a child process.
     if not app.debug or os.environ.get('WERKZEUG_RUN_MAIN') == 'true':
@@ -484,4 +583,4 @@ if __name__ == '__main__':
         scheduler.add_job(_run_due_scheduled_crawls, 'interval', minutes=60)
         scheduler.start()
 
-    app.run(debug=True, port=int(os.environ.get("PORT", 8000)))
+    app.run(debug=debug, host=host, port=int(os.environ.get("PORT", 8000)))
