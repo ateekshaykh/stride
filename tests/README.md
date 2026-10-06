@@ -30,6 +30,7 @@ What is isolated, so a test run is always safe:
 | `test_agent.py` | Recommendations, comparison and the tool-calling chat loop |
 | `test_app_helpers.py` | The agent's data tools, regression detection, alerts, scheduling |
 | `test_api.py` | Endpoints, validation, limits, background jobs, scheduled crawls |
+| `test_functional_gaps.py` | Compare with unreachable sites, tracked-URL outcomes, data retention, the schema upgrade, progress stages |
 | `test_server_settings.py` | Host/debug defaults and the scheduler-starts-once rule |
 | `test_browser_guard.py` | The headless browser's per-request address filter |
 

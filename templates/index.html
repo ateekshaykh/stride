@@ -308,6 +308,26 @@
       border-color: var(--border-strong);
     }
 
+    .tracked-alert {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin: 10px 0 0;
+      padding: 8px 12px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text);
+      background: color-mix(in srgb, var(--fail) 8%, var(--bg));
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--fail);
+      border-radius: 8px;
+    }
+
+    .tracked-alert .icon {
+      margin-top: 2px;
+      color: var(--fail);
+    }
+
     .tracked-status {
       margin: 10px 0 0;
       font-size: 13px;
@@ -1008,6 +1028,33 @@
       word-break: break-word;
     }
 
+    .compare-card-failed {
+      border-left: 3px solid var(--fail);
+    }
+
+    .compare-card-error,
+    .compare-card-note {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin: 8px 0 0;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .compare-card-error {
+      color: var(--text);
+    }
+
+    .compare-card-error .icon {
+      margin-top: 2px;
+      color: var(--fail);
+    }
+
+    .compare-card-note {
+      color: var(--text-muted);
+    }
+
     .compare-summary {
       margin-top: 20px;
       padding: 16px;
@@ -1031,6 +1078,44 @@
       border-radius: 50%;
       color: var(--accent-text);
       background: color-mix(in srgb, var(--primary) 14%, transparent);
+    }
+
+    /* AI text rendered by renderMarkdown() */
+    .markdown {
+      white-space: normal;
+    }
+
+    .markdown > :first-child {
+      margin-top: 0;
+    }
+
+    .markdown > :last-child {
+      margin-bottom: 0;
+    }
+
+    .markdown p {
+      margin: 0 0 8px;
+      white-space: normal;
+    }
+
+    .markdown h4 {
+      margin: 12px 0 4px;
+      font-size: 14px;
+    }
+
+    .markdown ul,
+    .markdown ol {
+      margin: 4px 0 8px;
+      padding-left: 20px;
+    }
+
+    .markdown li {
+      margin: 2px 0;
+    }
+
+    .markdown a {
+      color: var(--accent-text);
+      text-decoration: underline;
     }
 
     .compare-summary p {

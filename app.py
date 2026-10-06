@@ -2,12 +2,14 @@ import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 import requests
 from apscheduler.schedulers.background import BackgroundScheduler
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import inspect as sa_inspect, text
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import agent
@@ -37,6 +39,8 @@ TRACK_LIMIT_PER_HOUR = _env_int('TRACK_LIMIT_PER_HOUR', 20)
 MAX_PENDING_JOBS = _env_int('MAX_PENDING_JOBS', 10)
 MAX_TRACKED_URLS = _env_int('MAX_TRACKED_URLS', 25)
 PENDING_JOB_WINDOW = timedelta(minutes=15)  # older "running" jobs are leftovers from a restart
+JOB_RETENTION_DAYS = _env_int('JOB_RETENTION_DAYS', 7)            # finished jobs hold full result JSON
+WEBSITE_RETENTION_DAYS = _env_int('WEBSITE_RETENTION_DAYS', 180)   # analysis history rows; 0 keeps forever
 MAX_QUESTION_LENGTH = 2000
 MAX_HISTORY_TURN_LENGTH = 4000
 
@@ -113,6 +117,7 @@ class Job(db.Model):
     status = db.Column(db.String(20), nullable=False, default='queued')  # queued|running|done|error
     result_data = db.Column(db.Text)
     error = db.Column(db.Text)
+    stage = db.Column(db.String(200))  # what a running job is doing right now
     created_at = db.Column(db.DateTime, default=_utcnow)
     finished_at = db.Column(db.DateTime)
 
@@ -123,7 +128,77 @@ class TrackedUrl(db.Model):
     frequency = db.Column(db.String(10), nullable=False)  # 'daily' | 'weekly'
     webhook_url = db.Column(db.String(500))
     last_run_at = db.Column(db.DateTime)
+    last_status = db.Column(db.String(20))  # 'ok' | 'blocked' | 'error' (None before the first run)
+    last_error = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=_utcnow)
+
+
+# Columns added after the first release. create_all() creates missing tables but never alters
+# existing ones, so databases made by an older version get these added at startup.
+ADDED_COLUMNS = {
+    'job': [('stage', 'VARCHAR(200)')],
+    'tracked_url': [('last_status', 'VARCHAR(20)'), ('last_error', 'TEXT')],
+}
+
+
+def _add_missing_columns(engine):
+    inspector = sa_inspect(engine)
+    for table, columns in ADDED_COLUMNS.items():
+        if not inspector.has_table(table):
+            continue
+        existing = {c['name'] for c in inspector.get_columns(table)}
+        for name, column_type in columns:
+            if name not in existing:
+                with engine.begin() as connection:
+                    connection.execute(text(f'ALTER TABLE {table} ADD COLUMN {name} {column_type}'))
+
+
+def _prune_old_data(now=None):
+    """Deletes finished jobs and very old analysis history so the database cannot grow forever.
+    Returns how many rows of each kind were removed. A retention of 0 days keeps that data."""
+    now = now or _utcnow()
+    removed = {'jobs': 0, 'analyses': 0}
+    if JOB_RETENTION_DAYS > 0:
+        cutoff = now - timedelta(days=JOB_RETENTION_DAYS)
+        removed['jobs'] = Job.query.filter(Job.created_at < cutoff).delete(synchronize_session=False)
+    if WEBSITE_RETENTION_DAYS > 0:
+        cutoff = now - timedelta(days=WEBSITE_RETENTION_DAYS)
+        old_ids = db.session.query(Website.id).filter(Website.created_at < cutoff)
+        for child in (SlowResource, Check, Recommendation):
+            child.query.filter(child.website_id.in_(old_ids)).delete(synchronize_session=False)
+        removed['analyses'] = Website.query.filter(Website.created_at < cutoff).delete(synchronize_session=False)
+    db.session.commit()
+    return removed
+
+
+def _run_prune():
+    with app.app_context():
+        try:
+            _prune_old_data()
+        except Exception:
+            db.session.rollback()
+            app.logger.exception('Pruning old data failed')
+
+
+def _friendly_error(exc):
+    """A sentence a user can act on, instead of a raw requests/urllib3 exception string."""
+    if isinstance(exc, SiteBlockedError):
+        return str(exc)
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        return f'The site returned HTTP {exc.response.status_code}.'
+    if isinstance(exc, requests.Timeout):
+        return 'The site did not respond in time.'
+    if isinstance(exc, requests.ConnectionError):
+        return 'Could not connect to the site.'
+    return 'The site could not be fetched.'
+
+
+def _job_progress(job, prefix=''):
+    """Returns a callback that records what a running job is doing, for the UI to show."""
+    def report(stage):
+        job.stage = (prefix + stage)[:200]
+        db.session.commit()
+    return report
 
 
 def _rate_limited(bucket, limit, cost=1, noun='requests'):
@@ -156,7 +231,7 @@ def home():
     return render_template('index.html')
 
 
-def _persist_analysis(url, result):
+def _persist_analysis(url, result, progress=None):
     headers = result['headers']
     vitals = result['coreWebVitals']
     pagespeed = result['pagespeed'] or {}
@@ -197,6 +272,8 @@ def _persist_analysis(url, result):
                 website=website,
             ))
 
+    if progress:
+        progress('Writing recommendations')
     recommendations = agent.generate_recommendations(url, result) or []
     for rec in recommendations:
         db.session.add(Recommendation(
@@ -216,18 +293,25 @@ def _run_analyze_job(job_id, url):
         job = db.session.get(Job, job_id)
         job.status = 'running'
         db.session.commit()
+        progress = _job_progress(job)
         try:
-            result = analyze_website(url, allow_partial=True)
+            result = analyze_website(url, allow_partial=True, progress=progress)
             # Partial results (site blocked our scanner) are shown but not stored: they
             # are not comparable to full runs and would trip score-drop alerts.
             if not result.get('partial'):
-                _website, recommendations = _persist_analysis(url, result)
+                _website, recommendations = _persist_analysis(url, result, progress)
                 result['recommendations'] = recommendations
             job.result_data = json.dumps(result, default=str)
             job.status = 'done'
+        except requests.RequestException as exc:
+            db.session.rollback()
+            job.status = 'error'
+            job.error = _friendly_error(exc)
         except Exception as exc:
+            db.session.rollback()
             job.status = 'error'
             job.error = str(exc)
+        job.stage = None
         job.finished_at = _utcnow()
         db.session.commit()
 
@@ -239,34 +323,57 @@ def _run_compare_job(job_id, urls):
         db.session.commit()
         try:
             results = []
-            for url in urls:
+            for index, url in enumerate(urls, start=1):
+                progress = _job_progress(job, prefix=f'Site {index} of {len(urls)} ({urlsplit(url).hostname}): ')
                 try:
-                    result = analyze_website(url)
-                except SiteBlockedError as exc:
-                    # Say which site, since the comparison stops at the first one.
-                    raise RuntimeError(f'{url}: {exc}') from exc
-                _website, recommendations = _persist_analysis(url, result)
-                result['recommendations'] = recommendations
+                    result = analyze_website(url, allow_partial=True, progress=progress)
+                except requests.RequestException as exc:
+                    # One site we cannot read must not sink the whole comparison.
+                    db.session.rollback()
+                    results.append({'url': url, 'error': _friendly_error(exc)})
+                    continue
+                if not result.get('partial'):
+                    _website, recommendations = _persist_analysis(url, result, progress)
+                    result['recommendations'] = recommendations
                 results.append({'url': url, 'result': result})
 
-            summary = agent.compare_websites([
-                {
-                    'url': r['url'],
-                    'seoScore': r['result']['seo']['score'],
-                    'geoScore': r['result']['geo']['score'],
-                    'pagespeedScore': (r['result']['pagespeed'] or {}).get('performanceScore'),
-                    'loadTime': r['result']['loadTime'],
-                    'ttfb': r['result']['ttfb'],
-                }
-                for r in results
-            ])
+            analyzed = [r for r in results if 'result' in r]
+            if not analyzed:
+                details = ' '.join(f"{r['url']}: {r['error']}" for r in results)
+                raise RuntimeError(f'None of the sites could be analyzed. {details}')
+
+            summary = None
+            if len(analyzed) >= 2:  # a single site has nothing to be compared with
+                job.stage = 'Writing the comparison'
+                db.session.commit()
+                summary = agent.compare_websites([_compare_entry(r) for r in results])
             job.result_data = json.dumps({'results': results, 'summary': summary}, default=str)
             job.status = 'done'
         except Exception as exc:
+            db.session.rollback()
             job.status = 'error'
             job.error = str(exc)
+        job.stage = None
         job.finished_at = _utcnow()
         db.session.commit()
+
+
+def _compare_entry(entry):
+    """One site as the comparison summary should see it, including honesty about gaps."""
+    if 'error' in entry:
+        return {'url': entry['url'], 'unavailable': entry['error']}
+    result = entry['result']
+    summary = {
+        'url': entry['url'],
+        'seoScore': result['seo']['score'],
+        'geoScore': result['geo']['score'],
+        'pagespeedScore': (result['pagespeed'] or {}).get('performanceScore'),
+        'loadTime': result['loadTime'],
+        'ttfb': result['ttfb'],
+    }
+    if result.get('partial'):
+        summary['partial'] = 'the site blocked our scanner; only some metrics are available'
+    return summary
 
 
 @app.route('/analyze', methods=['POST'])
@@ -320,6 +427,8 @@ def get_job(job_id):
         return jsonify({'error': 'Job not found.'}), 404
 
     response = {'jobId': job.id, 'status': job.status}
+    if job.status in ('queued', 'running') and job.stage:
+        response['stage'] = job.stage
     if job.status == 'done':
         response['result'] = json.loads(job.result_data)
     elif job.status == 'error':
@@ -449,6 +558,14 @@ def _send_webhook_alert(webhook_url, tracked_url, website, issues):
         pass
 
 
+def _record_crawl_outcome(tracked, status, error=None):
+    # last_run_at moves even on failure, so a broken URL is retried on schedule, not every cycle.
+    tracked.last_run_at = _utcnow()
+    tracked.last_status = status
+    tracked.last_error = error
+    db.session.commit()
+
+
 def _crawl_tracked_url(tracked_id):
     with app.app_context():
         tracked = db.session.get(TrackedUrl, tracked_id)
@@ -458,14 +575,19 @@ def _crawl_tracked_url(tracked_id):
         previous = Website.query.filter_by(url=tracked.url).order_by(Website.id.desc()).first()
         try:
             result = analyze_website(tracked.url)
-        except requests.RequestException:
-            tracked.last_run_at = _utcnow()
-            db.session.commit()
+            website, _recommendations = _persist_analysis(tracked.url, result)
+        except requests.RequestException as exc:
+            db.session.rollback()
+            status = 'blocked' if isinstance(exc, SiteBlockedError) else 'error'
+            _record_crawl_outcome(tracked, status, _friendly_error(exc))
+            return
+        except Exception:
+            db.session.rollback()
+            app.logger.exception('Crawling %s failed', tracked.url)
+            _record_crawl_outcome(tracked, 'error', 'Something went wrong while analyzing this URL.')
             return
 
-        website, _recommendations = _persist_analysis(tracked.url, result)
-        tracked.last_run_at = _utcnow()
-        db.session.commit()
+        _record_crawl_outcome(tracked, 'ok')
 
         issues = _detect_regression(previous, website)
         if issues:
@@ -480,7 +602,12 @@ def _run_due_scheduled_crawls():
             delta = FREQUENCY_DELTAS[tracked.frequency]
             if tracked.last_run_at and now - tracked.last_run_at < delta:
                 continue
-            _crawl_tracked_url(tracked.id)
+            try:
+                _crawl_tracked_url(tracked.id)
+            except Exception:
+                # One bad URL must not stop the rest of the schedule.
+                db.session.rollback()
+                app.logger.exception('Scheduled crawl of %s failed', tracked.url)
 
 
 @app.route('/tracked', methods=['GET'])
@@ -499,6 +626,8 @@ def list_tracked():
             'frequency': tracked.frequency,
             'webhookUrl': tracked.webhook_url,
             'lastRunAt': tracked.last_run_at.isoformat() if tracked.last_run_at else None,
+            'lastStatus': tracked.last_status,
+            'lastError': tracked.last_error,
             'scoreHistory': [
                 {'seoScore': w.seo_score, 'geoScore': w.geo_score, 'pagespeedScore': w.pagespeed_score}
                 for w in reversed(recent)
@@ -589,6 +718,8 @@ def should_start_scheduler(debug, environ=os.environ):
 def main():
     with app.app_context():
         db.create_all()
+        _add_missing_columns(db.engine)
+        _prune_old_data()
 
     settings = server_settings()
     if settings['warning']:
@@ -598,6 +729,7 @@ def main():
     if should_start_scheduler(settings['debug']):
         scheduler = BackgroundScheduler()
         scheduler.add_job(_run_due_scheduled_crawls, 'interval', minutes=60)
+        scheduler.add_job(_run_prune, 'interval', hours=24)
         scheduler.start()
 
     app.run(debug=settings['debug'], host=settings['host'], port=settings['port'])

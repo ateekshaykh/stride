@@ -46,10 +46,65 @@ activateTab(window.location.hash.slice(1));
 const form = document.getElementById('myForm');
 const resultDiv = document.getElementById('result');
 
+// Safe in element text and in quoted attribute values. (Setting innerHTML from text only escapes
+// & < >, so quotes are escaped separately; otherwise a value like `x" onmouseover="...` could
+// break out of an attribute such as title="...".)
 function escapeHtml(value) {
   const div = document.createElement('div');
   div.textContent = value;
-  return div.innerHTML;
+  return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// Renders the small markdown subset the AI writes in (headings, bold, italics, code, links,
+// bullet and numbered lists, paragraphs). The text is escaped before any markup is added and
+// only http(s) links are kept, so nothing the model or a scanned page says can inject HTML.
+function renderMarkdown(text) {
+  const inline = raw => escapeHtml(raw)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<em>$2</em>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+
+  const html = [];
+  let listTag = null;
+  let paragraph = [];
+  const flushParagraph = () => {
+    if (paragraph.length) html.push(`<p>${paragraph.join('<br>')}</p>`);
+    paragraph = [];
+  };
+  const closeList = () => {
+    if (listTag) html.push(`</${listTag}>`);
+    listTag = null;
+  };
+
+  String(text).split('\n').forEach(line => {
+    const heading = line.match(/^#{1,6}\s+(.*)$/);
+    const bullet = line.match(/^\s*[-*]\s+(.*)$/);
+    const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    if (heading) {
+      flushParagraph();
+      closeList();
+      html.push(`<h4>${inline(heading[1])}</h4>`);
+    } else if (bullet || numbered) {
+      flushParagraph();
+      const tag = bullet ? 'ul' : 'ol';
+      if (listTag !== tag) {
+        closeList();
+        html.push(`<${tag}>`);
+        listTag = tag;
+      }
+      html.push(`<li>${inline((bullet || numbered)[1])}</li>`);
+    } else if (!line.trim()) {
+      flushParagraph();
+      closeList();
+    } else {
+      closeList();
+      paragraph.push(inline(line.trim()));
+    }
+  });
+  flushParagraph();
+  closeList();
+  return html.join('');
 }
 
 // Disables a form's submit button and swaps its icon for a spinner while a
@@ -392,7 +447,14 @@ function statGroup(title, tiles) {
   return `<div class="stat-group"><h3 class="stat-group-title">${escapeHtml(title)}</h3><div class="stat-grid">${tiles.join('')}</div></div>`;
 }
 
-async function pollJob(jobId, { intervalMs = 2000, timeoutMs = 360000 } = {}) {
+// Shows what a running job is doing in the loading block's second line. textContent, because a
+// stage can contain a hostname that came from the user.
+function showStage(container, stage) {
+  const hint = container.querySelector('.loading-hint');
+  if (hint && stage && hint.textContent !== `${stage}…`) hint.textContent = `${stage}…`;
+}
+
+async function pollJob(jobId, { intervalMs = 2000, timeoutMs = 360000, onProgress = null } = {}) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     const response = await fetch(`/jobs/${jobId}`);
@@ -400,6 +462,7 @@ async function pollJob(jobId, { intervalMs = 2000, timeoutMs = 360000 } = {}) {
     if (!response.ok) throw new Error(data.error || `Error: ${response.status}`);
     if (data.status === 'done') return data.result;
     if (data.status === 'error') throw new Error(data.error || 'Analysis failed.');
+    if (onProgress && data.stage) onProgress(data.stage);
     await new Promise(resolve => setTimeout(resolve, intervalMs));
   }
   throw new Error('Timed out waiting for the analysis to finish.');
@@ -476,7 +539,7 @@ form.addEventListener('submit', async function (event) {
     }
 
     resultDiv.innerHTML = loadingBlock('Analyzing — this can take a minute or two...', 'Checking performance, SEO, and AI-search readiness.');
-    const data = await pollJob(queueData.jobId);
+    const data = await pollJob(queueData.jobId, { onProgress: stage => showStage(resultDiv, stage) });
     rememberRecentUrl(url);
     renderQuickPicks();
 
@@ -623,8 +686,8 @@ chatForm.addEventListener('submit', async function (event) {
       return;
     }
 
-    pendingBubble.className = 'chat-bubble chat-bubble-assistant';
-    pendingBubble.textContent = data.answer;
+    pendingBubble.className = 'chat-bubble chat-bubble-assistant markdown';
+    pendingBubble.innerHTML = renderMarkdown(data.answer);
     chatHistory.push({ role: 'user', content: question });
     chatHistory.push({ role: 'assistant', content: data.answer });
   } catch (error) {
@@ -657,24 +720,34 @@ compareForm.addEventListener('submit', async function (event) {
     }
 
     compareResultDiv.innerHTML = loadingBlock('Analyzing all sites — this can take a few minutes...', 'Each site gets a full analysis before the AI comparison is written.');
-    const data = await pollJob(queueData.jobId);
+    const data = await pollJob(queueData.jobId, { onProgress: stage => showStage(compareResultDiv, stage) });
 
-    const pagespeedScoreOf = r => (r.result.pagespeed && !r.result.pagespeed.error) ? r.result.pagespeed.performanceScore : null;
+    // A site can come back as a full result, a partial one (it blocked our scanner), or only an error.
+    const scoreOf = (r, kind) => (r.result && r.result[kind]) ? r.result[kind].score : null;
+    const pagespeedScoreOf = r => (r.result && r.result.pagespeed && !r.result.pagespeed.error) ? r.result.pagespeed.performanceScore : null;
     const maxOf = scores => {
       const present = scores.filter(s => s != null);
       return present.length ? Math.max(...present) : null;
     };
-    const maxSeo = maxOf(data.results.map(r => r.result.seo.score));
-    const maxGeo = maxOf(data.results.map(r => r.result.geo.score));
+    const maxSeo = maxOf(data.results.map(r => scoreOf(r, 'seo')));
+    const maxGeo = maxOf(data.results.map(r => scoreOf(r, 'geo')));
     const maxPagespeed = maxOf(data.results.map(pagespeedScoreOf));
 
     const grid = document.createElement('div');
     grid.className = 'compare-grid';
     data.results.forEach(r => {
-      const seoScore = r.result.seo.score;
-      const geoScore = r.result.geo.score;
-      const pagespeedScore = pagespeedScoreOf(r);
       const card = document.createElement('div');
+      if (!r.result) {
+        card.className = 'compare-card compare-card-failed';
+        card.innerHTML = `
+          <div class="compare-card-url">${escapeHtml(r.url)}</div>
+          <p class="compare-card-error">${icon('warning-circle', { size: 16 })}<span>Could not analyze this site. ${escapeHtml(r.error || '')}</span></p>`;
+        grid.appendChild(card);
+        return;
+      }
+      const seoScore = scoreOf(r, 'seo');
+      const geoScore = scoreOf(r, 'geo');
+      const pagespeedScore = pagespeedScoreOf(r);
       card.className = 'compare-card';
       card.innerHTML = `
         <div class="compare-card-url">${escapeHtml(r.url)}</div>
@@ -683,6 +756,7 @@ compareForm.addEventListener('submit', async function (event) {
           ${scoreBadge('GEO', geoScore, geoScore != null && geoScore === maxGeo)}
           ${scoreBadge('PageSpeed', pagespeedScore, pagespeedScore != null && pagespeedScore === maxPagespeed)}
         </div>
+        ${r.result.partial ? '<p class="compare-card-note">Partial data: this site blocked our scanner.</p>' : ''}
       `;
       grid.appendChild(card);
     });
@@ -690,10 +764,17 @@ compareForm.addEventListener('submit', async function (event) {
     compareResultDiv.innerHTML = '';
     compareResultDiv.appendChild(grid);
 
+    if (data.results.filter(r => r.result).length < 2) {
+      const note = document.createElement('p');
+      note.className = 'stat-note';
+      note.innerHTML = `${icon('warning-circle', { size: 14 })}Only one site could be analyzed, so there is nothing to compare it with.`;
+      compareResultDiv.appendChild(note);
+    }
+
     if (data.summary) {
       const summary = document.createElement('div');
       summary.className = 'compare-summary';
-      summary.innerHTML = `<h3>${icon('chats-circle')}AI comparison</h3><p>${escapeHtml(data.summary)}</p>`;
+      summary.innerHTML = `<h3>${icon('chats-circle')}AI comparison</h3><div class="markdown">${renderMarkdown(data.summary)}</div>`;
       compareResultDiv.appendChild(summary);
     }
   } catch (error) {
@@ -777,6 +858,14 @@ async function loadTrackedUrls() {
       meta.className = 'tracked-meta';
       meta.textContent = `Last run: ${formatDate(t.lastRunAt) || 'never'}`;
       row.appendChild(meta);
+
+      if (t.lastStatus && t.lastStatus !== 'ok') {
+        const failure = document.createElement('p');
+        failure.className = 'tracked-alert';
+        failure.setAttribute('role', 'status');
+        failure.innerHTML = `${icon('warning-circle', { size: 16 })}<span>Last run failed. ${escapeHtml(t.lastError || '')}</span>`;
+        row.appendChild(failure);
+      }
 
       if (latest) {
         const badges = document.createElement('div');

@@ -122,7 +122,17 @@ def _pagespeed_or_error(url):
         return {'error': reason}
 
 
-def _analyze_directly(url):
+def _report(progress, stage):
+    """Tells the caller which stage is running. Progress is a nicety, so it can never break an analysis."""
+    if progress:
+        try:
+            progress(stage)
+        except Exception:
+            pass
+
+
+def _analyze_directly(url, progress=None):
+    _report(progress, 'Fetching the page')
     try:
         response, content, ttfb, total_time = _timed_get(url)
     except requests.Timeout as exc:
@@ -148,6 +158,7 @@ def _analyze_directly(url):
     # other's timings. So the parallel pass only supplies counts and weight; anything that
     # looked slow is re-timed on its own before it is reported.
     resource_urls = list(dict.fromkeys(_resource_urls(soup, url)))
+    _report(progress, f'Downloading {len(resource_urls)} page resources')
     suspects = []
     with ThreadPoolExecutor(max_workers=RESOURCE_WORKERS) as pool:
         for fetched in pool.map(_fetch_resource, resource_urls):
@@ -159,11 +170,14 @@ def _analyze_directly(url):
             if resource_total_time > SLOW_RESOURCE_THRESHOLD:
                 suspects.append(resource_url)
 
+    if suspects:
+        _report(progress, f'Re-timing {len(suspects)} slow-looking resources one at a time')
     for resource_url in suspects:
         retimed = _fetch_resource(resource_url)
         if retimed and retimed[2] > SLOW_RESOURCE_THRESHOLD:
             slow_resources.append({'url': resource_url, 'loadTime': retimed[2]})
 
+    _report(progress, 'Measuring Core Web Vitals in a headless browser')
     try:
         core_web_vitals = measure_core_web_vitals(url)
     except Exception:
@@ -171,8 +185,11 @@ def _analyze_directly(url):
         # the requests-based metrics above are still valid on their own.
         core_web_vitals = {'lcp': None, 'cls': None, 'inp': None, 'renderedWordCount': None}
 
+    _report(progress, 'Running SEO and AI-readiness checks, including link health')
     seo = run_seo_checks(soup, response.url)
     geo = run_geo_checks(soup, response.url, response.headers, core_web_vitals['renderedWordCount'])
+    if not pagespeed_future.done():
+        _report(progress, 'Waiting for Google PageSpeed Insights')
     pagespeed = pagespeed_future.result()
     pagespeed_pool.shutdown()
 
@@ -222,17 +239,19 @@ def _partial_result(blocked_reason, report):
     }
 
 
-def analyze_website(url, allow_partial=False):
+def analyze_website(url, allow_partial=False, progress=None):
     """Full analysis. With allow_partial, a site that blocks our scanner falls back to a
     reduced result from PageSpeed Insights (marked by a 'partial' key) when that is possible;
-    otherwise the original SiteBlockedError propagates."""
+    otherwise the original SiteBlockedError propagates. `progress`, if given, is called with a
+    short description of each stage as it starts."""
     try:
-        return _analyze_directly(url)
+        return _analyze_directly(url, progress)
     except SiteBlockedError as blocked:
         if not allow_partial:
             raise
         error = blocked
 
+    _report(progress, 'The site blocked our scanner, so asking Google PageSpeed Insights instead')
     try:
         report = get_partial_report(url)
     except requests.RequestException:

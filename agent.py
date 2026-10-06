@@ -25,7 +25,9 @@ COMPARE_SYSTEM_PROMPT = """You are a website performance and SEO/GEO/AEO advisor
 given summary metrics for two or more websites that were just analyzed. Write a short
 comparative summary (plain text, a few short paragraphs or a bullet list) explaining which
 site is ahead on performance, SEO, and AI-search-readiness (GEO/AEO), and what the
-trailing site(s) would need to fix to catch up. Only use the numbers given to you."""
+trailing site(s) would need to fix to catch up. Only use the numbers given to you.
+Some entries may be marked "unavailable" (the site could not be analyzed) or "partial" (only
+some metrics could be collected). Say so plainly; never guess at missing numbers."""
 
 CHAT_SYSTEM_PROMPT = """You are a website performance and SEO/GEO/AEO advisor with access
 to this tool's analysis history through function calls. Always call a tool to look up real

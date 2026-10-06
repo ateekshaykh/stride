@@ -214,7 +214,7 @@ def make_job(appmod, kind='analyze'):
 
 
 def test_full_analysis_is_persisted_with_recommendations(app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, allow_partial=False: full_result())
+    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, allow_partial=False, progress=None: full_result())
     monkeypatch.setattr(app_ctx.agent, 'generate_recommendations',
                         lambda url, result: [{'priority': 1, 'issue': 'Fix it', 'impact': 'big', 'fix': 'do it'}])
     job_id = make_job(app_ctx)
@@ -231,7 +231,7 @@ def test_full_analysis_is_persisted_with_recommendations(app_ctx, monkeypatch):
 def test_analyze_job_allows_partial_results(app_ctx, monkeypatch):
     seen = {}
 
-    def fake(url, allow_partial=False):
+    def fake(url, allow_partial=False, progress=None):
         seen['allow_partial'] = allow_partial
         return partial_result()
 
@@ -241,7 +241,7 @@ def test_analyze_job_allows_partial_results(app_ctx, monkeypatch):
 
 
 def test_partial_results_are_shown_but_never_stored(app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, allow_partial=False: partial_result())
+    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, allow_partial=False, progress=None: partial_result())
     monkeypatch.setattr(app_ctx.agent, 'generate_recommendations',
                         lambda *a: pytest.fail('no recommendations for partial results'))
     job_id = make_job(app_ctx)
@@ -254,7 +254,7 @@ def test_partial_results_are_shown_but_never_stored(app_ctx, monkeypatch):
 
 
 def test_analyze_job_records_errors(app_ctx, monkeypatch):
-    def failing(url, allow_partial=False):
+    def failing(url, allow_partial=False, progress=None):
         raise SiteBlockedError('the site refused automated access (HTTP 403)')
 
     monkeypatch.setattr(app_ctx, 'analyze_website', failing)
@@ -262,34 +262,6 @@ def test_analyze_job_records_errors(app_ctx, monkeypatch):
     app_ctx._run_analyze_job(job_id, PUBLIC)
     job = app_ctx.db.session.get(app_ctx.Job, job_id)
     assert job.status == 'error' and 'cannot be analyzed' in job.error
-
-
-def test_compare_job_names_the_blocked_site(app_ctx, monkeypatch):
-    def fake(url, allow_partial=False):
-        if 'b.example' in url:
-            raise SiteBlockedError('the site refused automated access (HTTP 403)')
-        return full_result()
-
-    monkeypatch.setattr(app_ctx, 'analyze_website', fake)
-    monkeypatch.setattr(app_ctx.agent, 'generate_recommendations', lambda *a: [])
-    job_id = make_job(app_ctx, 'compare')
-    app_ctx._run_compare_job(job_id, ['https://a.example', 'https://b.example'])
-    job = app_ctx.db.session.get(app_ctx.Job, job_id)
-    assert job.status == 'error'
-    assert job.error.startswith('https://b.example: This site cannot be analyzed')
-
-
-def test_compare_job_does_not_allow_partial(app_ctx, monkeypatch):
-    seen = []
-    monkeypatch.setattr(app_ctx, 'analyze_website',
-                        lambda url, allow_partial=False: seen.append(allow_partial) or full_result())
-    monkeypatch.setattr(app_ctx.agent, 'generate_recommendations', lambda *a: [])
-    monkeypatch.setattr(app_ctx.agent, 'compare_websites', lambda summaries: 'a summary')
-    job_id = make_job(app_ctx, 'compare')
-    app_ctx._run_compare_job(job_id, ['https://a.example', 'https://b.example'])
-    assert seen == [False, False]
-    job = app_ctx.db.session.get(app_ctx.Job, job_id)
-    assert job.status == 'done' and json.loads(job.result_data)['summary'] == 'a summary'
 
 
 # ---- scheduled crawls
@@ -300,7 +272,7 @@ def test_crawl_tolerates_a_blocked_site(app_ctx, monkeypatch):
     app_ctx.db.session.add(tracked)
     app_ctx.db.session.commit()
 
-    def blocked(url, allow_partial=False):
+    def blocked(url, allow_partial=False, progress=None):
         raise SiteBlockedError('the site refused automated access (HTTP 403)')
 
     monkeypatch.setattr(app_ctx, 'analyze_website', blocked)
@@ -315,7 +287,7 @@ def test_crawl_stores_successful_runs(app_ctx, monkeypatch):
     tracked = app_ctx.TrackedUrl(url=PUBLIC, frequency='daily')
     app_ctx.db.session.add(tracked)
     app_ctx.db.session.commit()
-    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, allow_partial=False: full_result())
+    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, allow_partial=False, progress=None: full_result())
     monkeypatch.setattr(app_ctx.agent, 'generate_recommendations', lambda *a: [])
     app_ctx._crawl_tracked_url(tracked.id)
     assert app_ctx.Website.query.count() == 1
