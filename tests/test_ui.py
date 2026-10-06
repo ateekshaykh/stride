@@ -231,7 +231,7 @@ def test_compare_escapes_hostile_urls(page):
 def test_tabs_support_arrow_key_navigation(page):
     page.focus('#tab-analyze')
     page.keyboard.press('ArrowRight')
-    assert page.get_attribute('#tab-ask', 'aria-selected') == 'true'
+    page.wait_for_selector('#tab-ask[aria-selected=true]')  # the tab switches on the hashchange event
     assert page.is_visible('#panel-ask') and not page.is_visible('#panel-analyze')
 
 
@@ -265,3 +265,178 @@ def test_dark_mode_has_no_axe_violations(page):
     page.emulate_media(color_scheme='dark')
     run_analysis(page)
     assert violations(page) == []
+
+
+# ---- reports: reload, permalinks, export
+
+def stub_queue(page, reported='abc123', cached=False):
+    stub_json(page, '**/analyze', {'jobId': 1, 'reportId': reported, 'status': 'done' if cached else 'queued',
+                                   **({'cached': True} if cached else {})}, 200 if cached else 202)
+    stub_json(page, '**/jobs/1', {'jobId': 1, 'status': 'done', 'result': FULL_RESULT})
+
+
+def submit_analysis(page):
+    page.fill('#param', 'https://example.com')
+    page.click('#myForm button[type=submit]')
+    page.wait_for_selector('#result .result-summary')
+
+
+def test_running_analysis_moves_the_address_to_its_report_link(page):
+    stub_queue(page)
+    submit_analysis(page)
+    assert page.url.endswith('/r/abc123')
+
+
+def test_opening_a_finished_report_link_shows_it_with_the_url_filled_in(page, base_url):
+    stub_json(page, '**/reports/abc123', {'jobId': 1, 'reportId': 'abc123', 'type': 'analyze', 'status': 'done',
+                                          'result': {**FULL_RESULT, 'url': 'https://shared.example'}})
+    page.goto(f'{base_url}/r/abc123')
+    page.wait_for_selector('#result .result-summary')
+    assert page.input_value('#param') == 'https://shared.example'
+    assert 'Compress images' in page.inner_text('#result')
+
+
+def test_reloading_during_an_analysis_resumes_it(page, base_url):
+    stub_json(page, '**/reports/abc123', {'jobId': 1, 'reportId': 'abc123', 'type': 'analyze', 'status': 'running',
+                                          'stage': 'Fetching the page'})
+    stub_json(page, '**/jobs/1', {'jobId': 1, 'status': 'done', 'result': FULL_RESULT})
+    page.goto(f'{base_url}/r/abc123')
+    page.wait_for_selector('#result .result-summary')
+
+
+def test_a_shared_compare_report_opens_the_compare_tab(page, base_url):
+    stub_json(page, '**/reports/cmp1', {'jobId': 2, 'reportId': 'cmp1', 'type': 'compare', 'status': 'done',
+                                        'result': {'results': [entry('https://a.example', 90, 40),
+                                                               entry('https://b.example', 70, 80)], 'summary': None}})
+    page.goto(f'{base_url}/r/cmp1')
+    page.wait_for_selector('#compareResult .compare-grid')
+    assert page.is_visible('#panel-compare')
+
+
+def test_unknown_or_failed_reports_explain_themselves(page, base_url):
+    page.goto(f'{base_url}/r/doesnotexist')
+    page.wait_for_selector('#result .error')
+    assert 'not found' in page.inner_text('#result').lower()
+    stub_json(page, '**/reports/bad1', {'jobId': 3, 'reportId': 'bad1', 'type': 'analyze', 'status': 'error',
+                                        'error': 'The site did not respond in time.'})
+    page.goto(f'{base_url}/r/bad1')
+    page.wait_for_selector('#result .error')
+    assert 'did not respond' in page.inner_text('#result')
+
+
+def test_report_toolbar_offers_link_json_and_pdf(page):
+    stub_queue(page)
+    submit_analysis(page)
+    assert page.get_attribute('.report-toolbar a', 'href') == '/reports/abc123?download=1'
+    page.evaluate('() => { window.__printed = 0; window.print = () => { window.__printed++; }; }')
+    page.click('text=Save as PDF')
+    assert page.evaluate('window.__printed') == 1
+    page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+    page.click('text=Copy link')
+    page.wait_for_selector('text=Link copied')
+    assert page.evaluate('navigator.clipboard.readText()').endswith('/r/abc123')
+
+
+def test_a_reused_analysis_says_so_and_can_be_rerun(page):
+    bodies = []
+
+    def analyze(route):
+        bodies.append(route.request.post_data_json)
+        route.fulfill(content_type='application/json', status=200,
+                      body=json.dumps({'jobId': 1, 'reportId': 'abc123', 'status': 'done', 'cached': True}))
+
+    page.route('**/analyze', analyze)
+    stub_json(page, '**/jobs/1', {'jobId': 1, 'status': 'done',
+                                  'result': {**FULL_RESULT, 'analyzedAt': '2026-03-04T10:00:00'}})
+    submit_analysis(page)
+    assert 'reused' in page.inner_text('.report-toolbar')
+    page.click('text=Run a fresh analysis')
+    page.wait_for_timeout(400)
+    assert bodies[0]['refresh'] is False and bodies[1]['refresh'] is True
+
+
+def test_toolbar_has_no_axe_violations(page):
+    stub_queue(page)
+    submit_analysis(page)
+    assert violations(page) == []
+
+
+# ---- narrow screens (320px, the smallest phones)
+
+def has_horizontal_scroll(page):
+    return page.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth')
+
+
+PARTIAL = {**FULL_RESULT,
+           'partial': {'message': 'Our scanner was blocked: the site refused automated access (HTTP 403). '
+                                  'This is a partial analysis built from Google PageSpeed Insights.'},
+           'ttfb': None, 'loadTime': None, 'pageWeight': None, 'totalWeight': None, 'requestCount': None,
+           'slowResources': [], 'recommendations': [],
+           'coreWebVitals': {'lcp': None, 'cls': None, 'inp': None}}
+
+LONG_URL = 'https://a-very-long-subdomain.example.com/' + 'deeply/nested/path/' * 6 + 'file.js?token=' + 'x' * 60
+
+
+@pytest.fixture
+def narrow(page):
+    page.set_viewport_size({'width': 320, 'height': 700})
+    return page
+
+
+def test_narrow_analysis_does_not_scroll_sideways(narrow):
+    run_analysis(narrow, {**FULL_RESULT, 'slowResources': [{'url': LONG_URL, 'loadTime': 3.1}]})
+    assert not has_horizontal_scroll(narrow)
+
+
+def test_narrow_partial_banner_does_not_scroll_sideways(narrow):
+    run_analysis(narrow, PARTIAL)
+    assert narrow.is_visible('.partial-banner') and not has_horizontal_scroll(narrow)
+
+
+def test_narrow_failed_run_alert_does_not_scroll_sideways(narrow):
+    stub_json(narrow, '**/analyze', {'error': 'x' * 40 + ' https://' + 'y' * 90}, 400)
+    narrow.fill('#param', 'https://example.com')
+    narrow.click('#myForm button[type=submit]')
+    narrow.wait_for_selector('#result .error')
+    assert not has_horizontal_scroll(narrow)
+
+
+def test_narrow_compare_cards_and_markdown_do_not_scroll_sideways(narrow):
+    summary = ('## Verdict\n\n- ' + 'a long list item that goes on ' * 4 + '\n- see [docs](https://example.com/'
+               + 'p' * 80 + ')\n\n1. one\n2. two\n\n`' + 'c' * 70 + '`')
+    run_compare(narrow, [entry('https://a.example', 90, 40, partial={'message': 'blocked'}),
+                         {'url': LONG_URL, 'error': 'The site did not respond in time. ' + 'z' * 70}],
+                summary=summary)
+    assert not has_horizontal_scroll(narrow)
+
+
+def test_narrow_toolbar_wraps(narrow):
+    stub_queue(narrow)
+    submit_analysis(narrow)
+    assert not has_horizontal_scroll(narrow)
+
+
+def test_narrow_dashboard_does_not_scroll_sideways(narrow):
+    narrow.click('#tab-dashboard')
+    assert not has_horizontal_scroll(narrow)
+
+
+def test_narrow_compare_badge_labels_stay_on_one_line(narrow):
+    run_compare(narrow, [entry('https://a.example', 90, 40), entry('https://b.example', 70, 80)])
+    heights = narrow.evaluate("""() => [...document.querySelectorAll('.compare-card .score-badge-label')]
+        .map(el => el.getClientRects()[0].height)""")
+    assert max(heights) < 16  # a wrapped label would be two lines tall
+
+
+def test_history_rows_link_to_their_full_report(page):
+    stub_json(page, '**/history?*', [
+        {'id': 1, 'analyzedAt': '2026-03-04T10:00:00', 'loadTime': 1.2, 'seoScore': 80, 'geoScore': 60,
+         'pagespeedScore': None, 'reportId': 'abc123'},
+        {'id': 2, 'analyzedAt': '2026-03-05T10:00:00', 'loadTime': 1.1, 'seoScore': 82, 'geoScore': 61,
+         'pagespeedScore': None, 'reportId': None}])
+    page.click('#tab-dashboard')
+    page.fill('#historyUrl', 'https://example.com')
+    page.click('#historyForm button[type=submit]')
+    page.wait_for_selector('.history-row')
+    assert page.locator('.history-row-link').count() == 1
+    assert page.get_attribute('.history-row-link', 'href') == '/r/abc123'

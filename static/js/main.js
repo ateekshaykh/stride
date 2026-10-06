@@ -531,6 +531,187 @@ function renderQuickPicks() {
 
 renderQuickPicks();
 
+// A finished or running job lives at /r/<reportId>, so reloading the page, or sending someone the
+// address, brings the same report back.
+let forceRefresh = false;
+
+function rememberReport(reportId) {
+  if (!reportId) return;
+  try {
+    history.replaceState(null, '', `/r/${reportId}${window.location.hash}`);
+  } catch (error) {
+    // history API unavailable; the report still shows, it just can't be reloaded
+  }
+}
+
+function toolbarButton(label, iconName, onClick) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'toolbar-btn';
+  button.innerHTML = `${icon(iconName, { size: 15 })}<span>${escapeHtml(label)}</span>`;
+  button.addEventListener('click', () => onClick(button));
+  return button;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (error) {
+    return false;  // no clipboard access (insecure origin or denied); the caller falls back
+  }
+}
+
+function reportToolbar(reportId, { analyzedAt = null, reused = false, onRefresh = null } = {}) {
+  const bar = document.createElement('div');
+  bar.className = 'report-toolbar';
+  if (reportId) {
+    const link = `${window.location.origin}/r/${reportId}`;
+    bar.appendChild(toolbarButton('Copy link', 'link', async button => {
+      const label = button.querySelector('span');
+      if (await copyText(link)) {
+        label.textContent = 'Link copied';
+      } else {
+        window.prompt('Copy this link:', link);
+      }
+      setTimeout(() => { label.textContent = 'Copy link'; }, 2000);
+    }));
+    const download = document.createElement('a');
+    download.className = 'toolbar-btn';
+    download.href = `/reports/${encodeURIComponent(reportId)}?download=1`;
+    download.innerHTML = `${icon('download-simple', { size: 15 })}<span>Download JSON</span>`;
+    bar.appendChild(download);
+  }
+  bar.appendChild(toolbarButton('Save as PDF', 'printer', () => window.print()));
+  if (analyzedAt) {
+    const note = document.createElement('span');
+    note.className = 'report-toolbar-note';
+    note.textContent = reused
+      ? `Analyzed ${formatDate(analyzedAt)} (reused, no new scan)`
+      : `Analyzed ${formatDate(analyzedAt)}`;
+    bar.appendChild(note);
+  }
+  if (reused && onRefresh) bar.appendChild(toolbarButton('Run a fresh analysis', 'arrow-clockwise', onRefresh));
+  return bar;
+}
+
+// Collapsed check groups would be missing from a printed report, so open them while printing.
+let reopenAfterPrint = [];
+window.addEventListener('beforeprint', () => {
+  reopenAfterPrint = [...document.querySelectorAll('details:not([open])')];
+  reopenAfterPrint.forEach(d => { d.open = true; });
+});
+window.addEventListener('afterprint', () => {
+  reopenAfterPrint.forEach(d => { d.open = false; });
+  reopenAfterPrint = [];
+});
+
+// Draws a finished analysis into the Analyze tab. `ref` is what the server told us about the job
+// (its reportId for the share link, and whether it was an earlier analysis reused).
+function renderAnalysis(data, url, ref = {}) {
+  const headers = data.headers || {};
+  const vitals = data.coreWebVitals || {};
+  const pagespeed = data.pagespeed;
+  const fieldMetrics = (pagespeed && pagespeed.fieldMetrics) || {};
+
+  // A partial result (site blocked our scanner) leaves un-measured values null; show
+  // only what exists instead of tiles full of "unavailable".
+  const isPartial = Boolean(data.partial);
+  const loadTiles = [];
+  if (data.ttfb != null) loadTiles.push(statTile('Time to first byte', `${data.ttfb.toFixed(2)}s`));
+  if (data.loadTime != null) loadTiles.push(statTile('Total load time', `${data.loadTime.toFixed(2)}s`));
+  if (data.pageWeight != null) loadTiles.push(statTile('Page weight', formatBytes(data.pageWeight)));
+  if (data.totalWeight != null) loadTiles.push(statTile('Total weight', formatBytes(data.totalWeight)));
+  if (data.requestCount != null) loadTiles.push(statTile('Requests made', data.requestCount));
+  if (!isPartial) {
+    loadTiles.push(statTile('Cache-Control', headers.cacheControl || 'not set'));
+    loadTiles.push(statTile('Content-Encoding', headers.contentEncoding || 'not set'));
+  }
+  const labTiles = [
+    statTile('LCP', vitals.lcp != null ? vitals.lcp.toFixed(0) + 'ms' : 'unavailable', vitalStatus('lcp', vitals.lcp)),
+    statTile('CLS', vitals.cls != null ? vitals.cls.toFixed(3) : 'unavailable', vitalStatus('cls', vitals.cls)),
+    statTile('INP (simulated)', vitals.inp != null ? vitals.inp.toFixed(0) + 'ms' : 'unavailable', vitalStatus('inp', vitals.inp)),
+  ];
+  const hasLabVitals = vitals.lcp != null || vitals.cls != null || vitals.inp != null;
+  const statGroups = [];
+  if (loadTiles.length) statGroups.push(statGroup('Load & weight', loadTiles));
+  if (!isPartial || hasLabVitals) statGroups.push(statGroup('Core Web Vitals (lab)', labTiles));
+
+  let pagespeedNote = '';
+  if (pagespeed && pagespeed.error) {
+    pagespeedNote = `<p class="stat-note">${icon('warning-circle', { size: 14 })}PageSpeed Insights: request failed (${escapeHtml(pagespeed.error)})</p>`;
+  } else if (pagespeed) {
+    statGroups.push(statGroup('Real-user Core Web Vitals', [
+      statTile('LCP', fieldMetrics.lcp != null ? fieldMetrics.lcp + 'ms' : 'no field data', vitalStatus('lcp', fieldMetrics.lcp)),
+      statTile('CLS', fieldMetrics.cls != null ? fieldMetrics.cls : 'no field data', vitalStatus('cls', fieldMetrics.cls)),
+      statTile('INP', fieldMetrics.inp != null ? fieldMetrics.inp + 'ms' : 'no field data', vitalStatus('inp', fieldMetrics.inp)),
+    ]));
+  } else {
+    pagespeedNote = `<p class="stat-note">${icon('warning-circle', { size: 14 })}PageSpeed Insights: not configured (no PAGESPEED_API_KEY set)</p>`;
+  }
+
+  resultDiv.innerHTML = '';
+  if (isPartial) {
+    const banner = document.createElement('div');
+    banner.className = 'partial-banner';
+    banner.setAttribute('role', 'status');
+    banner.innerHTML = `${icon('warning-circle', { size: 16 })}<span>${escapeHtml(data.partial.message)}</span>`;
+    resultDiv.appendChild(banner);
+  }
+  resultDiv.appendChild(renderResultSummary(url, {
+    seo: data.seo ? data.seo.score : null,
+    geo: data.geo ? data.geo.score : null,
+    pagespeed: pagespeed && !pagespeed.error ? pagespeed.performanceScore : null,
+  }, [data.seo, data.geo]));
+
+  const statsDiv = document.createElement('div');
+  const vitalsNote = vitals.unavailableReason
+    ? `<p class="stat-note">${icon('warning-circle', { size: 14 })}${escapeHtml(vitals.unavailableReason)}</p>`
+    : '';
+  statsDiv.innerHTML = `${statGroups.join('')}${vitalsNote}${pagespeedNote}`;
+  resultDiv.appendChild(statsDiv);
+
+  // Slow-resource timing needs our own scanner, so a partial result has nothing to list.
+  if (!isPartial) {
+    const slowHeading = document.createElement('h3');
+    slowHeading.className = 'stat-group-title stat-group-title-spaced';
+    slowHeading.textContent = 'Slow resources';
+    resultDiv.appendChild(slowHeading);
+  }
+
+  if (isPartial) {
+    // nothing to show
+  } else if (data.slowResources && data.slowResources.length > 0) {
+    const list = document.createElement('div');
+    list.className = 'resource-list';
+    data.slowResources.forEach(resource => {
+      const resourceContainer = document.createElement('div');
+      resourceContainer.className = 'resource-container';
+      resourceContainer.innerHTML = `<span class="resource-url" title="${escapeHtml(resource.url)}">${escapeHtml(resource.url)}</span><span class="resource-time">${resource.loadTime.toFixed(2)}s</span>`;
+      list.appendChild(resourceContainer);
+    });
+    resultDiv.appendChild(list);
+  } else {
+    const noneFound = document.createElement('p');
+    noneFound.className = 'empty-state';
+    noneFound.textContent = 'No slow resources found.';
+    resultDiv.appendChild(noneFound);
+  }
+
+  if (data.seo && data.seo.checks.length) {
+    resultDiv.appendChild(renderCheckSection('SEO checks', data.seo));
+  }
+  if (data.geo && data.geo.checks.length) {
+    resultDiv.appendChild(renderCheckSection('GEO/AEO checks (AI search readiness)', data.geo));
+  }
+  if (!isPartial) resultDiv.appendChild(renderRecommendations(data.recommendations));
+  resultDiv.prepend(reportToolbar(ref.reportId, {
+    analyzedAt: data.analyzedAt,
+    reused: ref.cached,
+    onRefresh: () => { forceRefresh = true; form.requestSubmit(); },
+  }));
+}
+
 form.addEventListener('submit', async function (event) {
   event.preventDefault();
 
@@ -546,8 +727,9 @@ form.addEventListener('submit', async function (event) {
       headers: {
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ param_name: url })
+      body: JSON.stringify({ param_name: url, refresh: forceRefresh })
     });
+    forceRefresh = false;
 
     const queueData = await queueResponse.json();
 
@@ -555,108 +737,14 @@ form.addEventListener('submit', async function (event) {
       resultDiv.innerHTML = `<p class="error">${icon('warning-circle')}${escapeHtml(queueData.error || `Error: ${queueResponse.status}`)}</p>`;
       return;
     }
+    rememberReport(queueData.reportId);
 
     resultDiv.innerHTML = loadingBlock('Analyzing â€” this can take a minute or two...', 'Checking performance, SEO, and AI-search readiness.');
     const data = await pollJob(queueData.jobId, { onProgress: stage => showStage(resultDiv, stage) });
     rememberRecentUrl(url);
     renderQuickPicks();
 
-    const headers = data.headers || {};
-    const vitals = data.coreWebVitals || {};
-    const pagespeed = data.pagespeed;
-    const fieldMetrics = (pagespeed && pagespeed.fieldMetrics) || {};
-
-    // A partial result (site blocked our scanner) leaves un-measured values null; show
-    // only what exists instead of tiles full of "unavailable".
-    const isPartial = Boolean(data.partial);
-    const loadTiles = [];
-    if (data.ttfb != null) loadTiles.push(statTile('Time to first byte', `${data.ttfb.toFixed(2)}s`));
-    if (data.loadTime != null) loadTiles.push(statTile('Total load time', `${data.loadTime.toFixed(2)}s`));
-    if (data.pageWeight != null) loadTiles.push(statTile('Page weight', formatBytes(data.pageWeight)));
-    if (data.totalWeight != null) loadTiles.push(statTile('Total weight', formatBytes(data.totalWeight)));
-    if (data.requestCount != null) loadTiles.push(statTile('Requests made', data.requestCount));
-    if (!isPartial) {
-      loadTiles.push(statTile('Cache-Control', headers.cacheControl || 'not set'));
-      loadTiles.push(statTile('Content-Encoding', headers.contentEncoding || 'not set'));
-    }
-    const labTiles = [
-      statTile('LCP', vitals.lcp != null ? vitals.lcp.toFixed(0) + 'ms' : 'unavailable', vitalStatus('lcp', vitals.lcp)),
-      statTile('CLS', vitals.cls != null ? vitals.cls.toFixed(3) : 'unavailable', vitalStatus('cls', vitals.cls)),
-      statTile('INP (simulated)', vitals.inp != null ? vitals.inp.toFixed(0) + 'ms' : 'unavailable', vitalStatus('inp', vitals.inp)),
-    ];
-    const hasLabVitals = vitals.lcp != null || vitals.cls != null || vitals.inp != null;
-    const statGroups = [];
-    if (loadTiles.length) statGroups.push(statGroup('Load & weight', loadTiles));
-    if (!isPartial || hasLabVitals) statGroups.push(statGroup('Core Web Vitals (lab)', labTiles));
-
-    let pagespeedNote = '';
-    if (pagespeed && pagespeed.error) {
-      pagespeedNote = `<p class="stat-note">${icon('warning-circle', { size: 14 })}PageSpeed Insights: request failed (${escapeHtml(pagespeed.error)})</p>`;
-    } else if (pagespeed) {
-      statGroups.push(statGroup('Real-user Core Web Vitals', [
-        statTile('LCP', fieldMetrics.lcp != null ? fieldMetrics.lcp + 'ms' : 'no field data', vitalStatus('lcp', fieldMetrics.lcp)),
-        statTile('CLS', fieldMetrics.cls != null ? fieldMetrics.cls : 'no field data', vitalStatus('cls', fieldMetrics.cls)),
-        statTile('INP', fieldMetrics.inp != null ? fieldMetrics.inp + 'ms' : 'no field data', vitalStatus('inp', fieldMetrics.inp)),
-      ]));
-    } else {
-      pagespeedNote = `<p class="stat-note">${icon('warning-circle', { size: 14 })}PageSpeed Insights: not configured (no PAGESPEED_API_KEY set)</p>`;
-    }
-
-    resultDiv.innerHTML = '';
-    if (isPartial) {
-      const banner = document.createElement('div');
-      banner.className = 'partial-banner';
-      banner.setAttribute('role', 'status');
-      banner.innerHTML = `${icon('warning-circle', { size: 16 })}<span>${escapeHtml(data.partial.message)}</span>`;
-      resultDiv.appendChild(banner);
-    }
-    resultDiv.appendChild(renderResultSummary(url, {
-      seo: data.seo ? data.seo.score : null,
-      geo: data.geo ? data.geo.score : null,
-      pagespeed: pagespeed && !pagespeed.error ? pagespeed.performanceScore : null,
-    }, [data.seo, data.geo]));
-
-    const statsDiv = document.createElement('div');
-    const vitalsNote = vitals.unavailableReason
-      ? `<p class="stat-note">${icon('warning-circle', { size: 14 })}${escapeHtml(vitals.unavailableReason)}</p>`
-      : '';
-    statsDiv.innerHTML = `${statGroups.join('')}${vitalsNote}${pagespeedNote}`;
-    resultDiv.appendChild(statsDiv);
-
-    // Slow-resource timing needs our own scanner, so a partial result has nothing to list.
-    if (!isPartial) {
-      const slowHeading = document.createElement('h3');
-      slowHeading.className = 'stat-group-title stat-group-title-spaced';
-      slowHeading.textContent = 'Slow resources';
-      resultDiv.appendChild(slowHeading);
-    }
-
-    if (isPartial) {
-      // nothing to show
-    } else if (data.slowResources && data.slowResources.length > 0) {
-      const list = document.createElement('div');
-      list.className = 'resource-list';
-      data.slowResources.forEach(resource => {
-        const resourceContainer = document.createElement('div');
-        resourceContainer.className = 'resource-container';
-        resourceContainer.innerHTML = `<span class="resource-url" title="${escapeHtml(resource.url)}">${escapeHtml(resource.url)}</span><span class="resource-time">${resource.loadTime.toFixed(2)}s</span>`;
-        list.appendChild(resourceContainer);
-      });
-      resultDiv.appendChild(list);
-    } else {
-      const noneFound = document.createElement('p');
-      noneFound.className = 'empty-state';
-      noneFound.textContent = 'No slow resources found.';
-      resultDiv.appendChild(noneFound);
-    }
-
-    if (data.seo && data.seo.checks.length) {
-      resultDiv.appendChild(renderCheckSection('SEO checks', data.seo));
-    }
-    if (data.geo && data.geo.checks.length) {
-      resultDiv.appendChild(renderCheckSection('GEO/AEO checks (AI search readiness)', data.geo));
-    }
-    if (!isPartial) resultDiv.appendChild(renderRecommendations(data.recommendations));
+    renderAnalysis(data, url, queueData);
   } catch (error) {
     resultDiv.innerHTML = errorMessage(errorText(error));
   } finally {
@@ -722,6 +810,65 @@ chatForm.addEventListener('submit', async function (event) {
 const compareForm = document.getElementById('compareForm');
 const compareResultDiv = document.getElementById('compareResult');
 
+function renderCompare(data, ref = {}) {
+  // A site can come back as a full result, a partial one (it blocked our scanner), or only an error.
+  const scoreOf = (r, kind) => (r.result && r.result[kind]) ? r.result[kind].score : null;
+  const pagespeedScoreOf = r => (r.result && r.result.pagespeed && !r.result.pagespeed.error) ? r.result.pagespeed.performanceScore : null;
+  const maxOf = scores => {
+    const present = scores.filter(s => s != null);
+    return present.length ? Math.max(...present) : null;
+  };
+  const maxSeo = maxOf(data.results.map(r => scoreOf(r, 'seo')));
+  const maxGeo = maxOf(data.results.map(r => scoreOf(r, 'geo')));
+  const maxPagespeed = maxOf(data.results.map(pagespeedScoreOf));
+
+  const grid = document.createElement('div');
+  grid.className = 'compare-grid';
+  data.results.forEach(r => {
+    const card = document.createElement('div');
+    if (!r.result) {
+      card.className = 'compare-card compare-card-failed';
+      card.innerHTML = `
+        <div class="compare-card-url">${escapeHtml(r.url)}</div>
+        <p class="compare-card-error">${icon('warning-circle', { size: 16 })}<span>Could not analyze this site. ${escapeHtml(r.error || '')}</span></p>`;
+      grid.appendChild(card);
+      return;
+    }
+    const seoScore = scoreOf(r, 'seo');
+    const geoScore = scoreOf(r, 'geo');
+    const pagespeedScore = pagespeedScoreOf(r);
+    card.className = 'compare-card';
+    card.innerHTML = `
+      <div class="compare-card-url">${escapeHtml(r.url)}</div>
+      <div class="score-badges">
+        ${scoreBadge('SEO', seoScore, seoScore != null && seoScore === maxSeo)}
+        ${scoreBadge('GEO', geoScore, geoScore != null && geoScore === maxGeo)}
+        ${scoreBadge('PageSpeed', pagespeedScore, pagespeedScore != null && pagespeedScore === maxPagespeed)}
+      </div>
+      ${r.result.partial ? '<p class="compare-card-note">Partial data: this site blocked our scanner.</p>' : ''}
+    `;
+    grid.appendChild(card);
+  });
+
+  compareResultDiv.innerHTML = '';
+  compareResultDiv.appendChild(grid);
+
+  if (data.results.filter(r => r.result).length < 2) {
+    const note = document.createElement('p');
+    note.className = 'stat-note';
+    note.innerHTML = `${icon('warning-circle', { size: 14 })}Only one site could be analyzed, so there is nothing to compare it with.`;
+    compareResultDiv.appendChild(note);
+  }
+
+  if (data.summary) {
+    const summary = document.createElement('div');
+    summary.className = 'compare-summary';
+    summary.innerHTML = `<h3>${icon('chats-circle')}AI comparison</h3><div class="markdown">${renderMarkdown(data.summary)}</div>`;
+    compareResultDiv.appendChild(summary);
+  }
+  compareResultDiv.prepend(reportToolbar(ref.reportId));
+}
+
 compareForm.addEventListener('submit', async function (event) {
   event.preventDefault();
   const urls = document.getElementById('compareUrls').value.split(',').map(u => u.trim()).filter(Boolean);
@@ -740,64 +887,11 @@ compareForm.addEventListener('submit', async function (event) {
       return;
     }
 
+    rememberReport(queueData.reportId);
     compareResultDiv.innerHTML = loadingBlock('Analyzing all sites â€” this can take a few minutes...', 'Each site gets a full analysis before the AI comparison is written.');
     const data = await pollJob(queueData.jobId, { onProgress: stage => showStage(compareResultDiv, stage) });
 
-    // A site can come back as a full result, a partial one (it blocked our scanner), or only an error.
-    const scoreOf = (r, kind) => (r.result && r.result[kind]) ? r.result[kind].score : null;
-    const pagespeedScoreOf = r => (r.result && r.result.pagespeed && !r.result.pagespeed.error) ? r.result.pagespeed.performanceScore : null;
-    const maxOf = scores => {
-      const present = scores.filter(s => s != null);
-      return present.length ? Math.max(...present) : null;
-    };
-    const maxSeo = maxOf(data.results.map(r => scoreOf(r, 'seo')));
-    const maxGeo = maxOf(data.results.map(r => scoreOf(r, 'geo')));
-    const maxPagespeed = maxOf(data.results.map(pagespeedScoreOf));
-
-    const grid = document.createElement('div');
-    grid.className = 'compare-grid';
-    data.results.forEach(r => {
-      const card = document.createElement('div');
-      if (!r.result) {
-        card.className = 'compare-card compare-card-failed';
-        card.innerHTML = `
-          <div class="compare-card-url">${escapeHtml(r.url)}</div>
-          <p class="compare-card-error">${icon('warning-circle', { size: 16 })}<span>Could not analyze this site. ${escapeHtml(r.error || '')}</span></p>`;
-        grid.appendChild(card);
-        return;
-      }
-      const seoScore = scoreOf(r, 'seo');
-      const geoScore = scoreOf(r, 'geo');
-      const pagespeedScore = pagespeedScoreOf(r);
-      card.className = 'compare-card';
-      card.innerHTML = `
-        <div class="compare-card-url">${escapeHtml(r.url)}</div>
-        <div class="score-badges">
-          ${scoreBadge('SEO', seoScore, seoScore != null && seoScore === maxSeo)}
-          ${scoreBadge('GEO', geoScore, geoScore != null && geoScore === maxGeo)}
-          ${scoreBadge('PageSpeed', pagespeedScore, pagespeedScore != null && pagespeedScore === maxPagespeed)}
-        </div>
-        ${r.result.partial ? '<p class="compare-card-note">Partial data: this site blocked our scanner.</p>' : ''}
-      `;
-      grid.appendChild(card);
-    });
-
-    compareResultDiv.innerHTML = '';
-    compareResultDiv.appendChild(grid);
-
-    if (data.results.filter(r => r.result).length < 2) {
-      const note = document.createElement('p');
-      note.className = 'stat-note';
-      note.innerHTML = `${icon('warning-circle', { size: 14 })}Only one site could be analyzed, so there is nothing to compare it with.`;
-      compareResultDiv.appendChild(note);
-    }
-
-    if (data.summary) {
-      const summary = document.createElement('div');
-      summary.className = 'compare-summary';
-      summary.innerHTML = `<h3>${icon('chats-circle')}AI comparison</h3><div class="markdown">${renderMarkdown(data.summary)}</div>`;
-      compareResultDiv.appendChild(summary);
-    }
+    renderCompare(data, queueData);
   } catch (error) {
     compareResultDiv.innerHTML = errorMessage(errorText(error));
   } finally {
@@ -825,7 +919,7 @@ function historyRow(r) {
   const scores = HISTORY_CHART_SERIES.map(series =>
     `<span class="history-row-score"><span class="history-legend-dot" style="background:${series.color}"></span>${scoreOrNa(r[series.key])}</span>`
   ).join('');
-  return `<div class="history-row"><span class="history-row-date">${escapeHtml(formatDate(r.analyzedAt) || '?')}</span><span class="history-row-scores">${scores}</span><span class="history-row-load">${r.loadTime.toFixed(2)}s</span></div>`;
+  return `<div class="history-row"><span class="history-row-date">${escapeHtml(formatDate(r.analyzedAt) || '?')}</span><span class="history-row-scores">${scores}</span><span class="history-row-load">${r.loadTime.toFixed(2)}s</span>${r.reportId ? `<a class="history-row-link" href="/r/${encodeURIComponent(r.reportId)}">Full report</a>` : ''}</div>`;
 }
 
 // Polls /tracked until this URL's lastRunAt changes. Resolves false if it never does.
@@ -1025,3 +1119,41 @@ historyForm.addEventListener('submit', async function (event) {
 });
 
 loadTrackedUrls();
+
+// Opening /r/<reportId> (a reload, or a link someone sent) shows that job: still running, finished or failed.
+async function loadSharedReport() {
+  const match = window.location.pathname.match(/^\/r\/([\w-]+)\/?$/);
+  if (!match) return;
+  const reportId = match[1];
+  let container = resultDiv;
+  try {
+    const response = await fetch(`/reports/${encodeURIComponent(reportId)}`);
+    const report = await response.json();
+    if (!response.ok) {
+      resultDiv.innerHTML = errorMessage(report.error || `Error: ${response.status}`);
+      return;
+    }
+    const isCompare = report.type === 'compare';
+    container = isCompare ? compareResultDiv : resultDiv;
+    if (!window.location.hash) activateTab(isCompare ? 'compare' : 'analyze');
+
+    let result = report.result;
+    if (report.status === 'queued' || report.status === 'running') {
+      container.innerHTML = loadingBlock('Analyzing — this can take a minute or two...', report.stage ? `${escapeHtml(report.stage)}…` : '');
+      result = await pollJob(report.jobId, { onProgress: stage => showStage(container, stage) });
+    } else if (report.status === 'error') {
+      container.innerHTML = errorMessage(report.error || 'This analysis failed.');
+      return;
+    }
+    if (isCompare) {
+      renderCompare(result, report);
+    } else {
+      if (result.url) document.getElementById('param').value = result.url;
+      renderAnalysis(result, result.url || '', report);
+    }
+  } catch (error) {
+    container.innerHTML = errorMessage(errorText(error));
+  }
+}
+
+loadSharedReport();

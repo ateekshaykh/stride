@@ -430,7 +430,8 @@ def test_job_records_stages_while_running_and_clears_them_after(app_ctx, client,
     app_ctx._run_analyze_job(job_id, 'https://x.test/')
 
     assert seen['stage_in_db'] == 'Downloading 5 page resources'
-    assert seen['api'] == {'jobId': job_id, 'status': 'running', 'stage': 'Downloading 5 page resources'}
+    assert seen['api'] == {'jobId': job_id, 'reportId': None, 'type': 'analyze', 'status': 'running',
+                              'stage': 'Downloading 5 page resources'}
     finished = client.get(f'/jobs/{job_id}').get_json()
     assert finished['status'] == 'done' and 'stage' not in finished
     assert job_of(app_ctx, job_id).stage is None

@@ -602,6 +602,81 @@
       font-size: 14px;
     }
 
+    /* Long unbroken strings (URLs, error text, code) must wrap instead of widening the page. */
+    .error,
+    .partial-banner,
+    .compare-card,
+    .compare-card-error,
+    .compare-card-note,
+    .compare-card-error span,
+    .markdown,
+    .markdown code,
+    .stat-note {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .history-row-link {
+      margin-left: auto;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-text);
+    }
+
+    .report-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 16px;
+    }
+
+    .toolbar-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 6px 12px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      text-decoration: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .toolbar-btn:hover {
+      border-color: var(--primary);
+    }
+
+    .report-toolbar-note {
+      flex-basis: 100%;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    @media print {
+      body {
+        background: #fff;
+      }
+
+      .tabs,
+      form,
+      .quick-picks,
+      .report-toolbar,
+      .tab-panel:not(.active) {
+        display: none !important;
+      }
+
+      .tab-panel.active .card,
+      .result-summary {
+        box-shadow: none;
+      }
+    }
+
     .partial-banner {
       display: flex;
       align-items: flex-start;
@@ -1036,6 +1111,19 @@
       min-width: 0;
     }
 
+    @media (max-width: 380px) {
+      /* Three badges share a card only ~230px wide; "PAGESPEED" must still fit on one line. */
+      .compare-card .score-badge {
+        padding: 8px 2px;
+      }
+
+      .compare-card .score-badge-label {
+        font-size: 9px;
+        letter-spacing: 0;
+        overflow-wrap: normal;
+      }
+    }
+
     .compare-card-url {
       font-weight: 700;
       font-size: 13px;
@@ -1359,7 +1447,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      flex-wrap: wrap;
+      gap: 6px 12px;
       padding: 8px 0;
       font-size: 13px;
       color: var(--text-muted);

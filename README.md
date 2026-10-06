@@ -67,6 +67,22 @@ app:
 - Keep debug mode off. It is on by default only when the server listens on localhost.
 - The rate limiter is in memory and per process; use a shared store if you run several workers.
 
+## Reports, sharing and reuse
+
+- Every analysis and comparison lives at `/r/<id>` (the address changes as soon as one starts), so
+  reloading mid-run picks it back up and the link can be sent to someone else. The id is random,
+  but anyone who has the link can open it, and there is no login. Reports are deleted after
+  `JOB_RETENTION_DAYS` (7 by default); history rows link to their full report until then.
+- A report can be saved as JSON (**Download JSON**) or as PDF (**Save as PDF** opens the browser's
+  print dialog; choose "Save as PDF").
+- Analyzing the same URL again within `ANALYSIS_CACHE_MINUTES` (10 by default, 0 turns it off)
+  shows the earlier result instead of repeating the work, and does not count against the rate
+  limit. **Run a fresh analysis** forces a new one.
+- Score-drop webhooks are retried (after 2s, then 10s) on connection errors, 5xx and 429. If
+  `ALERT_WEBHOOK_SECRET` is set they are signed: `X-WPA-Signature: sha256=<hex>` is the
+  HMAC-SHA256 of `<X-WPA-Timestamp>.<raw request body>`; reject old timestamps to stop replays.
+- `/history?url=...` returns the newest 200 runs; pass `limit` (up to 1000) for more or fewer.
+
 ## Deploying
 
 A `Dockerfile` (based on Playwright's image, so Chromium is included) and a `Procfile` are provided.

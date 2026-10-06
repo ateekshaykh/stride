@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 
 import pytest
 
@@ -333,3 +334,95 @@ def test_unexpected_host_header_is_refused(client):
 @pytest.mark.parametrize('host', ['localhost', 'localhost:8000', '127.0.0.1:8000', '[::1]:8000'])
 def test_loopback_hosts_are_accepted(client, host):
     assert client.get('/', headers={'Host': host}).status_code == 200
+
+
+# ---- shareable reports, reuse of recent analyses, history limit
+
+def finished_job(app_ctx, url=PUBLIC, minutes_ago=0, result=None):
+    job = app_ctx._new_job('analyze', url)
+    job.status = 'done'
+    job.result_data = json.dumps(result or {'url': url, 'seo': {'score': 7}})
+    job.finished_at = app_ctx._utcnow() - timedelta(minutes=minutes_ago)
+    app_ctx.db.session.commit()
+    return job
+
+
+def test_analyze_returns_an_unguessable_report_id(client):
+    body = post(client, '/analyze', {'param_name': PUBLIC}).get_json()
+    assert len(body['reportId']) >= 12 and body['reportId'] != str(body['jobId'])
+
+
+def test_report_endpoint_serves_a_finished_job_and_404s_unknown_ids(client, app_ctx):
+    job = finished_job(app_ctx)
+    body = client.get(f'/reports/{job.public_id}').get_json()
+    assert body['status'] == 'done' and body['type'] == 'analyze' and body['result']['seo']['score'] == 7
+    assert client.get('/reports/nope').status_code == 404
+    assert client.get(f'/reports/{job.id}').status_code == 404  # the sequential job id is not a report id
+
+
+def test_report_can_be_downloaded_as_a_json_file(client, app_ctx):
+    job = finished_job(app_ctx)
+    response = client.get(f'/reports/{job.public_id}?download=1')
+    assert 'attachment' in response.headers['Content-Disposition'] and job.public_id in response.headers['Content-Disposition']
+    assert json.loads(response.data)['result']['seo']['score'] == 7
+
+
+def test_report_page_is_served_for_a_permalink(client):
+    assert client.get('/r/anything').status_code == 200
+
+
+def test_recent_analysis_of_the_same_url_is_reused_without_new_work(client, app_ctx):
+    job = finished_job(app_ctx, minutes_ago=2)
+    response = post(client, '/analyze', {'param_name': PUBLIC})
+    assert response.status_code == 200
+    assert response.get_json()['cached'] is True and response.get_json()['jobId'] == job.id
+    assert client.submitted == []
+
+
+def test_reuse_is_skipped_when_old_for_another_url_or_when_refresh_is_requested(client, app_ctx):
+    finished_job(app_ctx, minutes_ago=app_ctx.ANALYSIS_CACHE_MINUTES + 1)
+    finished_job(app_ctx, url='https://python.org', minutes_ago=1)
+    assert post(client, '/analyze', {'param_name': PUBLIC}).status_code == 202
+    finished_job(app_ctx, minutes_ago=1)
+    assert post(client, '/analyze', {'param_name': PUBLIC, 'refresh': True}).status_code == 202
+
+
+def test_cache_can_be_turned_off(client, app_ctx, monkeypatch):
+    monkeypatch.setattr(app_ctx, 'ANALYSIS_CACHE_MINUTES', 0)
+    finished_job(app_ctx, minutes_ago=0)
+    assert post(client, '/analyze', {'param_name': PUBLIC}).status_code == 202
+
+
+def test_reused_analyses_do_not_use_up_the_rate_limit(client, app_ctx, monkeypatch):
+    monkeypatch.setattr(app_ctx, 'ANALYZE_LIMIT_PER_HOUR', 1)
+    finished_job(app_ctx)
+    for _ in range(3):
+        assert post(client, '/analyze', {'param_name': PUBLIC}).status_code == 200
+
+
+def test_history_returns_only_the_newest_rows_oldest_first(client, app_ctx):
+    for score in range(1, 8):
+        app_ctx.db.session.add(app_ctx.Website(url=PUBLIC, load_time=1, ttfb=1, page_weight=1, total_weight=1,
+                                               request_count=1, seo_score=score))
+    app_ctx.db.session.commit()
+    rows = client.get(f'/history?url={PUBLIC}&limit=3').get_json()
+    assert [r['seoScore'] for r in rows] == [5, 6, 7]
+    assert len(client.get(f'/history?url={PUBLIC}&limit=garbage').get_json()) == 7
+    assert len(client.get(f'/history?url={PUBLIC}&limit=0').get_json()) == 1  # clamped to at least one
+
+
+def test_history_links_a_run_to_its_full_report_only_while_the_report_exists(client, app_ctx):
+    job = finished_job(app_ctx)
+    for report_id in (job.public_id, 'pruned-long-ago', None):
+        app_ctx.db.session.add(app_ctx.Website(url=PUBLIC, load_time=1, ttfb=1, page_weight=1, total_weight=1,
+                                               request_count=1, report_id=report_id))
+    app_ctx.db.session.commit()
+    rows = client.get(f'/history?url={PUBLIC}').get_json()
+    assert [r['reportId'] for r in rows] == [job.public_id, None, None]
+
+
+def test_a_full_analysis_remembers_which_report_it_came_from(app_ctx, monkeypatch):
+    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, allow_partial=False, progress=None: full_result())
+    job = app_ctx._new_job('analyze', PUBLIC)
+    app_ctx._run_analyze_job(job.id, PUBLIC)
+    assert app_ctx.Website.query.filter_by(url=PUBLIC).one().report_id == job.public_id

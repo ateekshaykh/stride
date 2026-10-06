@@ -90,7 +90,7 @@ def test_history_lists_runs_oldest_first(client, add_site):
     add_site(url='https://other.test/', seo=1)
     rows = client.get('/history', query_string={'url': 'https://x.test/'}).get_json()
     assert [r['seoScore'] for r in rows] == [50, 60]
-    assert set(rows[0]) == {'id', 'analyzedAt', 'loadTime', 'seoScore', 'geoScore', 'pagespeedScore'}
+    assert set(rows[0]) == {'id', 'reportId', 'analyzedAt', 'loadTime', 'seoScore', 'geoScore', 'pagespeedScore'}
     assert client.get('/history', query_string={'url': 'https://none.test/'}).get_json() == []
 
 
@@ -103,7 +103,7 @@ def test_job_endpoint_states(client, app_ctx):
     app_ctx.db.session.add_all([queued, done, failed])
     app_ctx.db.session.commit()
 
-    assert client.get(f'/jobs/{queued.id}').get_json() == {'jobId': queued.id, 'status': 'queued'}
+    assert client.get(f'/jobs/{queued.id}').get_json() == {'jobId': queued.id, 'reportId': None, 'type': 'analyze', 'status': 'queued'}
     assert client.get(f'/jobs/{done.id}').get_json()['result'] == {'seo': {'score': 1}}
     assert client.get(f'/jobs/{failed.id}').get_json()['error'] == 'It broke'
 
@@ -157,16 +157,67 @@ def test_alert_without_a_webhook_does_nothing(app_ctx, add_site, monkeypatch):
 
 def test_alert_payload(app_ctx, add_site, monkeypatch):
     sent = {}
-    monkeypatch.setattr(app_ctx.requests, 'post', lambda url, **kw: sent.update(url=url, **kw))
+    monkeypatch.setattr(app_ctx.requests, 'post', lambda url, **kw: sent.update(url=url, **kw) or FakeResponse(200))
     app_ctx._send_webhook_alert('https://hooks.example/a', 'https://x.test/', add_site(seo=11, geo=22, pagespeed=33),
                                 ['SEO score dropped'])
+    body = json.loads(sent['data'])
     assert sent['url'] == 'https://hooks.example/a' and sent['timeout'] == 10
-    assert sent['json']['issues'] == ['SEO score dropped']
-    assert (sent['json']['seoScore'], sent['json']['geoScore'], sent['json']['pagespeedScore']) == (11, 22, 33)
-    assert sent['json']['url'] == 'https://x.test/' and 'analyzedAt' in sent['json']
+    assert body['issues'] == ['SEO score dropped']
+    assert (body['seoScore'], body['geoScore'], body['pagespeedScore']) == (11, 22, 33)
+    assert body['url'] == 'https://x.test/' and 'analyzedAt' in body
+    assert 'X-WPA-Signature' not in sent['headers']  # unsigned unless a secret is configured
+
+
+class FakeResponse:
+    def __init__(self, status_code):
+        self.status_code = status_code
+
+
+def send_alert(app_ctx, add_site, monkeypatch, outcomes):
+    """Runs one alert against scripted outcomes (status codes or exceptions); returns the attempts made."""
+    attempts, sleeps = [], []
+    script = iter(outcomes)
+
+    def post(url, **kw):
+        attempts.append(kw)
+        outcome = next(script)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return FakeResponse(outcome)
+
+    monkeypatch.setattr(app_ctx.requests, 'post', post)
+    monkeypatch.setattr(app_ctx.time, 'sleep', sleeps.append)
+    app_ctx._send_webhook_alert('https://hooks.example/a', 'https://x.test/', add_site(), ['x'])
+    return attempts, sleeps
+
+
+def test_alert_is_retried_after_a_server_error_then_succeeds(app_ctx, add_site, monkeypatch):
+    attempts, sleeps = send_alert(app_ctx, add_site, monkeypatch, [503, requests.ConnectionError('down'), 200])
+    assert len(attempts) == 3 and sleeps == list(app_ctx.WEBHOOK_RETRY_DELAYS)
+
+
+def test_alert_gives_up_after_the_last_retry(app_ctx, add_site, monkeypatch):
+    attempts, _ = send_alert(app_ctx, add_site, monkeypatch, [500, 500, 500])
+    assert len(attempts) == 3
+
+
+def test_alert_is_not_retried_when_the_receiver_rejects_it(app_ctx, add_site, monkeypatch):
+    attempts, sleeps = send_alert(app_ctx, add_site, monkeypatch, [400])
+    assert len(attempts) == 1 and sleeps == []
+
+
+def test_alert_is_signed_when_a_secret_is_set(app_ctx, add_site, monkeypatch):
+    import hashlib
+    import hmac
+    monkeypatch.setattr(app_ctx, 'WEBHOOK_SECRET', 's3cret')
+    attempts, _ = send_alert(app_ctx, add_site, monkeypatch, [200])
+    headers, body = attempts[0]['headers'], attempts[0]['data']
+    expected = hmac.new(b's3cret', headers['X-WPA-Timestamp'].encode() + b'.' + body, hashlib.sha256).hexdigest()
+    assert headers['X-WPA-Signature'] == f'sha256={expected}'
 
 
 def test_alert_failure_does_not_propagate(app_ctx, add_site, monkeypatch):
+    monkeypatch.setattr(app_ctx.time, 'sleep', lambda s: None)
     def failing(*a, **k):
         raise requests.ConnectionError('webhook down')
     monkeypatch.setattr(app_ctx.requests, 'post', failing)

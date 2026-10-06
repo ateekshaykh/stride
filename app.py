@@ -1,6 +1,10 @@
+import hashlib
+import hmac
 import json
 import os
+import secrets
 import sqlite3
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
@@ -8,7 +12,7 @@ from urllib.parse import urlsplit
 import requests
 from apscheduler.schedulers.background import BackgroundScheduler
 from dotenv import load_dotenv
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import event, inspect as sa_inspect, text
@@ -57,6 +61,11 @@ MAX_TRACKED_URLS = _env_int('MAX_TRACKED_URLS', 25)
 PENDING_JOB_WINDOW = timedelta(minutes=15)  # older "running" jobs are leftovers from a restart
 JOB_RETENTION_DAYS = _env_int('JOB_RETENTION_DAYS', 7)            # finished jobs hold full result JSON
 WEBSITE_RETENTION_DAYS = _env_int('WEBSITE_RETENTION_DAYS', 180)   # analysis history rows; 0 keeps forever
+ANALYSIS_CACHE_MINUTES = _env_int('ANALYSIS_CACHE_MINUTES', 10)  # reuse a finished analysis of the same URL; 0 turns it off
+HISTORY_DEFAULT_LIMIT = 200
+HISTORY_MAX_LIMIT = 1000
+WEBHOOK_SECRET = os.environ.get('ALERT_WEBHOOK_SECRET', '')  # signs alert bodies when set
+WEBHOOK_RETRY_DELAYS = (2, 10)  # seconds to wait before each retry of a failed alert
 MAX_QUESTION_LENGTH = 2000
 MAX_HISTORY_TURN_LENGTH = 4000
 
@@ -103,6 +112,7 @@ class Website(db.Model):
     pagespeed_field_inp = db.Column(db.Float)
     seo_score = db.Column(db.Integer)
     geo_score = db.Column(db.Integer)
+    report_id = db.Column(db.String(24))  # the Job report this run came from (that report is pruned sooner)
     created_at = db.Column(db.DateTime, default=_utcnow)
     slow_resources = db.relationship('SlowResource', backref='website', lazy=True)
     checks = db.relationship('Check', backref='website', lazy=True)
@@ -138,6 +148,8 @@ class Recommendation(db.Model):
 class Job(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     job_type = db.Column(db.String(20), nullable=False)  # 'analyze' | 'compare'
+    public_id = db.Column(db.String(24), index=True)  # unguessable id used in shareable report links
+    url = db.Column(db.String(500))  # the analyzed URL (analyze jobs), used for result reuse
     status = db.Column(db.String(20), nullable=False, default='queued')  # queued|running|done|error
     result_data = db.Column(db.Text)
     error = db.Column(db.Text)
@@ -160,7 +172,8 @@ class TrackedUrl(db.Model):
 # Columns added after the first release. create_all() creates missing tables but never alters
 # existing ones, so databases made by an older version get these added at startup.
 ADDED_COLUMNS = {
-    'job': [('stage', 'VARCHAR(200)')],
+    'website': [('report_id', 'VARCHAR(24)')],
+    'job': [('stage', 'VARCHAR(200)'), ('public_id', 'VARCHAR(24)'), ('url', 'VARCHAR(500)')],
     'tracked_url': [('last_status', 'VARCHAR(20)'), ('last_error', 'TEXT')],
 }
 
@@ -289,7 +302,7 @@ def home():
     return render_template('index.html')
 
 
-def _persist_analysis(url, result, progress=None):
+def _persist_analysis(url, result, progress=None, report_id=None):
     headers = result['headers']
     vitals = result['coreWebVitals']
     pagespeed = result['pagespeed'] or {}
@@ -298,6 +311,7 @@ def _persist_analysis(url, result, progress=None):
     geo = result['geo']
     website = Website(
         url=url,
+        report_id=report_id,
         load_time=result['loadTime'],
         ttfb=result['ttfb'],
         page_weight=result['pageWeight'],
@@ -354,10 +368,12 @@ def _run_analyze_job(job_id, url):
         progress = _job_progress(job)
         try:
             result = analyze_website(url, allow_partial=True, progress=progress)
+            result['url'] = url
+            result['analyzedAt'] = _utcnow().isoformat()
             # Partial results (site blocked our scanner) are shown but not stored: they
             # are not comparable to full runs and would trip score-drop alerts.
             if not result.get('partial'):
-                _website, recommendations = _persist_analysis(url, result, progress)
+                _website, recommendations = _persist_analysis(url, result, progress, report_id=job.public_id)
                 result['recommendations'] = recommendations
             job.result_data = json.dumps(result, default=str)
             job.status = 'done'
@@ -436,6 +452,27 @@ def _compare_entry(entry):
     return summary
 
 
+def _new_job(job_type, url=None):
+    job = Job(job_type=job_type, status='queued', public_id=secrets.token_urlsafe(9), url=url)
+    db.session.add(job)
+    db.session.commit()
+    return job
+
+
+def _job_ref(job):
+    return {'jobId': job.id, 'reportId': job.public_id, 'status': job.status}
+
+
+def _recent_analysis(url):
+    """A finished analysis of this exact URL from the last few minutes, if there is one."""
+    if ANALYSIS_CACHE_MINUTES <= 0:
+        return None
+    cutoff = _utcnow() - timedelta(minutes=ANALYSIS_CACHE_MINUTES)
+    return (Job.query
+            .filter(Job.job_type == 'analyze', Job.url == url, Job.status == 'done', Job.finished_at > cutoff)
+            .order_by(Job.id.desc()).first())
+
+
 @app.route('/analyze', methods=['POST'])
 def analyze():
     data = request.get_json(silent=True)
@@ -445,15 +482,17 @@ def analyze():
     url_error = url_safety.validate_public_url(url)
     if url_error:
         return jsonify({'error': url_error}), 400
+    if not data.get('refresh'):
+        cached = _recent_analysis(url)
+        if cached:  # no work is done, so it doesn't count against the rate limit
+            return jsonify({**_job_ref(cached), 'cached': True}), 200
     blocked = _too_busy() or _rate_limited('analyze', ANALYZE_LIMIT_PER_HOUR, 1, 'analyses')
     if blocked:
         return blocked
 
-    job = Job(job_type='analyze', status='queued')
-    db.session.add(job)
-    db.session.commit()
+    job = _new_job('analyze', url)
     executor.submit(_run_analyze_job, job.id, url)
-    return jsonify({'jobId': job.id, 'status': job.status}), 202
+    return jsonify(_job_ref(job)), 202
 
 
 @app.route('/compare', methods=['POST'])
@@ -473,11 +512,20 @@ def compare():
     if blocked:
         return blocked
 
-    job = Job(job_type='compare', status='queued')
-    db.session.add(job)
-    db.session.commit()
+    job = _new_job('compare')
     executor.submit(_run_compare_job, job.id, urls)
-    return jsonify({'jobId': job.id, 'status': job.status}), 202
+    return jsonify(_job_ref(job)), 202
+
+
+def _job_payload(job):
+    response = {**_job_ref(job), 'type': job.job_type}
+    if job.status in ('queued', 'running') and job.stage:
+        response['stage'] = job.stage
+    if job.status == 'done':
+        response['result'] = json.loads(job.result_data)
+    elif job.status == 'error':
+        response['error'] = job.error
+    return response
 
 
 @app.route('/jobs/<int:job_id>', methods=['GET'])
@@ -485,15 +533,26 @@ def get_job(job_id):
     job = db.session.get(Job, job_id)
     if not job:
         return jsonify({'error': 'Job not found.'}), 404
+    return jsonify(_job_payload(job))
 
-    response = {'jobId': job.id, 'status': job.status}
-    if job.status in ('queued', 'running') and job.stage:
-        response['stage'] = job.stage
-    if job.status == 'done':
-        response['result'] = json.loads(job.result_data)
-    elif job.status == 'error':
-        response['error'] = job.error
-    return jsonify(response)
+
+@app.route('/reports/<public_id>', methods=['GET'])
+def get_report(public_id):
+    job = Job.query.filter_by(public_id=public_id).first()
+    if not job:
+        return jsonify({'error': 'Report not found. Reports are kept for a limited time.'}), 404
+    payload = _job_payload(job)
+    if request.args.get('download') == '1':
+        name = f'report-{job.job_type}-{job.public_id}.json'
+        return Response(json.dumps(payload, indent=2), mimetype='application/json',
+                        headers={'Content-Disposition': f'attachment; filename="{name}"'})
+    return jsonify(payload)
+
+
+@app.route('/r/<public_id>', methods=['GET'])
+def report_page(public_id):
+    # The same page as '/'; its script sees the /r/<id> address and loads that report.
+    return render_template('index.html')
 
 
 def _get_latest_analysis(url):
@@ -565,10 +624,20 @@ def history():
     if not url:
         return jsonify({'error': 'Provide a url query parameter.'}), 400
 
-    rows = Website.query.filter_by(url=url).order_by(Website.id.asc()).all()
+    try:
+        limit = int(request.args.get('limit', HISTORY_DEFAULT_LIMIT))
+    except ValueError:
+        limit = HISTORY_DEFAULT_LIMIT
+    limit = max(1, min(limit, HISTORY_MAX_LIMIT))
+    # The newest `limit` runs, shown oldest first so the chart reads left to right.
+    rows = Website.query.filter_by(url=url).order_by(Website.id.desc()).limit(limit).all()[::-1]
+    # A run links to its full report only while that report still exists (jobs are pruned sooner).
+    wanted = {w.report_id for w in rows if w.report_id}
+    live = {pid for (pid,) in db.session.query(Job.public_id).filter(Job.public_id.in_(wanted))} if wanted else set()
     return jsonify([
         {
             'id': w.id,
+            'reportId': w.report_id if w.report_id in live else None,
             'analyzedAt': w.created_at.isoformat() if w.created_at else None,
             'loadTime': w.load_time,
             'seoScore': w.seo_score,
@@ -601,6 +670,16 @@ def _detect_regression(previous, current):
     return issues or None
 
 
+def _webhook_headers(body, now=None):
+    headers = {'Content-Type': 'application/json'}
+    if WEBHOOK_SECRET:
+        timestamp = str(int(now if now is not None else time.time()))
+        digest = hmac.new(WEBHOOK_SECRET.encode(), f'{timestamp}.'.encode() + body, hashlib.sha256).hexdigest()
+        headers['X-WPA-Timestamp'] = timestamp
+        headers['X-WPA-Signature'] = f'sha256={digest}'
+    return headers
+
+
 def _send_webhook_alert(webhook_url, tracked_url, website, issues):
     if not webhook_url:
         return
@@ -612,10 +691,24 @@ def _send_webhook_alert(webhook_url, tracked_url, website, issues):
         'pagespeedScore': website.pagespeed_score,
         'analyzedAt': _utcnow().isoformat(),
     }
-    try:
-        requests.post(webhook_url, json=payload, timeout=10)
-    except requests.RequestException:
-        pass
+    body = json.dumps(payload).encode()
+    delays = (0,) + tuple(WEBHOOK_RETRY_DELAYS)
+    for attempt, delay in enumerate(delays, start=1):
+        if delay:
+            time.sleep(delay)
+        try:
+            response = requests.post(webhook_url, data=body, headers=_webhook_headers(body), timeout=10)
+        except requests.RequestException as exc:
+            failure = str(exc)
+        else:
+            status = response.status_code
+            if status < 400:
+                return
+            failure = f'HTTP {status}'
+            if status < 500 and status != 429:
+                break  # the receiver rejected it; sending the same thing again will not help
+        app.logger.warning('Webhook alert to %s failed (attempt %s of %s): %s',
+                           urlsplit(webhook_url).hostname, attempt, len(delays), failure)
 
 
 def _record_crawl_outcome(tracked, status, error=None):
