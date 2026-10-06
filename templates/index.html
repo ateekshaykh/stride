@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#1c1917">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
   <title>Website Performance Analyzer</title>
   <style>
     :root {
@@ -216,6 +217,11 @@
       box-shadow: var(--shadow-primary);
     }
 
+    /* .active sets its own box-shadow later in the cascade, which would otherwise erase the focus glow. */
+    .tabs .tab-btn.active:focus-visible {
+      box-shadow: var(--shadow-primary), 0 0 0 3px var(--glow);
+    }
+
     .tabs .tab-btn.active:hover {
       background: var(--primary-fill);
       color: var(--on-fill);
@@ -407,10 +413,6 @@
       outline-offset: 2px;
     }
 
-    .tabs .tab-btn:focus-visible {
-      outline: none;
-    }
-
     button[type="submit"],
     button[type="button"] {
       padding: 11px 20px;
@@ -488,13 +490,9 @@
       }
     }
 
-    #result, #chatAnswer, #compareResult, #historyResult, #trackedList {
+    #result, #compareResult, #historyResult, #trackedList {
       margin-top: 16px;
       font-size: 14px;
-    }
-
-    #chatAnswer {
-      white-space: pre-wrap;
     }
 
     #trackError:not(:empty) {
@@ -1429,6 +1427,10 @@
     }
 
     @media (max-width: 520px) {
+      .quick-picks-label {
+        flex-basis: 100%;
+      }
+
       .app-shell {
         padding: 20px 12px 40px;
       }

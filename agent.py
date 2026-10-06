@@ -80,10 +80,6 @@ def _get_client():
     return _client
 
 
-def is_configured():
-    return _get_client() is not None
-
-
 def generate_recommendations(url, analysis):
     client = _get_client()
     if client is None:
