@@ -104,13 +104,22 @@ def _fetch_text(url):
 
 
 def _blocks_all_crawlers(robots_text):
-    applies_to_all = False
+    # Consecutive User-agent lines form one group that shares the rules after them, so the
+    # wildcard can be anywhere in the group, not just on the last line before the rule.
+    group_agents = []
+    group_has_rules = False
     for raw_line in robots_text.splitlines():
         line = raw_line.split('#', 1)[0].strip().lower()
+        if not line:
+            continue
         if line.startswith('user-agent:'):
-            applies_to_all = line.split(':', 1)[1].strip() == '*'
-        elif applies_to_all and line.replace(' ', '') == 'disallow:/':
-            return True
+            if group_has_rules:
+                group_agents, group_has_rules = [], False
+            group_agents.append(line.split(':', 1)[1].strip())
+        else:
+            group_has_rules = True
+            if '*' in group_agents and line.replace(' ', '') == 'disallow:/':
+                return True
     return False
 
 
@@ -147,7 +156,8 @@ def _link_is_broken(url):
         response = requests.head(url, timeout=REQUEST_TIMEOUT, headers=REQUEST_HEADERS, allow_redirects=True)
         if response.status_code in (403, 405, 501):
             response = requests.get(url, timeout=REQUEST_TIMEOUT, headers=REQUEST_HEADERS, stream=True)
-        return response.status_code in BROKEN_STATUSES or response.status_code >= 500
+        # 5xx only: some bot walls answer with made-up codes above 599 (LinkedIn's 999).
+        return response.status_code in BROKEN_STATUSES or 500 <= response.status_code <= 599
     except requests.RequestException:
         return True
 

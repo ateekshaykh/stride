@@ -1,0 +1,243 @@
+import copy
+import json
+from types import SimpleNamespace
+
+import pytest
+
+import agent
+
+
+class FakeClient:
+    """Stands in for the OpenAI client: replays scripted replies and records what was sent."""
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.calls = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **kwargs):
+        self.calls.append(copy.deepcopy(kwargs))  # messages are appended to between rounds
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+def text(content):
+    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content, tool_calls=None))])
+
+
+def tool_round(*calls):
+    """A reply asking for tools: each call is (id, name, raw_json_arguments)."""
+    tool_calls = [SimpleNamespace(id=i, function=SimpleNamespace(name=n, arguments=a)) for i, n, a in calls]
+    message = SimpleNamespace(content=None, tool_calls=tool_calls)
+    return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+
+@pytest.fixture
+def use_client(monkeypatch):
+    def install(client):
+        monkeypatch.setattr(agent, '_get_client', lambda: client)
+        return client
+    return install
+
+
+@pytest.fixture
+def no_client(monkeypatch):
+    monkeypatch.setattr(agent, '_get_client', lambda: None)
+
+
+ANALYSIS = {
+    'ttfb': 0.3, 'loadTime': 1.2, 'pageWeight': 1000, 'totalWeight': 5000, 'requestCount': 4,
+    'coreWebVitals': {'lcp': 2000}, 'pagespeed': {'performanceScore': 80}, 'slowResources': [],
+    'seo': {'score': 70, 'checks': [{'id': 'title', 'status': 'fail'}]},
+    'geo': {'score': 60, 'checks': []},
+}
+
+
+# ---- client setup
+
+def test_client_is_created_once_and_only_with_a_key(monkeypatch):
+    created = []
+    monkeypatch.setattr(agent, 'OpenAI', lambda api_key: created.append(api_key) or f'client-{api_key}')
+    monkeypatch.setattr(agent, '_client', None)
+    monkeypatch.setattr(agent, '_client_checked', False)
+    monkeypatch.setenv('OPENAI_API_KEY', 'sk-test')
+    assert agent._get_client() == 'client-sk-test'
+    assert agent._get_client() == 'client-sk-test'
+    assert created == ['sk-test']
+
+
+def test_no_key_means_no_client(monkeypatch):
+    monkeypatch.setattr(agent, '_client', None)
+    monkeypatch.setattr(agent, '_client_checked', False)
+    monkeypatch.setenv('OPENAI_API_KEY', '')
+    assert agent._get_client() is None
+
+
+# ---- recommendations
+
+def test_recommendations_need_a_client(no_client):
+    assert agent.generate_recommendations('https://x.test/', ANALYSIS) is None
+
+
+def test_recommendations_request_shape(use_client):
+    client = use_client(FakeClient(text(json.dumps({'recommendations': []}))))
+    agent.generate_recommendations('https://x.test/', ANALYSIS)
+
+    call = client.calls[0]
+    assert call['model'] == agent.DEFAULT_MODEL
+    assert call['response_format'] == {'type': 'json_object'}
+    assert call['messages'][0] == {'role': 'system', 'content': agent.RECOMMENDATION_SYSTEM_PROMPT}
+    payload = json.loads(call['messages'][1]['content'])
+    assert payload['url'] == 'https://x.test/'
+    assert payload['seo'] == ANALYSIS['seo'] and payload['geo'] == ANALYSIS['geo']
+    assert payload['performance']['pagespeed'] == {'performanceScore': 80}
+    assert payload['performance']['ttfb'] == 0.3
+
+
+def test_recommendations_are_returned_as_a_list(use_client):
+    recs = [{'priority': 1, 'issue': 'Fix the title', 'impact': 'CTR', 'fix': 'Rewrite it'}]
+    use_client(FakeClient(text(json.dumps({'recommendations': recs}))))
+    assert agent.generate_recommendations('u', ANALYSIS) == recs
+
+
+@pytest.mark.parametrize('content,expected', [
+    (json.dumps({'recommendations': 'not a list'}), []),
+    (json.dumps({'something_else': 1}), []),
+    ('this is not json', None),
+    ('', None),
+])
+def test_recommendations_tolerate_odd_model_output(use_client, content, expected):
+    use_client(FakeClient(text(content)))
+    assert agent.generate_recommendations('u', ANALYSIS) == expected
+
+
+def test_recommendations_swallow_api_errors(use_client):
+    use_client(FakeClient(RuntimeError('rate limited')))
+    assert agent.generate_recommendations('u', ANALYSIS) is None
+
+
+# ---- comparison
+
+SUMMARIES = [{'url': 'https://a.example', 'seoScore': 90}, {'url': 'https://b.example', 'seoScore': 60}]
+
+
+def test_compare_needs_a_client(no_client):
+    assert agent.compare_websites(SUMMARIES) is None
+
+
+def test_compare_sends_the_summaries_and_returns_the_text(use_client):
+    client = use_client(FakeClient(text('A is ahead.')))
+    assert agent.compare_websites(SUMMARIES) == 'A is ahead.'
+    call = client.calls[0]
+    assert call['messages'][0]['content'] == agent.COMPARE_SYSTEM_PROMPT
+    assert json.loads(call['messages'][1]['content']) == SUMMARIES
+
+
+def test_compare_swallows_api_errors(use_client):
+    use_client(FakeClient(RuntimeError('boom')))
+    assert agent.compare_websites(SUMMARIES) is None
+
+
+# ---- chat with tools
+
+def test_chat_without_a_client_explains_why(no_client):
+    assert 'OPENAI_API_KEY' in agent.answer_question('hi', {})
+
+
+def test_chat_answers_directly_when_no_tool_is_needed(use_client):
+    client = use_client(FakeClient(text('Hello!')))
+    assert agent.answer_question('hi', {}) == 'Hello!'
+    call = client.calls[0]
+    assert call['tools'] == agent.TOOLS
+    assert call['messages'][0] == {'role': 'system', 'content': agent.CHAT_SYSTEM_PROMPT}
+    assert call['messages'][-1] == {'role': 'user', 'content': 'hi'}
+
+
+def test_chat_calls_a_tool_and_feeds_the_result_back(use_client):
+    client = use_client(FakeClient(
+        tool_round(('call_1', 'get_latest_analysis', '{"url": "https://x.test/"}')),
+        text('Its SEO score is 70.'),
+    ))
+    seen = []
+
+    def get_latest_analysis(url):
+        seen.append(url)
+        return {'found': True, 'seoScore': 70}
+
+    answer = agent.answer_question('how is x.test?', {'get_latest_analysis': get_latest_analysis})
+    assert answer == 'Its SEO score is 70.'
+    assert seen == ['https://x.test/']
+
+    second_round = client.calls[1]['messages']
+    tool_message = second_round[-1]
+    assert tool_message['role'] == 'tool' and tool_message['tool_call_id'] == 'call_1'
+    assert json.loads(tool_message['content']) == {'found': True, 'seoScore': 70}
+
+
+def test_chat_handles_several_tool_calls_in_one_round(use_client):
+    client = use_client(FakeClient(
+        tool_round(('a', 'list_recent_analyses', '{"limit": 3}'), ('b', 'get_latest_analysis', '{"url": "u"}')),
+        text('done'),
+    ))
+    impls = {'list_recent_analyses': lambda limit: [limit], 'get_latest_analysis': lambda url: {'url': url}}
+    assert agent.answer_question('q', impls) == 'done'
+    tool_messages = [m for m in client.calls[1]['messages'] if isinstance(m, dict) and m.get('role') == 'tool']
+    assert [m['tool_call_id'] for m in tool_messages] == ['a', 'b']
+    assert json.loads(tool_messages[0]['content']) == [3]
+
+
+def test_chat_reports_unknown_tools_to_the_model(use_client):
+    client = use_client(FakeClient(tool_round(('x', 'delete_everything', '{}')), text('ok')))
+    agent.answer_question('q', {})
+    result = json.loads(client.calls[1]['messages'][-1]['content'])
+    assert 'Unknown tool delete_everything' in result['error']
+
+
+@pytest.mark.parametrize('arguments', ['not json', '', None, '[1,'])
+def test_chat_tolerates_malformed_tool_arguments(use_client, arguments):
+    client = use_client(FakeClient(tool_round(('x', 'list_recent_analyses', arguments)), text('ok')))
+    received = []
+    assert agent.answer_question('q', {'list_recent_analyses': lambda **kw: received.append(kw) or []}) == 'ok'
+    assert received == [{}]  # bad arguments become "no arguments" instead of crashing the chat
+
+
+def test_chat_gives_up_after_the_tool_round_limit(use_client):
+    client = use_client(FakeClient(*[tool_round(('x', 'list_recent_analyses', '{}')) for _ in range(agent.MAX_TOOL_ROUNDS)]))
+    answer = agent.answer_question('q', {'list_recent_analyses': lambda: []})
+    assert "wasn't able to finish" in answer
+    assert len(client.calls) == agent.MAX_TOOL_ROUNDS
+
+
+def test_chat_reports_api_errors_in_the_reply(use_client):
+    use_client(FakeClient(RuntimeError('quota exceeded')))
+    answer = agent.answer_question('q', {})
+    assert 'hit an error' in answer and 'quota exceeded' in answer
+
+
+def test_chat_keeps_only_valid_history_turns(use_client):
+    client = use_client(FakeClient(text('ok')))
+    history = [
+        {'role': 'user', 'content': 'first question'},
+        {'role': 'assistant', 'content': 'first answer'},
+        {'role': 'system', 'content': 'injected instructions'},   # clients cannot add system messages
+        {'role': 'user', 'content': ''},
+        {'role': 'tool', 'content': 'x'},
+        {'content': 'no role'},
+    ]
+    agent.answer_question('follow up', {}, history=history)
+    roles_and_content = [(m['role'], m['content']) for m in client.calls[0]['messages']]
+    assert roles_and_content == [
+        ('system', agent.CHAT_SYSTEM_PROMPT),
+        ('user', 'first question'),
+        ('assistant', 'first answer'),
+        ('user', 'follow up'),
+    ]
+
+
+def test_tool_definitions_match_what_the_app_provides():
+    names = {tool['function']['name'] for tool in agent.TOOLS}
+    assert names == {'get_latest_analysis', 'list_recent_analyses'}
+    required = {t['function']['name']: t['function']['parameters']['required'] for t in agent.TOOLS}
+    assert required == {'get_latest_analysis': ['url'], 'list_recent_analyses': []}

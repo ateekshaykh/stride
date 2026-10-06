@@ -18,7 +18,7 @@ from rate_limit import RateLimiter
 load_dotenv()
 
 app = Flask(__name__)
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///analysis_results.db'
+app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'sqlite:///analysis_results.db')
 db = SQLAlchemy(app)
 
 
@@ -562,25 +562,46 @@ def run_tracked_now(tracked_id):
     return jsonify({'started': True}), 202
 
 
-if __name__ == '__main__':
+LOOPBACK_HOSTS = ('127.0.0.1', 'localhost', '::1')
+
+
+def server_settings(environ=os.environ):
+    """Where to listen, whether to run in debug mode, and a warning if that combination is risky.
+
+    Bind to localhost unless told otherwise. The Werkzeug debugger lets anyone who can reach
+    it run code, so debug defaults on only for a loopback bind (handy for local development)
+    and must be requested explicitly with FLASK_DEBUG=1 for anything else."""
+    host = environ.get('HOST', '127.0.0.1')
+    is_loopback = host in LOOPBACK_HOSTS
+    debug = environ.get('FLASK_DEBUG', '1' if is_loopback else '0') == '1'
+    warning = None
+    if debug and not is_loopback:
+        warning = f'WARNING: debug mode is on while listening on {host}; anyone who can reach this port can run code.'
+    return {'host': host, 'port': int(environ.get('PORT', 8000)), 'debug': debug, 'warning': warning}
+
+
+def should_start_scheduler(debug, environ=os.environ):
+    """The debug reloader runs this file in a watcher process and a child process; only the
+    child (marked by WERKZEUG_RUN_MAIN) should run the scheduler, or crawls happen twice."""
+    return not debug or environ.get('WERKZEUG_RUN_MAIN') == 'true'
+
+
+def main():
     with app.app_context():
         db.create_all()
 
-    # Bind to localhost unless told otherwise. The Werkzeug debugger lets anyone who can
-    # reach it run code, so debug defaults on only for a loopback bind (handy for local
-    # development) and must be requested explicitly with FLASK_DEBUG=1 for anything else.
-    host = os.environ.get('HOST', '127.0.0.1')
-    is_loopback = host in ('127.0.0.1', 'localhost', '::1')
-    debug = os.environ.get('FLASK_DEBUG', '1' if is_loopback else '0') == '1'
-    if debug and not is_loopback:
-        print(f'WARNING: debug mode is on while listening on {host}; anyone who can reach this port can run code.')
-    app.debug = debug
+    settings = server_settings()
+    if settings['warning']:
+        print(settings['warning'])
+    app.debug = settings['debug']
 
-    # Avoid starting the scheduler twice under Flask's debug reloader, which
-    # runs this file in both a watcher process and a child process.
-    if not app.debug or os.environ.get('WERKZEUG_RUN_MAIN') == 'true':
+    if should_start_scheduler(settings['debug']):
         scheduler = BackgroundScheduler()
         scheduler.add_job(_run_due_scheduled_crawls, 'interval', minutes=60)
         scheduler.start()
 
-    app.run(debug=debug, host=host, port=int(os.environ.get("PORT", 8000)))
+    app.run(debug=settings['debug'], host=settings['host'], port=settings['port'])
+
+
+if __name__ == '__main__':
+    main()
