@@ -29,3 +29,17 @@ def test_no_replacement_characters_in_the_page_or_its_scripts():
     names = [str(p.relative_to(ROOT)) for p in (ROOT / 'static' / 'js').glob('*.js')]
     for name in names + ['templates/index.html', 'templates/login.html']:
         assert '\ufffd' not in (ROOT / name).read_text(encoding='utf-8'), name
+
+
+def test_the_dockerfile_base_image_matches_the_pinned_playwright():
+    """The image ships the Chromium build one Playwright version expects. If requirements.txt moves to a
+    newer Playwright without the Dockerfile (or the reverse), the container's browser would not launch."""
+    import re
+    pinned = re.search(r'^playwright==([\d.]+)', (ROOT / 'requirements.txt').read_text(encoding='utf-8'), re.M)
+    image = re.search(r'^FROM mcr\.microsoft\.com/playwright/python:v([\d.]+)-',
+                      (ROOT / 'Dockerfile').read_text(encoding='utf-8'), re.M)
+    assert pinned and image, 'could not find the Playwright version in requirements.txt or the Dockerfile'
+    assert pinned.group(1) == image.group(1), (
+        f'requirements.txt pins playwright {pinned.group(1)} but the Dockerfile uses the {image.group(1)} image; '
+        'change both together')
+

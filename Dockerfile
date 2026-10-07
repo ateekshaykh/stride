@@ -19,5 +19,9 @@ VOLUME /data
 USER pwuser
 
 EXPOSE 8000
-# One process only (see wsgi.py); set ALLOWED_HOSTS to the name this is served under.
+# Healthy only while the app can reach its database (the /healthz route).
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+  CMD ["sh", "-c", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:${PORT}/healthz', timeout=4)\""]
+# One process is plenty; for more see "Running more than one process" in the README. Set ALLOWED_HOSTS to
+# the name this is served under.
 CMD ["sh", "-c", "waitress-serve --listen=0.0.0.0:${PORT} --threads=8 wsgi:app"]

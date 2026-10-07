@@ -36,9 +36,9 @@ FAKE_PUBLIC_IP = '93.184.216.34'
 
 @pytest.fixture(autouse=True)
 def fake_dns(request, monkeypatch):
-    """Deterministic, offline name resolution. Tests marked `network` get real DNS."""
+    """Deterministic, offline name resolution. Tests marked `network` or `live` get real DNS."""
     url_safety.host_is_public.cache_clear()
-    if request.node.get_closest_marker('network'):
+    if request.node.get_closest_marker('network') or request.node.get_closest_marker('live'):
         yield
         return
     real_resolve = url_safety._resolve

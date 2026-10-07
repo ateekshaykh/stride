@@ -64,6 +64,24 @@ npm ci && npm run lint    # JavaScript (ESLint); needs Node, used for developmen
 CI runs both on every push. The app itself has no JavaScript build step and no `node_modules` at runtime.
 There is no static type checking: the code is not annotated, so a checker would mostly report noise.
 
+## Keeping an eye on it
+
+- **Nightly checks:** `.github/workflows/nightly.yml` runs the live tests (`pytest -m live`: real pages, a real
+  Chromium, the whole job pipeline) and scans the dependencies for known vulnerabilities (`pip-audit`,
+  `npm audit`). If either fails it opens a GitHub issue titled "Nightly check failed". You can start it by hand
+  from the Actions tab. The ordinary tests use fakes, so only this run notices when Chromium, Playwright or a
+  library update changes how real pages behave.
+- **Dependency updates:** Dependabot opens one pull request a week per ecosystem (Python, npm, GitHub Actions,
+  the Docker base image); CI checks each one. Playwright is the exception: it is pinned together with the
+  Dockerfile's base image, so bump both by hand (a test fails if they differ).
+- **Error monitoring:** set `SENTRY_DSN` (Sentry, or a compatible service such as GlitchTip) and unexpected errors,
+  failed analysis jobs and failed scheduled crawls are reported. It sends only the error, the stack trace, the
+  route and the account's number: no cookies, headers, request bodies, query strings, IP or email addresses, and
+  no values of local variables. With no DSN nothing is sent. `SENTRY_ENVIRONMENT`, `APP_VERSION` and
+  `SENTRY_TRACES_SAMPLE_RATE` (default 0, no performance traces) are optional.
+- **Uptime:** `GET /healthz` returns 200 only while the database answers (503 otherwise) and needs no login. The
+  Docker image uses it for its health check, and an uptime monitor can poll it.
+
 ## Running it somewhere other than your own computer
 
 The built-in server is Flask's development server and is meant for local use. Before exposing the

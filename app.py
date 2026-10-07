@@ -24,6 +24,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import agent
+import monitoring
 import url_safety
 from performance_analyzer import SiteBlockedError, analyze_website
 from rate_limit import DbRateLimiter, rate_hit_table
@@ -103,7 +104,7 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=timedelta(days=SESSION_DAYS),
 )
 # Reachable without logging in: the login page, static files, and a shared report (read-only).
-PUBLIC_ENDPOINTS = {'login_page', 'login', 'logout', 'static', 'get_report', 'report_page'}
+PUBLIC_ENDPOINTS = {'login_page', 'login', 'logout', 'static', 'get_report', 'report_page', 'healthz'}
 # Checked against when the email is unknown, so a wrong email takes as long to reject as a wrong password.
 _DUMMY_PASSWORD_HASH = generate_password_hash(secrets.token_hex(8))
 
@@ -381,6 +382,15 @@ def _current_user_id():
     return user.id if user else None
 
 
+# Error monitoring is off unless SENTRY_DSN is set (see monitoring.py for what is, and is not, sent).
+MONITORING_ON = monitoring.init_monitoring()
+
+
+@app.before_request
+def _tag_monitoring_account():
+    monitoring.tag_user(_current_user_id())
+
+
 def _auth_enabled():
     return REQUIRE_LOGIN or db.session.query(User.id).first() is not None
 
@@ -524,6 +534,17 @@ def _unexpected_error(error):
         raise error  # keep the interactive debugger for local development
     app.logger.exception('Unhandled error on %s %s', request.method, request.path)
     return jsonify({'error': 'Something went wrong on the server. Please try again.'}), 500
+
+
+@app.route('/healthz', methods=['GET'])
+def healthz():
+    """For uptime monitors and the container health check: answers 200 only if the database does."""
+    try:
+        db.session.execute(text('SELECT 1'))
+    except Exception:
+        app.logger.exception('Health check: the database did not answer')
+        return jsonify({'status': 'unavailable'}), 503
+    return jsonify({'status': 'ok'})
 
 
 @app.route('/', methods=['GET'])

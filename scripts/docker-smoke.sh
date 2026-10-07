@@ -39,6 +39,14 @@ start() {
 docker build -t "$IMAGE" .
 start
 
+echo "-- the health check answers, and Docker marks the container healthy"
+[ "$(status "http://127.0.0.1:$PORT/healthz")" = 200 ] || fail "/healthz did not answer 200"
+for _ in $(seq 1 40); do
+  [ "$(docker inspect --format '{{.State.Health.Status}}' "$NAME")" = healthy ] && break
+  sleep 3
+done
+[ "$(docker inspect --format '{{.State.Health.Status}}' "$NAME")" = healthy ] || fail "the container never became healthy"
+
 echo "-- closed until an account exists"
 [ "$(status "http://127.0.0.1:$PORT/tracked")" = 401 ] || fail "/tracked should need a login"
 [ "$(status "http://127.0.0.1:$PORT/")" = 302 ] || fail "/ should redirect to the login page"
