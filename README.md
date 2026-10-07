@@ -127,8 +127,9 @@ docker exec -it analyzer python manage.py create-user you@example.com
 
 Run exactly one process: the job queue, rate limiter and scheduler live in memory, so scale with
 threads (`--threads`), not workers or replicas. The database is a SQLite file, kept in the `/data`
-volume. The container has not been built or run by the maintainer's tooling yet, so treat it as
-a starting point and check it before relying on it.
+volume. `scripts/docker-smoke.sh` builds the image and checks it end to end (it starts, stays
+closed until an account exists, launches its bundled Chromium, and keeps data and sign-ins across a
+restart); CI runs it on every push.
 
 ## Layout
 

@@ -453,6 +453,16 @@ def test_manage_creates_lists_and_deletes_accounts(app_ctx, monkeypatch, capsys)
     assert app_ctx.User.query.count() == 0
 
 
+def test_manage_can_read_the_password_from_stdin_for_scripts(app_ctx, monkeypatch, capsys):
+    import io
+    monkeypatch.setattr('sys.stdin', io.StringIO(PASSWORD + '\n'))
+    assert manage.main(['create-user', 'erin@example.com', '--password-stdin']) == 0
+    assert app_ctx.User.query.filter_by(email='erin@example.com').one()
+    monkeypatch.setattr('sys.stdin', io.StringIO('short\n'))
+    assert manage.main(['set-password', 'erin@example.com', '--password-stdin']) == 1
+    assert 'at least' in capsys.readouterr().err
+
+
 def test_manage_reports_mismatched_passwords_and_unknown_accounts(app_ctx, monkeypatch, capsys):
     assert run_manage(monkeypatch, 'create-user', 'dave@example.com', passwords=[PASSWORD, 'different']) == 1
     assert 'do not match' in capsys.readouterr().err
