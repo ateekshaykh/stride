@@ -1,6 +1,7 @@
 """Compare with unreachable sites, tracked-URL outcomes, data retention, the schema upgrade,
 and progress reporting."""
 import json
+import threading
 import time
 from datetime import timedelta
 from types import SimpleNamespace
@@ -476,26 +477,26 @@ def test_persisting_announces_the_recommendation_step(app_ctx, monkeypatch):
     assert stages == ['Writing recommendations']
 
 
-def test_compare_prefixes_stages_with_the_site(app_ctx, analyzer):
-    stages = []
-    original = app_ctx._job_progress
+def test_compare_prefixes_stages_with_the_site(app_ctx, monkeypatch):
+    release = threading.Event()
 
-    def spying(job, prefix=''):
-        report = original(job, prefix)
+    def fake(url, allow_partial=False, progress=None):
+        progress('measuring')
+        release.wait(10)
+        return full_result()
 
-        def wrapped(stage):
-            report(stage)
-            stages.append(job.stage)
-        return wrapped
-
-    app_ctx._job_progress = spying
-    try:
-        analyzer.plan.update({'https://a.example': full_result(), 'https://b.example': full_result()})
-        app_ctx._run_compare_job(make_job(app_ctx), ['https://a.example', 'https://b.example'])
-    finally:
-        app_ctx._job_progress = original
-    assert 'Site 1 of 2 (a.example): measuring' in stages
-    assert 'Site 2 of 2 (b.example): measuring' in stages
+    monkeypatch.setattr(app_ctx, 'analyze_website', fake)
+    job_id = make_job(app_ctx)
+    runner = threading.Thread(target=app_ctx._run_compare_job, args=(job_id, ['https://a.example', 'https://b.example']))
+    runner.start()
+    seen, deadline = '', time.time() + 10
+    while time.time() < deadline and not ('(a.example)' in seen and '(b.example)' in seen):
+        seen = job_of(app_ctx, job_id).stage or ''
+        time.sleep(0.05)
+    release.set()
+    runner.join(15)
+    assert 'Site 1 of 2 (a.example): measuring' in seen
+    assert 'Site 2 of 2 (b.example): measuring' in seen
 
 
 def test_very_long_stage_text_is_truncated_to_fit_the_column(app_ctx):

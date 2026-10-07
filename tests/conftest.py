@@ -93,13 +93,13 @@ def appmod():
 @pytest.fixture
 def app_ctx(appmod):
     """Clean database and fresh rate limiter for each test, inside an app context."""
-    from rate_limit import RateLimiter
     with appmod.app.app_context():
         for model in (appmod.SlowResource, appmod.Check, appmod.Recommendation,
                       appmod.Website, appmod.Job, appmod.TrackedUrl, appmod.User):
             appmod.db.session.query(model).delete()
         appmod.db.session.commit()
-        appmod.limiter = RateLimiter()
+        appmod.db.session.execute(appmod.RateHit.delete())
+        appmod.db.session.commit()
         yield appmod
         appmod.db.session.remove()
 

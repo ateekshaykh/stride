@@ -33,7 +33,7 @@ def browser():
 
 
 @pytest.fixture
-def page(browser, base_url):
+def page(browser, base_url, app_ctx):  # app_ctx empties the database, so an account left by an earlier test cannot close the app
     context = browser.new_context()
     page = context.new_page()
     page.errors = []
@@ -518,3 +518,118 @@ def test_account_page_changes_the_password_and_has_no_axe_violations(page, locke
     page.fill('#confirm', 'a much longer passphrase')
     page.click('text=Change password')
     assert 'Password changed' in page.inner_text('[role=status]')
+
+
+# ---- screen reader support (what the accessibility tree and live regions say)
+
+def announced(page):
+    return page.evaluate("document.getElementById('announcer').textContent")
+
+
+def wait_announced(page, fragment):
+    page.wait_for_function("fragment => document.getElementById('announcer').textContent.includes(fragment)", arg=fragment)
+
+
+def test_a_live_region_exists_before_anything_happens(page):
+    region = page.locator('#announcer')
+    assert region.get_attribute('role') == 'status' and region.get_attribute('aria-live') == 'polite'
+    assert announced(page) == ''
+
+
+def test_starting_and_finishing_an_analysis_are_announced(page):
+    stub_json(page, '**/analyze', {'jobId': 1, 'reportId': 'abc123', 'status': 'queued'}, 202)
+    stub_json(page, '**/jobs/1', {'jobId': 1, 'status': 'done', 'result': FULL_RESULT})
+    page.fill('#param', 'https://example.com')
+    page.click('#myForm button[type=submit]')
+    wait_announced(page, 'Analysis complete for example.com')
+    message = announced(page)
+    assert 'Overall score 73 out of 100' in message and '1 failing' in message
+
+
+def test_focus_moves_to_the_results_heading_when_an_analysis_finishes(page):
+    run_analysis(page, {**FULL_RESULT, 'url': 'https://example.com'})
+    assert page.evaluate('document.activeElement.className') == 'result-summary-url'
+    assert page.evaluate('document.activeElement.tagName') == 'H2'
+
+
+def test_a_keyboard_only_user_can_run_an_analysis_from_the_url_field(page):
+    stub_json(page, '**/analyze', {'jobId': 1, 'reportId': 'abc123', 'status': 'queued'}, 202)
+    stub_json(page, '**/jobs/1', {'jobId': 1, 'status': 'done', 'result': FULL_RESULT})
+    page.focus('#param')
+    page.keyboard.type('https://example.com')
+    page.keyboard.press('Enter')
+    page.wait_for_selector('#result .result-summary')
+    assert page.evaluate("document.activeElement.closest('#result') !== null")
+
+
+def test_errors_are_announced_as_alerts(page):
+    stub_json(page, '**/analyze', {'error': 'Limit reached'}, 429)
+    page.fill('#param', 'https://example.com')
+    page.click('#myForm button[type=submit]')
+    page.wait_for_selector('#result [role=alert]')
+    assert 'Limit reached' in page.inner_text('#result [role=alert]')
+
+
+def test_results_read_sensibly_to_a_screen_reader(page):
+    run_analysis(page)
+    snapshot = page.locator('#result').aria_snapshot()
+    assert 'heading "https://example.com" [level=2]' in snapshot
+    assert 'Overall score' in snapshot and 'out of 100' in snapshot
+    assert 'Needs attention 1 check' in snapshot
+    assert 'Priority 1' in snapshot
+    assert 'img "SEO score: 82"' in snapshot
+
+
+def test_compare_has_headings_and_says_which_score_is_highest(page):
+    run_compare(page, [entry('https://a.example', 90, 40), entry('https://b.example', 70, 80)])
+    snapshot = page.locator('#compareResult').aria_snapshot()
+    assert 'heading "Comparison results" [level=2]' in snapshot
+    assert 'heading "https://a.example" [level=3]' in snapshot
+    assert '(highest)' in page.inner_text('.compare-card >> nth=0') + page.inner_html('.compare-card >> nth=0')
+    wait_announced(page, 'Comparison complete. 2 of 2 sites analyzed')
+    assert page.evaluate('document.activeElement.textContent') == 'Comparison results'
+
+
+def test_the_history_chart_has_a_text_alternative(page):
+    stub_json(page, '**/history?*', [
+        {'id': 1, 'analyzedAt': '2026-03-04T10:00:00', 'loadTime': 1.2, 'seoScore': 80, 'geoScore': 60,
+         'pagespeedScore': None, 'reportId': None},
+        {'id': 2, 'analyzedAt': '2026-03-05T10:00:00', 'loadTime': 1.1, 'seoScore': 82, 'geoScore': 61,
+         'pagespeedScore': 70, 'reportId': None}])
+    page.click('#tab-dashboard')
+    page.fill('#historyUrl', 'https://example.com')
+    page.click('#historyForm button[type=submit]')
+    page.wait_for_selector('.history-chart')
+    label = page.get_attribute('.history-chart', 'aria-label')
+    assert '2 runs' in label and 'SEO 82' in label and 'GEO 61' in label and 'PageSpeed 70' in label
+    assert 'All values are listed below' in label
+    assert '80' in page.inner_text('#historyResult')  # and the values really are listed as text
+
+
+def test_tracked_list_buttons_say_which_url_they_act_on(page):
+    stub_json(page, '**/tracked', [{'id': 5, 'url': 'https://tracked.example', 'frequency': 'daily',
+                                    'webhookUrl': None, 'lastRunAt': None, 'lastStatus': None,
+                                    'lastError': None, 'scoreHistory': []}])
+    page.reload()
+    page.click('#tab-dashboard')
+    page.wait_for_selector('text=tracked.example')
+    names = page.evaluate("[...document.querySelectorAll('#trackedList button')].map(b => b.getAttribute('aria-label'))")
+    assert names == ['Run https://tracked.example now', 'Stop tracking https://tracked.example']
+
+
+def test_the_conversation_is_a_live_log(page):
+    log = page.locator('#chatMessages')
+    assert log.get_attribute('role') == 'log' and log.get_attribute('aria-label') == 'Conversation'
+
+
+def test_copying_the_link_is_announced(page):
+    stub_queue(page)
+    submit_analysis(page)
+    page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+    page.click('text=Copy link')
+    wait_announced(page, 'Link copied')
+
+
+def test_the_page_has_one_main_landmark_and_one_h1(page):
+    assert page.locator('main').count() == 1 and page.locator('h1').count() == 1
+    assert page.get_attribute('html', 'lang')

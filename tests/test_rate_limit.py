@@ -1,4 +1,8 @@
-from rate_limit import RateLimiter
+import pytest
+from sqlalchemy import MetaData, create_engine
+from sqlalchemy.pool import StaticPool
+
+from rate_limit import DbRateLimiter, RateLimiter, rate_hit_table
 
 
 class Clock:
@@ -9,9 +13,30 @@ class Clock:
         return self.now
 
 
-def make():
+def make_in_memory():
     clock = Clock()
     return RateLimiter(clock=clock), clock
+
+
+def make_in_database():
+    clock = Clock()
+    metadata = MetaData()
+    table = rate_hit_table(metadata)
+    engine = create_engine('sqlite://', poolclass=StaticPool, connect_args={'check_same_thread': False})
+    metadata.create_all(engine)
+    return DbRateLimiter(table, lambda: engine, clock=clock), clock
+
+
+@pytest.fixture(params=[make_in_memory, make_in_database], ids=['in-memory', 'database'], autouse=True)
+def implementation(request, monkeypatch):
+    """Every behaviour below must hold for both limiters, so moving the budget into the database
+    changes where it is kept and nothing else."""
+    monkeypatch.setitem(globals(), 'make', request.param)
+    return request.param
+
+
+def make():  # replaced per test by the fixture above
+    raise AssertionError('the implementation fixture did not run')
 
 
 def test_allows_up_to_the_limit_then_blocks():
@@ -86,9 +111,18 @@ def test_non_positive_limit_disables_the_check():
 
 
 def test_idle_keys_are_pruned_when_many_accumulate():
-    limiter, clock = make()
+    limiter, clock = make_in_memory()
     for i in range(10001):
         limiter.hit(f'ip{i}', 5, 10)
     clock.now = 1000
     limiter.hit('fresh', 5, 10)
     assert len(limiter._hits) < 10001
+
+
+def test_database_prune_drops_only_hits_too_old_to_matter():
+    limiter, clock = make_in_database()
+    limiter.hit('old', 5, 100)
+    clock.now = 90000
+    limiter.hit('new', 5, 100)
+    assert limiter.prune() == 1
+    assert limiter.hit('new', 1, 100) is not None  # the recent hit survived

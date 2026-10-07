@@ -1,8 +1,8 @@
 """Production entry point: `waitress-serve --listen=0.0.0.0:8000 wsgi:app`.
 
-Run exactly one process. The job queue, the rate limiter and the crawl scheduler all live in
-memory, so a second process would run every scheduled crawl twice and double every rate limit.
-Scale with threads (waitress's --threads), not processes."""
+One process with several threads (waitress's --threads) is usually enough. Several processes can
+share one database: rate limits, jobs and the crawl schedule are all kept in it, and each tracked
+URL is claimed atomically so it is crawled once per period however many schedulers run."""
 from app import app, prepare_database, security_warning, start_scheduler
 
 prepare_database()

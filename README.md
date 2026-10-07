@@ -29,7 +29,10 @@ data retention, the host and port, and whether private-network addresses may be 
 
 - **Analyze:** a URL gives scores, Core Web Vitals, SEO and GEO checks, slow resources and
   recommendations. A full run takes one to two minutes.
-- **Compare:** two to four sites side by side, with an AI summary.
+- **Compare:** two to four sites side by side, with an AI summary. Sites are analyzed two at a time
+  (`COMPARE_PARALLELISM`; three sites took about 45 s instead of 71 s in one test). Browsers running
+  side by side compete for CPU, which can nudge lab timings such as LCP, so set it to 1 if you want the
+  steadiest numbers or are on a small machine.
 - **Dashboard:** track URLs daily or weekly (with an optional webhook alert when a score drops or a
   check regresses) and look at the score history of any analyzed URL.
 - **Ask AI:** questions answered from your stored analyses.
@@ -69,7 +72,8 @@ app:
 - Leave `ALLOW_PRIVATE_URLS` unset. By default the server refuses to fetch localhost,
   private-network and cloud-metadata addresses, including through redirects and page resources.
 - Keep debug mode off. It is on by default only when the server listens on localhost.
-- The rate limiter is in memory and per process; use a shared store if you run several workers.
+- Rate limits, login throttling, jobs and the crawl schedule all live in the database, so several
+  processes can share one (see [Running more than one process](#running-more-than-one-process)).
 
 ## Accounts
 
@@ -97,6 +101,15 @@ In Docker: `docker exec -it <container> python manage.py create-user alice@examp
 - There is no email, so no "forgot password" link and no email verification; an administrator
   runs `set-password`. Tracked URLs used to be unique across the whole app; an existing database
   is migrated automatically so different accounts can track the same site.
+
+## Accessibility
+
+The page is checked with axe-core (WCAG 2.x A/AA, light and dark) on every tab and result state, and tested
+for keyboard use and for what assistive technology is told: a live region announces when an analysis or
+comparison starts and finishes (with the scores), focus moves to the results heading, errors are alerts,
+scores and charts have text alternatives, and repeated buttons name the URL they act on. This was checked
+through the browser's accessibility tree, **not** with an actual screen reader (NVDA, JAWS, VoiceOver); a
+person using one may still find rough edges.
 
 ## Reports, sharing and reuse
 
@@ -127,11 +140,30 @@ docker run -d --name analyzer -p 8000:8000 -v analyzer-data:/data --env-file .en
 docker exec -it analyzer python manage.py create-user you@example.com
 ```
 
-Run exactly one process: the job queue, rate limiter and scheduler live in memory, so scale with
-threads (`--threads`), not workers or replicas. The database is a SQLite file, kept in the `/data`
-volume. `scripts/docker-smoke.sh` builds the image and checks it end to end (it starts, stays
+The database is a SQLite file, kept in the `/data` volume. `scripts/docker-smoke.sh` builds the image and checks it end to end (it starts, stays
 closed until an account exists, launches its bundled Chromium, and keeps data and sign-ins across a
 restart); CI runs it on every push.
+
+### Running more than one process
+
+One process with several threads (what the image runs) is plenty for most uses. If you need more,
+processes can share one database, because nothing important is held in a single process's memory:
+
+- **Rate limits and login throttling** are counted in the database, so all processes share one budget
+  (accurate to within about one request per simultaneous caller).
+- **Jobs** are rows in the database; any process can report a job's progress, whichever one is running it.
+- **Scheduled crawls** are claimed with one atomic update, so when every process runs the scheduler each
+  tracked URL is still crawled once per period. A process that dies mid-crawl leaves that URL skipped until
+  its next period.
+- **Starting together** is safe: schema steps another process has just done are tolerated, and the session
+  key is stored once.
+
+Things to know: each process has its own two job workers and its own Chromium instances, so memory scales
+with the number of processes; a process that dies leaves its running jobs unfinished (the page notices when
+progress stalls). SQLite in WAL mode (the default here) copes with a handful of processes; beyond that
+use a server database such as Postgres, which this app has not been tested with. Run each process with
+its own `wsgi:app` (for example several `waitress-serve` instances behind a load balancer); do not use a
+`--preload` mode that starts the scheduler before the workers fork.
 
 ## Layout
 

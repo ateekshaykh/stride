@@ -59,6 +59,31 @@ activateTab(window.location.hash.slice(1));
 const form = document.getElementById('myForm');
 const resultDiv = document.getElementById('result');
 
+// Says something to screen reader users through the page's always-present live region. The text is
+// cleared first so the same message can be announced twice in a row.
+function announce(message) {
+  const region = document.getElementById('announcer');
+  if (!region) return;
+  region.textContent = '';
+  window.setTimeout(() => { region.textContent = message; }, 50);
+}
+
+function hostOf(url) {
+  try {
+    return new URL(url).hostname;
+  } catch (error) {
+    return url;
+  }
+}
+
+// Moves keyboard focus to a result's heading so a screen reader starts reading the new content,
+// instead of leaving focus on a button that has just been replaced.
+function focusHeading(heading) {
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus();
+}
+
 // Safe in element text and in quoted attribute values. (Setting innerHTML from text only escapes
 // & < >, so quotes are escaped separately; otherwise a value like `x" onmouseover="...` could
 // break out of an attribute such as title="...".)
@@ -160,6 +185,19 @@ function shortTime(iso) {
   return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
+// "Score history chart: 2 runs, 4 Mar to 5 Mar. Latest: SEO 82, GEO 61." The chart is a picture, so this is
+// what a screen reader gets; every value is also listed in the rows below it.
+function chartSummary(rows) {
+  const latest = rows[rows.length - 1] || {};
+  const scores = HISTORY_CHART_SERIES
+    .filter(series => latest[series.key] != null)
+    .map(series => `${series.label} ${latest[series.key]}`);
+  const range = rows.length > 1 && shortDate(rows[0].analyzedAt) && shortDate(latest.analyzedAt)
+    ? `, ${shortDate(rows[0].analyzedAt)} to ${shortDate(latest.analyzedAt)}` : '';
+  return `Score history chart: ${rows.length} ${rows.length === 1 ? 'run' : 'runs'}${range}.` +
+    (scores.length ? ` Latest: ${scores.join(', ')}.` : '') + ' All values are listed below.';
+}
+
 function renderHistoryChart(rows) {
   const width = 360;
   const height = 200;
@@ -224,7 +262,7 @@ function renderHistoryChart(rows) {
   const wrapper = document.createElement('div');
   wrapper.className = 'history-chart-panel';
   wrapper.innerHTML = `
-    <svg viewBox="0 0 ${width} ${height}" class="history-chart" role="img" aria-label="Score history chart">
+    <svg viewBox="0 0 ${width} ${height}" class="history-chart" role="img" aria-label="${escapeHtml(chartSummary(rows))}">
       ${gridLines}
       ${xLabels}
       ${seriesSvg}
@@ -250,7 +288,9 @@ function scoreBadge(label, score, isWinner) {
   const color = scoreRingColor(score);
   const value = score == null ? 'N/A' : String(score);
   const winnerClass = isWinner ? ' score-badge-winner' : '';
-  const labelContent = isWinner ? `${icon('check-circle', { size: 10 })}${escapeHtml(label)}` : escapeHtml(label);
+  const labelContent = isWinner
+    ? `${icon('check-circle', { size: 10 })}${escapeHtml(label)}<span class="sr-only"> (highest)</span>`
+    : escapeHtml(label);
   return `<div class="score-badge${winnerClass}"><div class="score-badge-value" style="color:${color}">${escapeHtml(value)}</div><div class="score-badge-label">${labelContent}</div></div>`;
 }
 
@@ -260,7 +300,7 @@ function errorText(error) {
 }
 
 function errorMessage(text) {
-  return `<p class="error">${icon('warning-circle')}${escapeHtml(text)}</p>`;
+  return `<p class="error" role="alert">${icon('warning-circle')}${escapeHtml(text)}</p>`;
 }
 
 function buildScoreRing(label, score) {
@@ -311,7 +351,7 @@ function renderResultSummary(url, scores, checkGroups) {
   card.className = 'result-summary';
 
   const overallHtml = overall == null ? '' :
-    `<span class="overall-pill" style="--overall-color:${scoreRingColor(overall)}"><strong>${overall}</strong>${escapeHtml(verdict)}</span>`;
+    `<span class="overall-pill" style="--overall-color:${scoreRingColor(overall)}"><span class="sr-only">Overall score </span><strong>${overall}</strong><span class="sr-only"> out of 100: </span>${escapeHtml(verdict)}</span>`;
   const totalChecks = counts.fail + counts.warn + counts.pass;
   const countsHtml = totalChecks === 0 ? '' : CHECK_STATUS_ORDER.map(status =>
     `<span class="count-pill count-pill-${status}">${icon(CHECK_STATUS_META[status].icon, { size: 14 })}${counts[status]} ${status === 'fail' ? 'failing' : status === 'warn' ? 'warnings' : 'passing'}</span>`
@@ -319,7 +359,7 @@ function renderResultSummary(url, scores, checkGroups) {
 
   card.innerHTML = `
     <div class="result-summary-head">
-      <span class="result-summary-url">${escapeHtml(url || '')}</span>
+      <h2 class="result-summary-url">${escapeHtml(url || 'Results')}</h2>
       ${overallHtml}
     </div>
     ${countsHtml ? `<div class="result-summary-counts">${countsHtml}</div>` : ''}`;
@@ -384,7 +424,7 @@ function renderCheckSection(title, group) {
     details.open = meta.openByDefault;
 
     const summary = document.createElement('summary');
-    summary.innerHTML = `${icon(meta.icon, { size: 15 })}${escapeHtml(meta.label)}<span class="check-count">${checks.length}</span>`;
+    summary.innerHTML = `${icon(meta.icon, { size: 15 })}${escapeHtml(meta.label)}<span class="check-count">${checks.length}<span class="sr-only"> ${checks.length === 1 ? 'check' : 'checks'}</span></span>`;
     details.appendChild(summary);
 
     const cardsWrap = document.createElement('div');
@@ -423,14 +463,14 @@ function renderRecommendations(recommendations) {
 
       const badge = document.createElement('span');
       badge.className = 'rec-priority';
-      badge.textContent = rec.priority;
+      badge.innerHTML = `<span class="sr-only">Priority </span>${escapeHtml(String(rec.priority))}`;
 
       const body = document.createElement('div');
       body.className = 'rec-body';
       body.innerHTML = `
         <p class="rec-issue">${escapeHtml(rec.issue || '')}</p>
         <p class="rec-impact">${escapeHtml(rec.impact || '')}</p>
-        <p class="fix"><span class="fix-label">Fix</span>${escapeHtml(rec.fix || '')}</p>`;
+        <p class="fix"><span class="fix-label">Fix</span><span class="sr-only">: </span>${escapeHtml(rec.fix || '')}</p>`;
 
       item.appendChild(badge);
       item.appendChild(body);
@@ -584,6 +624,7 @@ function reportToolbar(reportId, { analyzedAt = null, reused = false, onRefresh 
       const label = button.querySelector('span');
       if (await copyText(link)) {
         label.textContent = 'Link copied';
+        announce('Link copied to the clipboard');
       } else {
         window.prompt('Copy this link:', link);
       }
@@ -621,7 +662,7 @@ window.addEventListener('afterprint', () => {
 
 // Draws a finished analysis into the Analyze tab. `ref` is what the server told us about the job
 // (its reportId for the share link, and whether it was an earlier analysis reused).
-function renderAnalysis(data, url, ref = {}) {
+function renderAnalysis(data, url, ref = {}, { moveFocus = false } = {}) {
   const headers = data.headers || {};
   const vitals = data.coreWebVitals || {};
   const pagespeed = data.pagespeed;
@@ -723,6 +764,14 @@ function renderAnalysis(data, url, ref = {}) {
     reused: ref.cached,
     onRefresh: () => { forceRefresh = true; form.requestSubmit(); },
   }));
+
+  // Tell screen reader users the run is over and what it found; the page otherwise changes silently.
+  const pill = resultDiv.querySelector('.overall-pill');
+  const counts = [...resultDiv.querySelectorAll('.count-pill')].map(el => el.textContent.trim());
+  announce(`Analysis complete${url ? ` for ${hostOf(url)}` : ''}.` +
+    (pill ? ` Overall score ${pill.querySelector('strong').textContent} out of 100.` : '') +
+    (counts.length ? ` ${counts.join(', ')}.` : ''));
+  if (moveFocus) focusHeading(resultDiv.querySelector('.result-summary-url'));
 }
 
 form.addEventListener('submit', async function (event) {
@@ -733,6 +782,7 @@ form.addEventListener('submit', async function (event) {
 
   resultDiv.innerHTML = loadingBlock('Queued — waiting for a worker...');
   setFormBusy(form, true);
+  announce(`Analyzing ${hostOf(url)}. This can take a minute or two.`);
 
   try {
     const queueResponse = await fetch('/analyze', {
@@ -747,7 +797,7 @@ form.addEventListener('submit', async function (event) {
     const queueData = await queueResponse.json();
 
     if (!queueResponse.ok) {
-      resultDiv.innerHTML = `<p class="error">${icon('warning-circle')}${escapeHtml(queueData.error || `Error: ${queueResponse.status}`)}</p>`;
+      resultDiv.innerHTML = errorMessage(queueData.error || `Error: ${queueResponse.status}`);
       return;
     }
     rememberReport(queueData.reportId);
@@ -757,7 +807,7 @@ form.addEventListener('submit', async function (event) {
     rememberRecentUrl(url);
     renderQuickPicks();
 
-    renderAnalysis(data, url, queueData);
+    renderAnalysis(data, url, queueData, { moveFocus: true });
   } catch (error) {
     resultDiv.innerHTML = errorMessage(errorText(error));
   } finally {
@@ -823,7 +873,7 @@ chatForm.addEventListener('submit', async function (event) {
 const compareForm = document.getElementById('compareForm');
 const compareResultDiv = document.getElementById('compareResult');
 
-function renderCompare(data, ref = {}) {
+function renderCompare(data, ref = {}, { moveFocus = false } = {}) {
   // A site can come back as a full result, a partial one (it blocked our scanner), or only an error.
   const scoreOf = (r, kind) => (r.result && r.result[kind]) ? r.result[kind].score : null;
   const pagespeedScoreOf = r => (r.result && r.result.pagespeed && !r.result.pagespeed.error) ? r.result.pagespeed.performanceScore : null;
@@ -842,7 +892,7 @@ function renderCompare(data, ref = {}) {
     if (!r.result) {
       card.className = 'compare-card compare-card-failed';
       card.innerHTML = `
-        <div class="compare-card-url">${escapeHtml(r.url)}</div>
+        <h3 class="compare-card-url">${escapeHtml(r.url)}</h3>
         <p class="compare-card-error">${icon('warning-circle', { size: 16 })}<span>Could not analyze this site. ${escapeHtml(r.error || '')}</span></p>`;
       grid.appendChild(card);
       return;
@@ -852,7 +902,7 @@ function renderCompare(data, ref = {}) {
     const pagespeedScore = pagespeedScoreOf(r);
     card.className = 'compare-card';
     card.innerHTML = `
-      <div class="compare-card-url">${escapeHtml(r.url)}</div>
+      <h3 class="compare-card-url">${escapeHtml(r.url)}</h3>
       <div class="score-badges">
         ${scoreBadge('SEO', seoScore, seoScore != null && seoScore === maxSeo)}
         ${scoreBadge('GEO', geoScore, geoScore != null && geoScore === maxGeo)}
@@ -880,6 +930,14 @@ function renderCompare(data, ref = {}) {
     compareResultDiv.appendChild(summary);
   }
   compareResultDiv.prepend(reportToolbar(ref.reportId));
+
+  const heading = document.createElement('h2');
+  heading.className = 'sr-only sr-heading';
+  heading.textContent = 'Comparison results';
+  compareResultDiv.prepend(heading);
+  const analyzed = data.results.filter(r => r.result).length;
+  announce(`Comparison complete. ${analyzed} of ${data.results.length} sites analyzed.`);
+  if (moveFocus) focusHeading(heading);
 }
 
 compareForm.addEventListener('submit', async function (event) {
@@ -888,6 +946,7 @@ compareForm.addEventListener('submit', async function (event) {
 
   compareResultDiv.innerHTML = loadingBlock('Queued — waiting for a worker...');
   setFormBusy(compareForm, true);
+  announce(`Comparing ${urls.length} sites. This can take a few minutes.`);
   try {
     const queueResponse = await fetch('/compare', {
       method: 'POST',
@@ -904,7 +963,7 @@ compareForm.addEventListener('submit', async function (event) {
     compareResultDiv.innerHTML = loadingBlock('Analyzing all sites — this can take a few minutes...', 'Each site gets a full analysis before the AI comparison is written.');
     const data = await pollJob(queueData.jobId, { onProgress: stage => showStage(compareResultDiv, stage) });
 
-    renderCompare(data, queueData);
+    renderCompare(data, queueData, { moveFocus: true });
   } catch (error) {
     compareResultDiv.innerHTML = errorMessage(errorText(error));
   } finally {
@@ -1019,6 +1078,7 @@ async function loadTrackedUrls() {
       const runNowBtn = document.createElement('button');
       runNowBtn.type = 'button';
       runNowBtn.innerHTML = `${icon('play')}Run now`;
+      runNowBtn.setAttribute('aria-label', `Run ${t.url} now`);
       runNowBtn.addEventListener('click', async () => {
         const resetButton = () => {
           runNowBtn.disabled = false;
@@ -1053,6 +1113,7 @@ async function loadTrackedUrls() {
       untrackBtn.type = 'button';
       untrackBtn.className = 'btn-danger-ghost';
       untrackBtn.innerHTML = `${icon('trash')}Untrack`;
+      untrackBtn.setAttribute('aria-label', `Stop tracking ${t.url}`);
       untrackBtn.addEventListener('click', async () => {
         await fetch(`/tracked/${t.id}`, { method: 'DELETE' });
         loadTrackedUrls();
@@ -1152,7 +1213,7 @@ async function loadSharedReport() {
 
     let result = report.result;
     if (report.status === 'queued' || report.status === 'running') {
-      container.innerHTML = loadingBlock('Analyzing � this can take a minute or two...', report.stage ? `${escapeHtml(report.stage)}�` : '');
+      container.innerHTML = loadingBlock('Analyzing — this can take a minute or two...', report.stage ? `${escapeHtml(report.stage)}…` : '');
       result = await pollJob(report.jobId, { onProgress: stage => showStage(container, stage) });
     } else if (report.status === 'error') {
       container.innerHTML = errorMessage(report.error || 'This analysis failed.');

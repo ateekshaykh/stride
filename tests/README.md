@@ -21,10 +21,13 @@ What is isolated, so a test run is always safe:
 
 | File | Covers |
 |---|---|
-| `test_ui.py` | Real-Chromium tests of the page's JavaScript (markdown, charts, polling, Compare) and an axe-core WCAG audit; marked `browser` |
+| `test_ui.py` | Real-Chromium tests of the page's JavaScript (markdown, charts, polling, Compare), an axe-core WCAG audit, and screen-reader support (accessibility tree, live-region announcements, focus); marked `browser` |
+| `test_compare_parallel.py` | Compare analyzing sites at once: concurrency limit, result order, one bad site, saving per account |
+| `test_repo_hygiene.py` | Every source file is valid UTF-8 |
 | `test_auth.py` | Accounts: login and throttling, per-account data, password changes, `manage.py`, the shared-report view, cross-site write protection, upgrading an old database |
 | `test_url_safety.py` | SSRF protection: which URLs and addresses are refused, the socket-level guard |
-| `test_rate_limit.py` | The sliding-window limiter |
+| `test_rate_limit.py` | The sliding-window limiter, in memory and in the database (the same behaviour for both) |
+| `test_multiprocess.py` | Several processes on one database: shared limits, one winner per scheduled crawl, simultaneous startup |
 | `test_blocked_detection.py` | Detecting block, challenge and empty pages; the partial-result fallback |
 | `test_pagespeed.py` | When Lighthouse data can be trusted; SEO audit mapping |
 | `test_seo_checks.py`, `test_seo_links.py` | Every classic SEO check and link health |

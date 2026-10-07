@@ -4,8 +4,9 @@ import json
 import os
 import secrets
 import sqlite3
+import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
@@ -15,16 +16,16 @@ from dotenv import load_dotenv
 from flask import Flask, Response, has_request_context, jsonify, redirect, render_template, request, session
 from werkzeug.exceptions import HTTPException
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import event, inspect as sa_inspect, text
+from sqlalchemy import event, inspect as sa_inspect, or_, text
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import agent
 import url_safety
 from performance_analyzer import SiteBlockedError, analyze_website
-from rate_limit import RateLimiter
+from rate_limit import DbRateLimiter, rate_hit_table
 
 load_dotenv()
 
@@ -63,6 +64,7 @@ PENDING_JOB_WINDOW = timedelta(minutes=15)  # older "running" jobs are leftovers
 JOB_RETENTION_DAYS = _env_int('JOB_RETENTION_DAYS', 7)            # finished jobs hold full result JSON
 WEBSITE_RETENTION_DAYS = _env_int('WEBSITE_RETENTION_DAYS', 180)   # analysis history rows; 0 keeps forever
 ANALYSIS_CACHE_MINUTES = _env_int('ANALYSIS_CACHE_MINUTES', 10)  # reuse a finished analysis of the same URL; 0 turns it off
+COMPARE_PARALLELISM = _env_int('COMPARE_PARALLELISM', 2)  # sites a Compare analyzes at once (each may open a Chromium)
 HISTORY_DEFAULT_LIMIT = 200
 HISTORY_MAX_LIMIT = 1000
 WEBHOOK_SECRET = os.environ.get('ALERT_WEBHOOK_SECRET', '')  # signs alert bodies when set
@@ -103,7 +105,9 @@ PUBLIC_ENDPOINTS = {'login_page', 'login', 'logout', 'static', 'get_report', 're
 # Checked against when the email is unknown, so a wrong email takes as long to reject as a wrong password.
 _DUMMY_PASSWORD_HASH = generate_password_hash(secrets.token_hex(8))
 
-limiter = RateLimiter()
+# Hits are kept in the database so every process (and a restart) shares one budget.
+RateHit = rate_hit_table(db.metadata)
+limiter = DbRateLimiter(RateHit, lambda: db.engine)
 executor = ThreadPoolExecutor(max_workers=2)
 FREQUENCY_DELTAS = {'daily': timedelta(days=1), 'weekly': timedelta(weeks=1)}
 SCORE_DROP_THRESHOLD = 5
@@ -282,6 +286,7 @@ def _run_prune():
     with app.app_context():
         try:
             _prune_old_data()
+            limiter.prune()
         except Exception:
             db.session.rollback()
             app.logger.exception('Pruning old data failed')
@@ -606,26 +611,71 @@ def _run_analyze_job(job_id, url):
         db.session.commit()
 
 
+def _analyze_sites(job, urls):
+    """Analyzes the sites a few at a time and returns one entry per URL, in the order given.
+
+    Only the worker threads fetch and measure; everything that touches the database (progress,
+    saving results) stays on this thread, because a database session is not thread safe."""
+    stages = {}  # url index -> what that site is doing now; written by worker threads
+    stages_lock = threading.Lock()
+    finished = set()
+    shown = [None]
+
+    def show_progress(extra=None):
+        with stages_lock:
+            parts = [stages[i] for i in sorted(stages) if i not in finished]
+        text = ' | '.join(parts + ([extra] if extra else []))[:200]
+        if text and text != shown[0]:
+            shown[0] = text
+            job.stage = text
+            db.session.commit()
+
+    def analyze_one(index, url):
+        host = urlsplit(url).hostname
+
+        def report(stage):
+            with stages_lock:
+                stages[index] = f'Site {index + 1} of {len(urls)} ({host}): {stage}'
+
+        try:
+            return analyze_website(url, allow_partial=True, progress=report)
+        except requests.RequestException as exc:
+            return exc  # handed back rather than raised: one site we cannot read must not sink the rest
+
+    results = [None] * len(urls)
+    pool = ThreadPoolExecutor(max_workers=max(1, min(COMPARE_PARALLELISM, len(urls))))
+    try:
+        futures = {pool.submit(analyze_one, index, url): index for index, url in enumerate(urls)}
+        pending = set(futures)
+        while pending:
+            done, pending = wait(pending, timeout=1, return_when=FIRST_COMPLETED)
+            for future in done:
+                index = futures[future]
+                url = urls[index]
+                finished.add(index)
+                outcome = future.result()  # an unexpected failure ends the whole job, as it always did
+                if isinstance(outcome, requests.RequestException):
+                    results[index] = {'url': url, 'error': _friendly_error(outcome)}
+                    continue
+                if not outcome.get('partial'):
+                    def saving(stage, label=f'Site {index + 1} of {len(urls)} ({urlsplit(url).hostname})'):
+                        show_progress(f'{label}: {stage}')
+                    _website, recommendations = _persist_analysis(url, outcome, saving, user_id=job.user_id)
+                    outcome['recommendations'] = recommendations
+                results[index] = {'url': url, 'result': outcome}
+            show_progress()
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)  # on failure, stop starting sites we no longer need
+    return results
+
+
 def _run_compare_job(job_id, urls):
     with app.app_context():
         job = db.session.get(Job, job_id)
         job.status = 'running'
         db.session.commit()
         try:
-            results = []
-            for index, url in enumerate(urls, start=1):
-                progress = _job_progress(job, prefix=f'Site {index} of {len(urls)} ({urlsplit(url).hostname}): ')
-                try:
-                    result = analyze_website(url, allow_partial=True, progress=progress)
-                except requests.RequestException as exc:
-                    # One site we cannot read must not sink the whole comparison.
-                    db.session.rollback()
-                    results.append({'url': url, 'error': _friendly_error(exc)})
-                    continue
-                if not result.get('partial'):
-                    _website, recommendations = _persist_analysis(url, result, progress, user_id=job.user_id)
-                    result['recommendations'] = recommendations
-                results.append({'url': url, 'result': result})
+            results = _analyze_sites(job, urls)
 
             analyzed = [r for r in results if 'result' in r]
             if not analyzed:
@@ -969,6 +1019,17 @@ def _crawl_tracked_url(tracked_id):
             _send_webhook_alert(webhook_url, tracked.url, website, issues)
 
 
+def _claim_crawl(tracked_id, delta, now):
+    """Marks a tracked URL as being crawled now, but only if it is still due. The check and the update
+    are one statement, so when several processes run the scheduler exactly one of them wins each crawl."""
+    claimed = (TrackedUrl.query
+               .filter(TrackedUrl.id == tracked_id,
+                       or_(TrackedUrl.last_run_at.is_(None), TrackedUrl.last_run_at <= now - delta))
+               .update({'last_run_at': now}, synchronize_session=False))
+    db.session.commit()
+    return claimed == 1
+
+
 def _run_due_scheduled_crawls():
     with app.app_context():
         now = _utcnow()
@@ -976,6 +1037,8 @@ def _run_due_scheduled_crawls():
             delta = FREQUENCY_DELTAS[tracked.frequency]
             if tracked.last_run_at and now - tracked.last_run_at < delta:
                 continue
+            if not _claim_crawl(tracked.id, delta, now):
+                continue  # another process took it
             try:
                 _crawl_tracked_url(tracked.id)
             except Exception:
@@ -1169,17 +1232,28 @@ def _use_stored_secret_key():
         return
     setting = db.session.get(AppSetting, 'secret_key')
     if setting is None:
-        setting = AppSetting(key='secret_key', value=secrets.token_hex(32))
-        db.session.add(setting)
-        db.session.commit()
+        try:
+            db.session.add(AppSetting(key='secret_key', value=secrets.token_hex(32)))
+            db.session.commit()
+        except IntegrityError:  # another process starting at the same moment stored one first
+            db.session.rollback()
+        setting = db.session.get(AppSetting, 'secret_key')
     app.secret_key = setting.value
 
 
 def prepare_database():
+    """Creates and upgrades the schema. Safe to run in several processes starting together: a step
+    another process has just done is tolerated rather than failing the start."""
     with app.app_context():
-        db.create_all()
-        _add_missing_columns(db.engine)
-        _make_tracked_urls_unique_per_user(db.engine)
+        for step in (db.create_all, lambda: _add_missing_columns(db.engine),
+                     lambda: _make_tracked_urls_unique_per_user(db.engine)):
+            try:
+                step()
+            except OperationalError as exc:
+                message = str(exc).lower()
+                if not any(phrase in message for phrase in ('already exists', 'no such table', 'duplicate')):
+                    raise
+                app.logger.info('Schema step already done by another process: %s', exc)
         _use_stored_secret_key()
         _prune_old_data()
 
