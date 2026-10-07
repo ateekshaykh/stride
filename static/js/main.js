@@ -518,7 +518,7 @@ function showStage(container, stage) {
 // A job is given up on only when it stops making progress (its reported stage stops changing),
 // not after a fixed total time: a Compare of four heavy sites legitimately runs for many minutes.
 // maxMs is a backstop for a job that keeps reporting but never finishes.
-async function pollJob(jobId, { intervalMs = 2000, stallMs = 300000, maxMs = 1800000, onProgress = null } = {}) {
+async function pollJob(jobId, { intervalMs = 2000, stallMs = 300000, maxMs = 1800000, onProgress = null, onDone = null } = {}) {
   const start = Date.now();
   let lastStage = null;
   let lastProgressAt = start;
@@ -526,7 +526,10 @@ async function pollJob(jobId, { intervalMs = 2000, stallMs = 300000, maxMs = 180
     const response = await fetch(`/jobs/${jobId}`);
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || `Error: ${response.status}`);
-    if (data.status === 'done') return data.result;
+    if (data.status === 'done') {
+      if (onDone) onDone(data);  // the whole job, for what the result alone does not carry (expiresAt)
+      return data.result;
+    }
     if (data.status === 'error') throw new Error(data.error || 'Analysis failed.');
     if (data.stage && data.stage !== lastStage) {
       lastStage = data.stage;
@@ -615,7 +618,18 @@ async function copyText(text) {
   }
 }
 
-function reportToolbar(reportId, { analyzedAt = null, reused = false, onRefresh = null } = {}) {
+// Shown only on paper: when it was printed and where the live version is.
+function printMeta(reportId, analyzedAt) {
+  const meta = document.createElement('p');
+  meta.className = 'print-only';
+  const parts = [`Printed ${formatDate(new Date().toISOString())}`];
+  if (analyzedAt) parts.push(`analyzed ${formatDate(analyzedAt)}`);
+  if (reportId) parts.push(`${window.location.origin}/r/${reportId}`);
+  meta.textContent = parts.join(' \u00b7 ');
+  return meta;
+}
+
+function reportToolbar(reportId, { analyzedAt = null, reused = false, onRefresh = null, expiresAt = null } = {}) {
   const bar = document.createElement('div');
   bar.className = 'report-toolbar';
   if (reportId) {
@@ -644,6 +658,12 @@ function reportToolbar(reportId, { analyzedAt = null, reused = false, onRefresh 
       ? `Analyzed ${formatDate(analyzedAt)} (reused, no new scan)`
       : `Analyzed ${formatDate(analyzedAt)}`;
     bar.appendChild(note);
+  }
+  if (reportId && expiresAt) {
+    const keeps = document.createElement('span');
+    keeps.className = 'report-toolbar-note';
+    keeps.textContent = `This link works until ${formatDate(expiresAt)}.`;
+    bar.appendChild(keeps);
   }
   if (reused && onRefresh) bar.appendChild(toolbarButton('Run a fresh analysis', 'arrow-clockwise', onRefresh));
   return bar;
@@ -759,9 +779,11 @@ function renderAnalysis(data, url, ref = {}, { moveFocus = false } = {}) {
     resultDiv.appendChild(renderCheckSection('GEO/AEO checks (AI search readiness)', data.geo));
   }
   if (!isPartial) resultDiv.appendChild(renderRecommendations(data.recommendations));
+  resultDiv.prepend(printMeta(ref.reportId, data.analyzedAt));
   resultDiv.prepend(reportToolbar(ref.reportId, {
     analyzedAt: data.analyzedAt,
     reused: ref.cached,
+    expiresAt: ref.expiresAt,
     onRefresh: () => { forceRefresh = true; form.requestSubmit(); },
   }));
 
@@ -803,7 +825,10 @@ form.addEventListener('submit', async function (event) {
     rememberReport(queueData.reportId);
 
     resultDiv.innerHTML = loadingBlock('Analyzing — this can take a minute or two...', 'Checking performance, SEO, and AI-search readiness.');
-    const data = await pollJob(queueData.jobId, { onProgress: stage => showStage(resultDiv, stage) });
+    const data = await pollJob(queueData.jobId, {
+      onProgress: stage => showStage(resultDiv, stage),
+      onDone: job => { queueData.expiresAt = job.expiresAt; },
+    });
     rememberRecentUrl(url);
     renderQuickPicks();
 
@@ -929,7 +954,8 @@ function renderCompare(data, ref = {}, { moveFocus = false } = {}) {
     summary.innerHTML = `<h3>${icon('chats-circle')}AI comparison</h3><div class="markdown">${renderMarkdown(data.summary)}</div>`;
     compareResultDiv.appendChild(summary);
   }
-  compareResultDiv.prepend(reportToolbar(ref.reportId));
+  compareResultDiv.prepend(printMeta(ref.reportId, null));
+  compareResultDiv.prepend(reportToolbar(ref.reportId, { expiresAt: ref.expiresAt }));
 
   const heading = document.createElement('h2');
   heading.className = 'sr-only sr-heading';
@@ -961,7 +987,10 @@ compareForm.addEventListener('submit', async function (event) {
 
     rememberReport(queueData.reportId);
     compareResultDiv.innerHTML = loadingBlock('Analyzing all sites — this can take a few minutes...', 'Each site gets a full analysis before the AI comparison is written.');
-    const data = await pollJob(queueData.jobId, { onProgress: stage => showStage(compareResultDiv, stage) });
+    const data = await pollJob(queueData.jobId, {
+      onProgress: stage => showStage(compareResultDiv, stage),
+      onDone: job => { queueData.expiresAt = job.expiresAt; },
+    });
 
     renderCompare(data, queueData, { moveFocus: true });
   } catch (error) {

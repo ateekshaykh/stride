@@ -226,12 +226,29 @@ def add_job(app_ctx, days_old, status='done'):
 
 
 def test_old_jobs_are_pruned_and_recent_ones_kept(app_ctx):
-    add_job(app_ctx, days_old=30)
+    add_job(app_ctx, days_old=60)                      # a finished report past its retention
     add_job(app_ctx, days_old=8, status='running')     # a long-dead "running" job is also leftover
+    add_job(app_ctx, days_old=8, status='error')
     recent = add_job(app_ctx, days_old=2)
     removed = app_ctx._prune_old_data()
-    assert removed['jobs'] == 2
+    assert removed['jobs'] == 3
     assert [j.id for j in app_ctx.Job.query.all()] == [recent.id]
+
+
+def test_finished_reports_outlive_failed_and_stuck_jobs(app_ctx):
+    report = add_job(app_ctx, days_old=20)             # past the 7 days of a failed job, inside the 30 of a report
+    add_job(app_ctx, days_old=20, status='error')
+    add_job(app_ctx, days_old=20, status='running')
+    app_ctx._prune_old_data()
+    assert [j.id for j in app_ctx.Job.query.all()] == [report.id]
+
+
+def test_report_retention_is_its_own_setting(app_ctx, monkeypatch):
+    monkeypatch.setattr(app_ctx, 'REPORT_RETENTION_DAYS', 90)
+    kept = add_job(app_ctx, days_old=60)
+    add_job(app_ctx, days_old=100)
+    app_ctx._prune_old_data()
+    assert [j.id for j in app_ctx.Job.query.all()] == [kept.id]
 
 
 def test_old_analyses_are_pruned_together_with_their_details(app_ctx):
@@ -253,13 +270,13 @@ def test_retention_boundary(app_ctx, monkeypatch):
     assert [w.id for w in app_ctx.Website.query.all()] == [just_inside.id]
 
 
-@pytest.mark.parametrize('setting', ['JOB_RETENTION_DAYS', 'WEBSITE_RETENTION_DAYS'])
+@pytest.mark.parametrize('setting', ['JOB_RETENTION_DAYS', 'REPORT_RETENTION_DAYS', 'WEBSITE_RETENTION_DAYS'])
 def test_zero_days_keeps_that_data_forever(app_ctx, monkeypatch, setting):
     monkeypatch.setattr(app_ctx, setting, 0)
-    add_job(app_ctx, days_old=3650)
+    add_job(app_ctx, days_old=3650, status='error' if setting == 'JOB_RETENTION_DAYS' else 'done')
     add_analysis(app_ctx, days_old=3650)
     removed = app_ctx._prune_old_data()
-    if setting == 'JOB_RETENTION_DAYS':
+    if setting != 'WEBSITE_RETENTION_DAYS':
         assert removed['jobs'] == 0 and app_ctx.Job.query.count() == 1
     else:
         assert removed['analyses'] == 0 and app_ctx.Website.query.count() == 1

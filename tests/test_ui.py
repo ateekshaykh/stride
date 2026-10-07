@@ -633,3 +633,100 @@ def test_copying_the_link_is_announced(page):
 def test_the_page_has_one_main_landmark_and_one_h1(page):
     assert page.locator('main').count() == 1 and page.locator('h1').count() == 1
     assert page.get_attribute('html', 'lang')
+
+
+# ---- printing and saving as PDF
+
+BIG_REPORT = {**FULL_RESULT, 'url': 'https://example.com',
+              'seo': {'score': 82, 'checks': [check('fail', f'SEO fail {i}', 'Detail text that goes on. ' * 3) for i in range(3)]
+                      + [check('warn', f'SEO warn {i}', 'Detail text. ' * 5) for i in range(4)]
+                      + [check('pass', f'SEO pass {i}', 'All good here.') for i in range(8)]},
+              'geo': {'score': 64, 'checks': [check('pass', f'GEO pass {i}', 'Fine.') for i in range(6)]},
+              'recommendations': [{'priority': i, 'issue': f'Issue number {i}', 'impact': 'Impact text ' * 6,
+                                   'fix': 'Fix text ' * 8} for i in range(1, 7)]}
+
+
+def pdf_text(page):
+    import io
+    from pypdf import PdfReader
+    reader = PdfReader(io.BytesIO(page.pdf(format='A4')))  # backgrounds off, as in a browser's default print
+    return reader, '\n'.join(p.extract_text() for p in reader.pages)
+
+
+@pytest.mark.parametrize('scheme', ['light', 'dark'])
+def test_printed_results_are_readable_whatever_the_screen_theme(page, scheme):
+    """Browsers print without backgrounds, so the dark screen design must switch to dark-on-white."""
+    run_analysis(page, BIG_REPORT)
+    page.emulate_media(media='print', color_scheme=scheme)
+    assert violations(page) == []  # includes colour contrast of every visible piece of text
+
+
+def test_print_hides_the_controls_and_keeps_the_report(page):
+    stub_queue(page)
+    submit_analysis(page)
+    page.emulate_media(media='print')
+    for hidden in ('.tabs', '#myForm', '.report-toolbar', '.feature-strip', '.quick-picks'):
+        assert not page.is_visible(hidden), hidden
+    assert page.is_visible('.result-summary') and page.is_visible('.print-only')
+
+
+def test_print_states_when_and_where_the_report_came_from(page):
+    stub_queue(page)
+    submit_analysis(page)
+    meta = page.evaluate("document.querySelector('.print-only').textContent")  # hidden on screen, so read it directly
+    assert meta.startswith('Printed ') and meta.endswith('/r/abc123')
+
+
+def test_closed_check_groups_are_still_on_paper(page):
+    run_analysis(page, BIG_REPORT)
+    assert page.locator('#result details.check-group-pass').first.get_attribute('open') is None  # closed on screen
+    page.emulate_media(media='print')
+    assert page.locator('#result .check-group-pass .check-card').first.is_visible()
+
+
+def test_the_pdf_contains_the_whole_report_and_none_of_the_controls(page):
+    run_analysis(page, BIG_REPORT)
+    reader, text = pdf_text(page)
+    for expected in ('https://example.com', 'Needs work', 'Needs attention', 'SEO fail 0', 'SEO pass 7',
+                     'GEO pass 5', 'Issue number 6', 'Time to first byte'.upper(), 'Printed '):
+        assert expected in text, expected
+    for control in ('Copy link', 'Download JSON', 'Save as PDF', 'Sign out', 'Classic SEO checks', 'Ask AI'):
+        assert control not in text, control
+    assert 1 <= len(reader.pages) <= 4
+
+
+def test_the_pdf_never_cuts_a_check_card_across_pages(page):
+    run_analysis(page, BIG_REPORT)
+    reader, _ = pdf_text(page)
+    for number, pdf_page in enumerate(reader.pages, start=1):
+        text = pdf_page.extract_text()
+        # every card's label and its detail line land on the same page
+        for label in ('SEO fail 0', 'SEO warn 0', 'SEO pass 0'):
+            if label in text:
+                assert {'SEO fail 0': 'Detail text that goes on.', 'SEO warn 0': 'Detail text.',
+                        'SEO pass 0': 'All good here.'}[label] in text, f'{label} was split from its detail (page {number})'
+
+
+def test_the_compare_pdf_keeps_badge_labels_whole_and_hides_the_instructions(page):
+    run_compare(page, [entry('https://a.example', 90, 40), entry('https://b.example', 70, 80),
+                       {'url': LONG_URL, 'error': 'The site did not respond in time.'}], summary='- one\n- two')
+    _, text = pdf_text(page)
+    assert 'PAGESPEED' in text.upper().replace(' ', '') and 'PAGES PEED' not in text.upper()
+    assert 'Enter 2-4 URLs' not in text
+    assert 'https://a.example' in text and 'AI comparison' in text
+
+
+def test_a_shared_link_shows_how_long_it_will_work(page, base_url):
+    stub_json(page, '**/reports/abc123', {'jobId': 1, 'reportId': 'abc123', 'type': 'analyze', 'status': 'done',
+                                          'expiresAt': '2026-11-06T10:00:00', 'result': {**FULL_RESULT, 'url': 'https://x.example'}})
+    page.goto(f'{base_url}/r/abc123')
+    page.wait_for_selector('#result .result-summary')
+    assert 'This link works until' in page.inner_text('.report-toolbar') and '2026' in page.inner_text('.report-toolbar')
+
+
+def test_a_fresh_analysis_also_shows_the_expiry(page):
+    stub_json(page, '**/analyze', {'jobId': 1, 'reportId': 'abc123', 'status': 'queued'}, 202)
+    stub_json(page, '**/jobs/1', {'jobId': 1, 'status': 'done', 'expiresAt': '2026-11-06T10:00:00', 'result': FULL_RESULT})
+    submit_analysis(page)
+    assert 'This link works until' in page.inner_text('.report-toolbar')
+

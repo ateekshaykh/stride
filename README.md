@@ -115,13 +115,21 @@ person using one may still find rough edges.
 
 - Every analysis and comparison lives at `/r/<id>` (the address changes as soon as one starts), so
   reloading mid-run picks it back up and the link can be sent to someone else. The id is random,
-  but anyone who has the link can open it, and there is no login. Reports are deleted after
-  `JOB_RETENTION_DAYS` (7 by default); history rows link to their full report until then.
+  but anyone who has the link can open it, and there is no login. A finished report is kept
+  `REPORT_RETENTION_DAYS` (30 by default, 0 keeps it forever) and the page says when its link stops
+  working; history rows link to their full report until then, while the scores stay for
+  `WEBSITE_RETENTION_DAYS` (180). Failed and stuck jobs are cleared after `JOB_RETENTION_DAYS` (7).
+  Each report stores its full result (roughly tens of KB), so a long retention on a busy install
+  makes the database grow accordingly.
 - A report can be saved as JSON (**Download JSON**) or as PDF (**Save as PDF** opens the browser's
-  print dialog; choose "Save as PDF").
+  print dialog; choose "Save as PDF"). Printing uses its own light layout, since browsers leave out
+  the dark background: controls are hidden, every check group is open, cards are not split across
+  pages, and the top of the page says when it was printed and where the live version is.
 - Analyzing the same URL again within `ANALYSIS_CACHE_MINUTES` (10 by default, 0 turns it off)
   shows the earlier result instead of repeating the work, and does not count against the rate
-  limit. **Run a fresh analysis** forces a new one.
+  limit. **Run a fresh analysis** forces a new one. Only a complete analysis is reused: one where the
+  site blocked our scanner (a partial result), or where PageSpeed failed, is run again, because the
+  next try may come out whole.
 - Score-drop webhooks are retried (after 2s, then 10s) on connection errors, 5xx and 429. If
   `ALERT_WEBHOOK_SECRET` is set they are signed: `X-WPA-Signature: sha256=<hex>` is the
   HMAC-SHA256 of `<X-WPA-Timestamp>.<raw request body>`; reject old timestamps to stop replays.

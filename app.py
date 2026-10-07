@@ -61,7 +61,8 @@ TRACK_LIMIT_PER_HOUR = _env_int('TRACK_LIMIT_PER_HOUR', 20)
 MAX_PENDING_JOBS = _env_int('MAX_PENDING_JOBS', 10)
 MAX_TRACKED_URLS = _env_int('MAX_TRACKED_URLS', 25)
 PENDING_JOB_WINDOW = timedelta(minutes=15)  # older "running" jobs are leftovers from a restart
-JOB_RETENTION_DAYS = _env_int('JOB_RETENTION_DAYS', 7)            # finished jobs hold full result JSON
+JOB_RETENTION_DAYS = _env_int('JOB_RETENTION_DAYS', 7)            # failed and stuck jobs; 0 keeps them forever
+REPORT_RETENTION_DAYS = _env_int('REPORT_RETENTION_DAYS', 30)     # finished reports (the /r/<id> links); 0 keeps forever
 WEBSITE_RETENTION_DAYS = _env_int('WEBSITE_RETENTION_DAYS', 180)   # analysis history rows; 0 keeps forever
 ANALYSIS_CACHE_MINUTES = _env_int('ANALYSIS_CACHE_MINUTES', 10)  # reuse a finished analysis of the same URL; 0 turns it off
 COMPARE_PARALLELISM = _env_int('COMPARE_PARALLELISM', 2)  # sites a Compare analyzes at once (each may open a Chromium)
@@ -265,13 +266,20 @@ def _make_tracked_urls_unique_per_user(engine):
 
 
 def _prune_old_data(now=None):
-    """Deletes finished jobs and very old analysis history so the database cannot grow forever.
-    Returns how many rows of each kind were removed. A retention of 0 days keeps that data."""
+    """Deletes old jobs and very old analysis history so the database cannot grow forever.
+    Finished reports (the shareable links, each holding a full result) are kept REPORT_RETENTION_DAYS;
+    failed and stuck jobs only JOB_RETENTION_DAYS. Returns how many rows of each kind were removed.
+    A retention of 0 days keeps that data."""
     now = now or _utcnow()
     removed = {'jobs': 0, 'analyses': 0}
     if JOB_RETENTION_DAYS > 0:
         cutoff = now - timedelta(days=JOB_RETENTION_DAYS)
-        removed['jobs'] = Job.query.filter(Job.created_at < cutoff).delete(synchronize_session=False)
+        removed['jobs'] += (Job.query.filter(Job.created_at < cutoff, Job.status != 'done')
+                            .delete(synchronize_session=False))
+    if REPORT_RETENTION_DAYS > 0:
+        cutoff = now - timedelta(days=REPORT_RETENTION_DAYS)
+        removed['jobs'] += (Job.query.filter(Job.created_at < cutoff, Job.status == 'done')
+                            .delete(synchronize_session=False))
     if WEBSITE_RETENTION_DAYS > 0:
         cutoff = now - timedelta(days=WEBSITE_RETENTION_DAYS)
         old_ids = db.session.query(Website.id).filter(Website.created_at < cutoff)
@@ -729,15 +737,32 @@ def _job_ref(job):
     return {'jobId': job.id, 'reportId': job.public_id, 'status': job.status}
 
 
+def _is_complete(result):
+    """Whether an analysis is worth showing again instead of re-running. A partial result (the site
+    blocked our scanner) or one where PageSpeed failed might come out whole on the next try, so those
+    are never reused."""
+    if result.get('partial'):
+        return False
+    pagespeed = result.get('pagespeed')
+    return not (isinstance(pagespeed, dict) and pagespeed.get('error'))
+
+
 def _recent_analysis(url):
-    """A finished analysis of this exact URL from the last few minutes, if there is one."""
+    """A complete analysis of this exact URL from the last few minutes, if there is one."""
     if ANALYSIS_CACHE_MINUTES <= 0:
         return None
     cutoff = _utcnow() - timedelta(minutes=ANALYSIS_CACHE_MINUTES)
-    return (Job.query
-            .filter(Job.job_type == 'analyze', Job.url == url, Job.status == 'done', Job.finished_at > cutoff,
-                    Job.user_id == _current_user_id())
-            .order_by(Job.id.desc()).first())
+    candidates = (Job.query
+                  .filter(Job.job_type == 'analyze', Job.url == url, Job.status == 'done', Job.finished_at > cutoff,
+                          Job.user_id == _current_user_id())
+                  .order_by(Job.id.desc()).limit(5).all())
+    for job in candidates:
+        try:
+            if _is_complete(json.loads(job.result_data or '{}')):
+                return job
+        except ValueError:
+            continue
+    return None
 
 
 @app.route('/analyze', methods=['POST'])
@@ -790,6 +815,8 @@ def _job_payload(job):
         response['stage'] = job.stage
     if job.status == 'done':
         response['result'] = json.loads(job.result_data)
+        if REPORT_RETENTION_DAYS > 0:  # when the link stops working, so the page can say so
+            response['expiresAt'] = ((job.created_at or _utcnow()) + timedelta(days=REPORT_RETENTION_DAYS)).isoformat()
     elif job.status == 'error':
         response['error'] = job.error
     return response

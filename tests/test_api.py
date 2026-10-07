@@ -426,3 +426,48 @@ def test_a_full_analysis_remembers_which_report_it_came_from(app_ctx, monkeypatc
     job = app_ctx._new_job('analyze', PUBLIC)
     app_ctx._run_analyze_job(job.id, PUBLIC)
     assert app_ctx.Website.query.filter_by(url=PUBLIC).one().report_id == job.public_id
+
+
+# ---- only a complete analysis is reused
+
+def test_a_partial_analysis_is_never_reused(client, app_ctx):
+    finished_job(app_ctx, minutes_ago=1, result={'url': PUBLIC, 'partial': {'message': 'blocked'}})
+    assert post(client, '/analyze', {'param_name': PUBLIC}).status_code == 202  # a fresh run, not the stale partial
+
+
+def test_an_analysis_where_pagespeed_failed_is_not_reused(client, app_ctx):
+    finished_job(app_ctx, minutes_ago=1, result={'url': PUBLIC, 'pagespeed': {'error': 'quota exceeded'}})
+    assert post(client, '/analyze', {'param_name': PUBLIC}).status_code == 202
+
+
+def test_a_complete_analysis_with_pagespeed_data_is_reused(client, app_ctx):
+    job = finished_job(app_ctx, minutes_ago=1, result={'url': PUBLIC, 'pagespeed': {'performanceScore': 90}})
+    assert post(client, '/analyze', {'param_name': PUBLIC}).get_json()['jobId'] == job.id
+
+
+def test_an_older_complete_analysis_is_used_when_the_latest_was_partial(client, app_ctx):
+    complete = finished_job(app_ctx, minutes_ago=5)
+    finished_job(app_ctx, minutes_ago=1, result={'url': PUBLIC, 'partial': {'message': 'blocked'}})
+    assert post(client, '/analyze', {'param_name': PUBLIC}).get_json()['jobId'] == complete.id
+
+
+def test_a_corrupt_stored_result_is_skipped_not_fatal(client, app_ctx):
+    job = finished_job(app_ctx, minutes_ago=1)
+    job.result_data = '{not json'
+    app_ctx.db.session.commit()
+    assert post(client, '/analyze', {'param_name': PUBLIC}).status_code == 202
+
+
+# ---- when a report's link stops working
+
+def test_a_finished_report_says_when_its_link_expires(client, app_ctx):
+    job = finished_job(app_ctx)
+    body = client.get(f'/reports/{job.public_id}').get_json()
+    expected = job.created_at + timedelta(days=app_ctx.REPORT_RETENTION_DAYS)
+    assert body['expiresAt'] == expected.isoformat()
+
+
+def test_no_expiry_is_shown_when_reports_are_kept_forever(client, app_ctx, monkeypatch):
+    monkeypatch.setattr(app_ctx, 'REPORT_RETENTION_DAYS', 0)
+    job = finished_job(app_ctx)
+    assert 'expiresAt' not in client.get(f'/reports/{job.public_id}').get_json()
