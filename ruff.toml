@@ -1,0 +1,16 @@
+# Python lint. Formatting is left alone on purpose (no big reformat of the existing code).
+line-length = 120
+target-version = "py312"
+extend-exclude = [".claude", "node_modules"]
+
+[lint]
+# E/W: pycodestyle, F: pyflakes (unused imports and names, undefined names), B: likely bugs,
+# I: import order, UP: outdated syntax, SIM: needless complexity, S: security checks.
+select = ["E", "W", "F", "B", "I", "UP", "S"]
+ignore = [
+    "S101",  # assert is how pytest tests are written
+    "E501",  # long lines: the code base keeps comments and strings readable instead of wrapping
+]
+
+[lint.per-file-ignores]
+"tests/*" = ["S104", "S105", "S106", "S108", "S110", "S311", "S603", "S607", "S608", "B011", "E731"]

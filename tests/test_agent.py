@@ -206,7 +206,7 @@ def test_chat_reports_unknown_tools_to_the_model(use_client):
 
 @pytest.mark.parametrize('arguments', ['not json', '', None, '[1,'])
 def test_chat_tolerates_malformed_tool_arguments(use_client, arguments):
-    client = use_client(FakeClient(tool_round(('x', 'list_recent_analyses', arguments)), text('ok')))
+    use_client(FakeClient(tool_round(('x', 'list_recent_analyses', arguments)), text('ok')))
     received = []
     assert agent.answer_question('q', {'list_recent_analyses': lambda **kw: received.append(kw) or []}) == 'ok'
     assert received == [{}]  # bad arguments become "no arguments" instead of crashing the chat

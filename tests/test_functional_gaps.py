@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 import requests
 from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.exc import OperationalError
 
 import performance_analyzer as pa
 from performance_analyzer import SiteBlockedError
@@ -365,7 +366,7 @@ def test_other_database_errors_during_upgrade_are_not_hidden(app_ctx, old_databa
     with old_database.begin() as connection:
         connection.execute(text('DROP TABLE job'))
         connection.execute(text('CREATE VIEW job AS SELECT 1 AS id'))   # a view cannot be altered
-    with pytest.raises(Exception):
+    with pytest.raises(OperationalError):
         app_ctx._add_missing_columns(old_database)
 
 

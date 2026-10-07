@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
 
 import manage
 
@@ -198,8 +199,6 @@ def two_users(client, app_ctx):
     a_client, b_client = new_client(app_ctx), new_client(app_ctx)
     sign_in(a_client)
     sign_in(b_client, 'bob@example.com')
-    for c in (a_client, b_client):  # background work is recorded instead of run
-        pass
     return alice, bob, a_client, b_client
 
 
@@ -393,7 +392,7 @@ def test_old_tracked_url_table_is_rebuilt_to_allow_the_same_url_per_user(app_ctx
             (7, 'https://old.example', 'weekly', None)]
         for owner in (1, 2):  # now two accounts can track the same site
             conn.execute(text(f"INSERT INTO tracked_url (url, frequency, user_id) VALUES ('https://x.example', 'daily', {owner})"))
-        with pytest.raises(Exception):
+        with pytest.raises(IntegrityError):
             conn.execute(text("INSERT INTO tracked_url (url, frequency, user_id) VALUES ('https://x.example', 'daily', 1)"))
     app_ctx._make_tracked_urls_unique_per_user(engine)  # already rebuilt: a no-op
 

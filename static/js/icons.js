@@ -15,7 +15,7 @@ const ICON_PATHS = {
 // Returns an inline SVG string for a Phosphor icon. Decorative by default
 // (aria-hidden) since every call site in this app pairs the icon with
 // adjacent visible text.
-function icon(name, { size = 16, className = '' } = {}) {
+export function icon(name, { size = 16, className = '' } = {}) {
   const d = ICON_PATHS[name];
   if (!d) return '';
   return `<svg class="icon${className ? ' ' + className : ''}" viewBox="0 0 256 256" width="${size}" height="${size}" fill="currentColor" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
@@ -23,13 +23,13 @@ function icon(name, { size = 16, className = '' } = {}) {
 
 // A small rotating ring, for in-progress states (button labels, chat bubbles).
 // Decorative: the adjacent text ("Running...", "Thinking...") already says it's loading.
-function spinnerHTML(size = 16) {
+export function spinnerHTML(size = 16) {
   return `<span class="spinner" style="width:${size}px;height:${size}px" aria-hidden="true"></span>`;
 }
 
 // A centered spinner + message, for replacing a whole result/list panel while it loads.
 // role="status" announces the message to screen readers when it's inserted.
-function loadingBlock(text, hint = '') {
+export function loadingBlock(text, hint = '') {
   const hintHtml = hint ? `<span class="loading-hint">${hint}</span>` : '';
   return `<div class="loading-block" role="status">${spinnerHTML(20)}<span class="loading-text"><span>${text}</span>${hintHtml}</span></div>`;
 }

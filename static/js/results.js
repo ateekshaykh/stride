@@ -1,0 +1,219 @@
+import { icon } from './icons.js';
+import { escapeHtml } from './util.js';
+
+// Bright status colors; they are only ever drawn on dark "ink" surfaces.
+function scoreRingColor(score) {
+  if (score == null) return 'var(--score-none)';
+  if (score >= 80) return 'var(--st-good)';
+  if (score >= 50) return 'var(--st-ok)';
+  return 'var(--st-poor)';
+}
+
+export function scoreBadge(label, score, isWinner) {
+  const color = scoreRingColor(score);
+  const value = score == null ? 'N/A' : String(score);
+  const winnerClass = isWinner ? ' score-badge-winner' : '';
+  const labelContent = isWinner
+    ? `${icon('check-circle', { size: 10 })}${escapeHtml(label)}<span class="sr-only"> (highest)</span>`
+    : escapeHtml(label);
+  return `<div class="score-badge${winnerClass}"><div class="score-badge-value" style="color:${color}">${escapeHtml(value)}</div><div class="score-badge-label">${labelContent}</div></div>`;
+}
+
+function buildScoreRing(label, score) {
+  const radius = 42;
+  const circumference = 2 * Math.PI * radius;
+  const pct = score == null ? 0 : Math.max(0, Math.min(100, score));
+  const offset = circumference * (1 - pct / 100);
+  const color = scoreRingColor(score);
+  const displayValue = score == null ? 'N/A' : String(score);
+
+  const wrap = document.createElement('div');
+  wrap.className = 'score-ring-wrap';
+  wrap.innerHTML = `
+    <svg viewBox="0 0 100 100" class="score-ring" role="img" aria-label="${escapeHtml(label)} score: ${escapeHtml(displayValue)}">
+      <circle cx="50" cy="50" r="${radius}" fill="none" class="ring-track" stroke-width="10" />
+      <circle cx="50" cy="50" r="${radius}" fill="none" style="stroke:${color}" stroke-width="10"
+        stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"
+        stroke-linecap="round" transform="rotate(-90 50 50)" />
+      <text x="50" y="57" text-anchor="middle" font-size="24" font-weight="700" class="ring-value">${escapeHtml(displayValue)}</text>
+    </svg>
+    <div class="score-ring-label">${escapeHtml(label)}</div>
+  `;
+  return wrap;
+}
+
+function renderScoreRings(scores) {
+  const row = document.createElement('div');
+  row.className = 'score-rings';
+  row.appendChild(buildScoreRing('SEO', scores.seo));
+  row.appendChild(buildScoreRing('GEO/AEO', scores.geo));
+  row.appendChild(buildScoreRing('PageSpeed', scores.pagespeed));
+  return row;
+}
+
+// Summary card at the top of the Analyze results: URL, an overall average of
+// whichever scores are available, check counts, and the score rings.
+export function renderResultSummary(url, scores, checkGroups) {
+  const present = [scores.seo, scores.geo, scores.pagespeed].filter(s => s != null);
+  const overall = present.length ? Math.round(present.reduce((a, b) => a + b, 0) / present.length) : null;
+  const verdict = overall == null ? '' : overall >= 80 ? 'Good' : overall >= 50 ? 'Needs work' : 'Poor';
+
+  const counts = { fail: 0, warn: 0, pass: 0 };
+  checkGroups.filter(Boolean).forEach(group => {
+    group.checks.forEach(check => { counts[check.status in counts ? check.status : 'warn']++; });
+  });
+
+  const card = document.createElement('div');
+  card.className = 'result-summary';
+
+  const overallHtml = overall == null ? '' :
+    `<span class="overall-pill" style="--overall-color:${scoreRingColor(overall)}"><span class="sr-only">Overall score </span><strong>${overall}</strong><span class="sr-only"> out of 100: </span>${escapeHtml(verdict)}</span>`;
+  const totalChecks = counts.fail + counts.warn + counts.pass;
+  const countsHtml = totalChecks === 0 ? '' : CHECK_STATUS_ORDER.map(status =>
+    `<span class="count-pill count-pill-${status}">${icon(CHECK_STATUS_META[status].icon, { size: 14 })}${counts[status]} ${status === 'fail' ? 'failing' : status === 'warn' ? 'warnings' : 'passing'}</span>`
+  ).join('');
+
+  card.innerHTML = `
+    <div class="result-summary-head">
+      <h2 class="result-summary-url">${escapeHtml(url || 'Results')}</h2>
+      ${overallHtml}
+    </div>
+    ${countsHtml ? `<div class="result-summary-counts">${countsHtml}</div>` : ''}`;
+  // With no score at all (a blocked site with only field data) the rings would be three "N/A"s.
+  if (present.length) card.appendChild(renderScoreRings(scores));
+  return card;
+}
+
+const CHECK_STATUS_META = {
+  fail: { label: 'Needs attention', icon: 'x-circle', openByDefault: true },
+  warn: { label: 'Warnings', icon: 'warning-circle', openByDefault: true },
+  pass: { label: 'Passing', icon: 'check-circle', openByDefault: false },
+};
+const CHECK_STATUS_ORDER = ['fail', 'warn', 'pass'];
+
+function buildCheckCard(check) {
+  const card = document.createElement('div');
+  card.className = `check-card check-card-${check.status}`;
+
+  const iconEl = document.createElement('span');
+  iconEl.className = 'check-icon';
+  iconEl.innerHTML = icon((CHECK_STATUS_META[check.status] || CHECK_STATUS_META.warn).icon, { size: 16 });
+
+  const body = document.createElement('div');
+  body.className = 'check-card-body';
+
+  const label = document.createElement('div');
+  label.className = 'check-card-label';
+  label.textContent = check.label;
+
+  const detail = document.createElement('div');
+  detail.className = 'check-card-detail';
+  detail.textContent = check.detail;
+
+  body.appendChild(label);
+  body.appendChild(detail);
+  card.appendChild(iconEl);
+  card.appendChild(body);
+  return card;
+}
+
+export function renderCheckSection(title, group) {
+  const section = document.createElement('div');
+  section.className = 'seo-section';
+
+  const heading = document.createElement('h3');
+  heading.textContent = title;
+  section.appendChild(heading);
+
+  const byStatus = { fail: [], warn: [], pass: [] };
+  group.checks.forEach(check => {
+    (byStatus[check.status] || byStatus.warn).push(check);
+  });
+
+  CHECK_STATUS_ORDER.forEach(status => {
+    const checks = byStatus[status];
+    if (checks.length === 0) return;
+
+    const meta = CHECK_STATUS_META[status];
+    const details = document.createElement('details');
+    details.className = `check-group check-group-${status}`;
+    details.open = meta.openByDefault;
+
+    const summary = document.createElement('summary');
+    summary.innerHTML = `${icon(meta.icon, { size: 15 })}${escapeHtml(meta.label)}<span class="check-count">${checks.length}<span class="sr-only"> ${checks.length === 1 ? 'check' : 'checks'}</span></span>`;
+    details.appendChild(summary);
+
+    const cardsWrap = document.createElement('div');
+    cardsWrap.className = 'check-cards';
+    checks.forEach(check => cardsWrap.appendChild(buildCheckCard(check)));
+    details.appendChild(cardsWrap);
+
+    section.appendChild(details);
+  });
+
+  return section;
+}
+
+export function renderRecommendations(recommendations) {
+  const section = document.createElement('div');
+  section.className = 'recommendations';
+
+  const heading = document.createElement('h3');
+  heading.textContent = 'AI recommendations';
+  section.appendChild(heading);
+
+  if (!recommendations || recommendations.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-state';
+    empty.textContent = 'No recommendations (either everything passed, or the AI agent is not configured — set OPENAI_API_KEY).';
+    section.appendChild(empty);
+    return section;
+  }
+
+  recommendations
+    .slice()
+    .sort((a, b) => (a.priority || 0) - (b.priority || 0))
+    .forEach(rec => {
+      const item = document.createElement('div');
+      item.className = 'recommendation';
+
+      const badge = document.createElement('span');
+      badge.className = 'rec-priority';
+      badge.innerHTML = `<span class="sr-only">Priority </span>${escapeHtml(String(rec.priority))}`;
+
+      const body = document.createElement('div');
+      body.className = 'rec-body';
+      body.innerHTML = `
+        <p class="rec-issue">${escapeHtml(rec.issue || '')}</p>
+        <p class="rec-impact">${escapeHtml(rec.impact || '')}</p>
+        <p class="fix"><span class="fix-label">Fix</span><span class="sr-only">: </span>${escapeHtml(rec.fix || '')}</p>`;
+
+      item.appendChild(badge);
+      item.appendChild(body);
+      section.appendChild(item);
+    });
+
+  return section;
+}
+
+// Google's published Core Web Vitals thresholds: [good up to, needs-improvement up to].
+const VITAL_THRESHOLDS = { lcp: [2500, 4000], cls: [0.1, 0.25], inp: [200, 500] };
+
+export function vitalStatus(kind, value) {
+  if (value == null) return '';
+  const [good, ok] = VITAL_THRESHOLDS[kind];
+  return value <= good ? 'good' : value <= ok ? 'ok' : 'poor';
+}
+
+// Values longer than this (e.g. a long Cache-Control header) get a full-width tile.
+const STAT_TILE_WIDE_THRESHOLD = 20;
+
+export function statTile(label, value, status = '') {
+  const statusClass = (status ? ` stat-tile-${status}` : '') +
+    (String(value).length > STAT_TILE_WIDE_THRESHOLD ? ' stat-tile-wide' : '');
+  return `<div class="stat-tile${statusClass}"><div class="stat-tile-label">${escapeHtml(label)}</div><div class="stat-tile-value">${escapeHtml(String(value))}</div></div>`;
+}
+
+export function statGroup(title, tiles) {
+  return `<div class="stat-group"><h3 class="stat-group-title">${escapeHtml(title)}</h3><div class="stat-grid">${tiles.join('')}</div></div>`;
+}

@@ -26,5 +26,6 @@ def test_every_text_file_is_valid_utf8():
 
 
 def test_no_replacement_characters_in_the_page_or_its_scripts():
-    for name in ('static/js/main.js', 'static/js/icons.js', 'templates/index.html', 'templates/login.html'):
-        assert '�' not in (ROOT / name).read_text(encoding='utf-8'), name
+    names = [str(p.relative_to(ROOT)) for p in (ROOT / 'static' / 'js').glob('*.js')]
+    for name in names + ['templates/index.html', 'templates/login.html']:
+        assert '\ufffd' not in (ROOT / name).read_text(encoding='utf-8'), name

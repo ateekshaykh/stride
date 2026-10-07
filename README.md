@@ -54,6 +54,16 @@ pytest
 
 The default run is offline and takes about 20 seconds. See [tests/README.md](tests/README.md).
 
+### Lint
+
+```bash
+ruff check .          # Python: unused imports and names, likely bugs, import order, security checks
+npm ci && npm run lint    # JavaScript (ESLint); needs Node, used for development only
+```
+
+CI runs both on every push. The app itself has no JavaScript build step and no `node_modules` at runtime.
+There is no static type checking: the code is not annotated, so a checker would mostly report noise.
+
 ## Running it somewhere other than your own computer
 
 The built-in server is Flask's development server and is meant for local use. Before exposing the
@@ -184,7 +194,9 @@ its own `wsgi:app` (for example several `waitress-serve` instances behind a load
 | `pagespeed_insights.py` | Google PageSpeed Insights client |
 | `agent.py` | Recommendations, comparison and the tool-calling chat |
 | `url_safety.py`, `rate_limit.py` | SSRF protection and abuse limits |
-| `templates/`, `static/` | The single-page front end |
+| `templates/` | The pages: `index.html` (the app, with its styles), `login.html`, `account.html` |
+| `static/js/*.js` | The page's behaviour as ES modules: `main.js` is the entry point; `core.js` (tabs, sign-in redirect), `util.js`, `markdown.js`, `charts.js`, `results.js` (score rings, checks, recommendations), `reports.js` (polling, share toolbar, print), `analyze.js`, `chat.js`, `compare.js`, `dashboard.js` (tracked URLs and history), `shared.js` (opening a `/r/<id>` link) |
+| `manage.py`, `wsgi.py` | Account commands and the production entry point |
 
 [AI_AGENT_ROADMAP.md](AI_AGENT_ROADMAP.md) holds the original plan for the AI agent. It was written early on,
 so its "current state" section describes an older version of the code.

@@ -78,7 +78,7 @@ def run_analysis(page, result=FULL_RESULT):
 # ---- markdown renderer
 
 def render(page, text):
-    return page.evaluate('text => renderMarkdown(text)', text)
+    return page.evaluate("async text => (await import('/static/js/markdown.js')).renderMarkdown(text)", text)
 
 
 def test_markdown_escapes_html(page):
@@ -101,7 +101,7 @@ def test_markdown_lists_headings_and_paragraphs(page):
 # ---- history chart
 
 def chart_labels(page, rows):
-    return page.evaluate("""rows => [...renderHistoryChart(rows).querySelectorAll('text')]
+    return page.evaluate("""async rows => [...(await import('/static/js/charts.js')).renderHistoryChart(rows).querySelectorAll('text')]
         .filter(t => t.getAttribute('y') > 185).map(t => t.textContent)""", rows)
 
 
@@ -114,12 +114,13 @@ def test_chart_labels_use_times_when_all_runs_share_a_day(page):
 def test_chart_labels_are_never_repeated_back_to_back(page):
     rows = [{'analyzedAt': f'2026-03-0{d}T12:00:00', 'seoScore': 60} for d in (1, 1, 1, 2, 2, 2, 3)]
     labels = chart_labels(page, rows)
-    assert all(a != b for a, b in zip(labels, labels[1:]))
+    assert all(a != b for a, b in zip(labels, labels[1:], strict=False))
 
 
 def test_chart_breaks_the_line_where_a_score_is_missing(page):
     rows = [{'analyzedAt': f'2026-03-0{d}T12:00:00', 'seoScore': 70 if d != 2 else None} for d in (1, 2, 3)]
-    path = page.evaluate("rows => renderHistoryChart(rows).querySelector('path').getAttribute('d')", rows)
+    path = page.evaluate("""async rows => (await import('/static/js/charts.js')).renderHistoryChart(rows)
+        .querySelector('path').getAttribute('d')""", rows)
     assert path.count('M') == 2 and 'L' not in path
 
 
@@ -158,6 +159,7 @@ def test_polling_shows_progress_then_finishes(page):
     page.route('**/jobs/1', lambda route: route.fulfill(
         content_type='application/json', body=json.dumps(next(answers))))
     seen = page.evaluate("""async () => {
+        const { pollJob } = await import('/static/js/reports.js');
         const stages = [];
         const result = await pollJob(1, { intervalMs: 10, onProgress: s => stages.push(s) });
         return { stages, result };
@@ -168,6 +170,7 @@ def test_polling_shows_progress_then_finishes(page):
 def test_polling_gives_up_only_when_progress_stalls(page):
     stub_json(page, '**/jobs/1', {'jobId': 1, 'status': 'running', 'stage': 'Stuck'})
     message = page.evaluate("""async () => {
+        const { pollJob } = await import('/static/js/reports.js');
         try { await pollJob(1, { intervalMs: 10, stallMs: 150 }); } catch (e) { return e.message; }
     }""")
     assert 'stopped making progress' in message
@@ -184,7 +187,7 @@ def test_polling_keeps_going_while_the_stage_keeps_changing(page):
 
     page.route('**/jobs/1', respond)
     # 12 polls at ~30ms is longer than stallMs, but the stage changes every poll.
-    assert page.evaluate('() => pollJob(1, { intervalMs: 30, stallMs: 200 })') == 'finished'
+    assert page.evaluate("async () => (await import('/static/js/reports.js')).pollJob(1, { intervalMs: 30, stallMs: 200 })") == 'finished'
 
 
 # ---- compare
@@ -486,6 +489,7 @@ def test_an_expired_login_sends_the_user_to_sign_in(page, locked_server):
     page.goto(locked_server + '/login')
     sign_in_through_the_form(page)
     page.wait_for_selector('#tab-analyze')
+    page.wait_for_load_state('networkidle')  # the page's own startup requests refresh the session cookie
     page.context.clear_cookies()
     page.fill('#param', 'https://example.com')
     page.click('#myForm button[type=submit]')
@@ -648,6 +652,7 @@ BIG_REPORT = {**FULL_RESULT, 'url': 'https://example.com',
 
 def pdf_text(page):
     import io
+
     from pypdf import PdfReader
     reader = PdfReader(io.BytesIO(page.pdf(format='A4')))  # backgrounds off, as in a browser's default print
     return reader, '\n'.join(p.extract_text() for p in reader.pages)

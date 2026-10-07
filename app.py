@@ -7,18 +7,19 @@ import sqlite3
 import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 import requests
 from apscheduler.schedulers.background import BackgroundScheduler
 from dotenv import load_dotenv
 from flask import Flask, Response, has_request_context, jsonify, redirect, render_template, request, session
-from werkzeug.exceptions import HTTPException
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import event, inspect as sa_inspect, or_, text
+from sqlalchemy import event, or_, text
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError, OperationalError
+from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -115,7 +116,7 @@ SCORE_DROP_THRESHOLD = 5
 
 
 def _utcnow():
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class Website(db.Model):
@@ -261,7 +262,8 @@ def _make_tracked_urls_unique_per_user(engine):
         connection.execute(text('ALTER TABLE tracked_url RENAME TO tracked_url_old'))
         TrackedUrl.__table__.create(connection)
         shared = ', '.join(c.name for c in TrackedUrl.__table__.columns if c.name in old_columns)
-        connection.execute(text(f'INSERT INTO tracked_url ({shared}) SELECT {shared} FROM tracked_url_old'))
+        # `shared` is column names taken from the model, never user input.
+        connection.execute(text(f'INSERT INTO tracked_url ({shared}) SELECT {shared} FROM tracked_url_old'))  # noqa: S608
         connection.execute(text('DROP TABLE tracked_url_old'))
 
 
@@ -619,6 +621,12 @@ def _run_analyze_job(job_id, url):
         db.session.commit()
 
 
+def _saving_progress(label, show_progress):
+    """A progress callback that names the site being saved. A function of its own so each call gets
+    its own label (a closure inside the loop would see only the last one)."""
+    return lambda stage: show_progress(f'{label}: {stage}')
+
+
 def _analyze_sites(job, urls):
     """Analyzes the sites a few at a time and returns one entry per URL, in the order given.
 
@@ -666,9 +674,9 @@ def _analyze_sites(job, urls):
                     results[index] = {'url': url, 'error': _friendly_error(outcome)}
                     continue
                 if not outcome.get('partial'):
-                    def saving(stage, label=f'Site {index + 1} of {len(urls)} ({urlsplit(url).hostname})'):
-                        show_progress(f'{label}: {stage}')
-                    _website, recommendations = _persist_analysis(url, outcome, saving, user_id=job.user_id)
+                    label = f'Site {index + 1} of {len(urls)} ({urlsplit(url).hostname})'
+                    _website, recommendations = _persist_analysis(
+                        url, outcome, _saving_progress(label, show_progress), user_id=job.user_id)
                     outcome['recommendations'] = recommendations
                 results[index] = {'url': url, 'result': outcome}
             show_progress()

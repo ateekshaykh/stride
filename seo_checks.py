@@ -68,7 +68,7 @@ def _check_headings(soup):
         return _check('headings', 'Heading hierarchy', WARN, f'{h1_count} <h1> tags (expected 1).')
 
     levels = [int(tag.name[1]) for tag in soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])]
-    for previous, current in zip(levels, levels[1:]):
+    for previous, current in zip(levels, levels[1:], strict=False):
         if current > previous + 1:
             return _check('headings', 'Heading hierarchy', WARN,
                           f'Heading level skips from h{previous} to h{current}.')
@@ -178,7 +178,7 @@ def _check_links(soup, final_url):
     sampled = links[:MAX_LINKS_CHECKED]
     with ThreadPoolExecutor(max_workers=10) as pool:
         results = list(pool.map(_link_is_broken, sampled))
-    broken = [link for link, is_broken in zip(sampled, results) if is_broken]
+    broken = [link for link, is_broken in zip(sampled, results, strict=True) if is_broken]
 
     scope = f'{len(sampled)} of {len(links)} links checked'
     if not broken:

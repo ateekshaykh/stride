@@ -1,0 +1,14 @@
+{
+  "name": "website-performance-analyzer-dev",
+  "private": true,
+  "type": "module",
+  "description": "Development tooling only (JavaScript lint). The app itself has no JavaScript build step.",
+  "scripts": {
+    "lint": "eslint static/js"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "eslint": "^9.0.0",
+    "globals": "^15.0.0"
+  }
+}

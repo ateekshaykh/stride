@@ -78,8 +78,9 @@ def internal_server():
 
 @pytest.fixture(scope='session')
 def appmod():
-    import app as app_module
     from werkzeug.security import generate_password_hash
+
+    import app as app_module
     # Real password hashing is deliberately slow; tests make dozens of accounts, so use a cheap
     # (but still salted and checked the same way) hash here.
     fast = lambda password: generate_password_hash(password, method='pbkdf2:sha256:1')  # noqa: E731

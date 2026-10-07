@@ -8,8 +8,8 @@ from bs4 import BeautifulSoup
 
 import url_safety  # noqa: F401  (installs the connection guard before any fetch)
 from browser_metrics import BrowserNotInstalledError, measure_core_web_vitals
-from pagespeed_insights import get_pagespeed_report, get_partial_report
 from geo_checks import run_geo_checks
+from pagespeed_insights import get_pagespeed_report, get_partial_report
 from seo_checks import run_seo_checks
 
 logger = logging.getLogger(__name__)
@@ -131,7 +131,7 @@ def _report(progress, stage):
         try:
             progress(stage)
         except Exception:
-            pass
+            logger.debug('Progress callback failed', exc_info=True)
 
 
 def _analyze_directly(url, progress=None):

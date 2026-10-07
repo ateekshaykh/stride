@@ -9,6 +9,6 @@ prepare_database()
 start_scheduler()
 
 # A WSGI server is always reachable from beyond this machine, so it needs a password.
-warning = security_warning('0.0.0.0')
+warning = security_warning('0.0.0.0')  # noqa: S104 (a WSGI server is reachable from anywhere)
 if warning:
     app.logger.warning(warning)

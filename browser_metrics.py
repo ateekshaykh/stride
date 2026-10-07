@@ -1,10 +1,13 @@
+import logging
 from urllib.parse import urlsplit
 
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
 from url_safety import host_is_public
+
+logger = logging.getLogger(__name__)
 
 BROWSER_MISSING_HINT = ('The headless browser is not installed, so Core Web Vitals could not be measured. '
                         'Run "playwright install chromium" and restart the app.')
@@ -94,7 +97,8 @@ def measure_core_web_vitals(url):
                 page.wait_for_timeout(200)
                 vitals = page.evaluate('() => window.__vitals')
             except Exception:
-                pass  # keep the pre-click snapshot; INP stays unavailable
+                # keep the pre-click snapshot; INP stays unavailable
+                logger.debug('Click for INP failed for %s', url, exc_info=True)
         finally:
             browser.close()
 

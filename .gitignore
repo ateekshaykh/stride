@@ -3,3 +3,4 @@ instance/
 *.db
 .claude/
 .env
+node_modules/

@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from bs4 import BeautifulSoup
@@ -24,7 +24,7 @@ def words(n, word='word'):
 
 
 def days_ago(n):
-    return (datetime.now(timezone.utc) - timedelta(days=n)).isoformat()
+    return (datetime.now(UTC) - timedelta(days=n)).isoformat()
 
 
 def ld(data):
@@ -229,13 +229,13 @@ def test_page_dates_from_meta_time_tags_and_json_ld():
 
 
 def test_page_dates_drop_unparseable_and_future_dates():
-    future = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    future = (datetime.now(UTC) + timedelta(days=30)).isoformat()
     html = f'<meta name="date" content="garbage"><meta name="date" content="{future}"><time datetime="{days_ago(1)}"></time>'
     assert len(geo_checks._page_dates(soup(html), [])) == 1
 
 
 def test_dates_check():
-    assert status(geo_checks._check_dates([datetime.now(timezone.utc)], None)) == PASS
+    assert status(geo_checks._check_dates([datetime.now(UTC)], None)) == PASS
     plain = geo_checks._check_dates([], None)
     with_header = geo_checks._check_dates([], 'Tue, 05 Mar 2024 10:20:30 GMT')
     assert status(plain) == WARN and 'Last-Modified' not in plain['detail']
@@ -244,18 +244,18 @@ def test_dates_check():
 
 @pytest.mark.parametrize('age,expected', [(10, PASS), (365, PASS), (366, WARN), (730, WARN), (731, FAIL), (3000, FAIL)])
 def test_freshness_thresholds(age, expected):
-    newest = datetime.now(timezone.utc) - timedelta(days=age)
+    newest = datetime.now(UTC) - timedelta(days=age)
     check = geo_checks._check_freshness([newest], None)
     assert status(check) == expected and f'{age} days old' in check['detail']
 
 
 def test_freshness_uses_the_newest_date():
-    dates = [datetime.now(timezone.utc) - timedelta(days=d) for d in (900, 20, 400)]
+    dates = [datetime.now(UTC) - timedelta(days=d) for d in (900, 20, 400)]
     assert status(geo_checks._check_freshness(dates, None)) == PASS
 
 
 def test_freshness_falls_back_to_last_modified_header():
-    recent = (datetime.now(timezone.utc) - timedelta(days=5)).strftime('%a, %d %b %Y %H:%M:%S GMT')
+    recent = (datetime.now(UTC) - timedelta(days=5)).strftime('%a, %d %b %Y %H:%M:%S GMT')
     assert status(geo_checks._check_freshness([], recent)) == PASS
 
 
@@ -347,7 +347,7 @@ def test_missing_llms_txt_costs_half_a_point(site):
 
 
 def test_last_modified_header_feeds_the_date_checks(site):
-    recent = (datetime.now(timezone.utc) - timedelta(days=3)).strftime('%a, %d %b %Y %H:%M:%S GMT')
+    recent = (datetime.now(UTC) - timedelta(days=3)).strftime('%a, %d %b %Y %H:%M:%S GMT')
     result = geo_checks.run_geo_checks(soup('<p>x</p>'), URL, {'Last-Modified': recent}, rendered_words=None)
     by_id = {c['id']: c for c in result['checks']}
     assert by_id['freshness']['status'] == PASS

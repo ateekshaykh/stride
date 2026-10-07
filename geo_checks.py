@@ -1,7 +1,7 @@
 import copy
 import json
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlparse
 from urllib.robotparser import RobotFileParser
@@ -138,7 +138,7 @@ def _parse_date(value):
             parsed = parsedate_to_datetime(value)
         except (TypeError, ValueError):
             return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _page_dates(soup, nodes):
@@ -151,7 +151,7 @@ def _page_dates(soup, nodes):
     for node in nodes:
         values += [node.get('datePublished'), node.get('dateModified')]
 
-    limit = datetime.now(timezone.utc) + timedelta(days=1)
+    limit = datetime.now(UTC) + timedelta(days=1)
     return [d for d in map(_parse_date, values) if d and d <= limit]
 
 
@@ -168,7 +168,7 @@ def _check_freshness(dates, last_modified):
     newest = max(dates) if dates else _parse_date(last_modified)
     if not newest:
         return _check('freshness', 'Content freshness', WARN, 'No date available to judge freshness.')
-    age_days = (datetime.now(timezone.utc) - newest).days
+    age_days = (datetime.now(UTC) - newest).days
     detail = f'Most recent date is {age_days} days old.'
     if age_days <= FRESH_DAYS:
         return _check('freshness', 'Content freshness', PASS, detail)
