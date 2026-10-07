@@ -116,8 +116,10 @@ In Docker: `docker exec -it <container> python manage.py create-user alice@examp
 
 ## Deploying
 
-A `Dockerfile` (based on Playwright's image, so Chromium is included) and a `Procfile` are provided.
-Both serve the app with `waitress` through [wsgi.py](wsgi.py), which also starts the scheduler.
+A `Dockerfile` (based on Playwright's image, so Chromium is included) is provided. It serves the app
+with `waitress` through [wsgi.py](wsgi.py), which also starts the scheduler. Deploy it where you can
+run a container; buildpack hosts such as Heroku are not supported, because they do not ship the
+Chromium browser that Core Web Vitals need (without it the vitals show "unavailable" with a note).
 
 ```bash
 docker build -t website-analyzer .
