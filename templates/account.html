@@ -1,0 +1,20 @@
+{% extends 'auth_base.html' %}
+{% block title %}Account{% endblock %}
+{% block content %}
+    <p>Signed in as <strong>{{ email }}</strong>.</p>
+    {% if message %}<div class="notice" role="status">{{ message }}</div>{% endif %}
+    {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/account/password">
+      <label for="current">Current password</label>
+      <input type="password" id="current" name="current" autocomplete="current-password" required>
+      <label for="new">New password (at least {{ min_length }} characters)</label>
+      <input type="password" id="new" name="new" autocomplete="new-password" minlength="{{ min_length }}" required>
+      <label for="confirm">New password again</label>
+      <input type="password" id="confirm" name="confirm" autocomplete="new-password" minlength="{{ min_length }}" required>
+      <button type="submit">Change password</button>
+    </form>
+    <form method="post" action="/logout">
+      <button type="submit" class="secondary">Sign out</button>
+    </form>
+    <p class="links"><a href="/">Back to the analyzer</a></p>
+{% endblock %}

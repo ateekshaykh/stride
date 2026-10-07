@@ -22,6 +22,7 @@ What is isolated, so a test run is always safe:
 | File | Covers |
 |---|---|
 | `test_ui.py` | Real-Chromium tests of the page's JavaScript (markdown, charts, polling, Compare) and an axe-core WCAG audit; marked `browser` |
+| `test_auth.py` | Accounts: login and throttling, per-account data, password changes, `manage.py`, the shared-report view, cross-site write protection, upgrading an old database |
 | `test_url_safety.py` | SSRF protection: which URLs and addresses are refused, the socket-level guard |
 | `test_rate_limit.py` | The sliding-window limiter |
 | `test_blocked_detection.py` | Detecting block, challenge and empty pages; the partial-result fallback |

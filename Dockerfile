@@ -9,7 +9,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 # The SQLite database lives in /data so it survives container restarts (mount a volume there).
-ENV DATABASE_URL=sqlite:////data/analysis_results.db \
+# REQUIRE_LOGIN keeps the app closed until you create an account:
+#   docker exec -it <container> python manage.py create-user you@example.com
+ENV REQUIRE_LOGIN=1 \
+    DATABASE_URL=sqlite:////data/analysis_results.db \
     PORT=8000
 RUN mkdir /data && chown pwuser:pwuser /data
 VOLUME /data

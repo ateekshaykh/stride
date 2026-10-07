@@ -1,0 +1,14 @@
+{% extends 'auth_base.html' %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+    <p>Sign in to continue.</p>
+    {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/login">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label for="email">Email</label>
+      <input type="email" id="email" name="email" value="{{ email }}" autocomplete="username" autocapitalize="off" spellcheck="false" required {% if not email %}autofocus{% endif %}>
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password" autocomplete="current-password" required {% if email %}autofocus{% endif %}>
+      <button type="submit">Sign in</button>
+    </form>
+{% endblock %}

@@ -623,6 +623,46 @@
       color: var(--accent-text);
     }
 
+    /* A shared report seen without logging in: the report only, no way to start anything. */
+    body[data-viewer] .tabs,
+    body[data-viewer] form,
+    body[data-viewer] .quick-picks,
+    body[data-viewer] .feature-strip,
+    body[data-viewer] .tab-panel:not(.active) {
+      display: none !important;
+    }
+
+    .viewer-note {
+      margin: 8px 0 0;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .viewer-note a {
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+
+    .account-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 12px;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+
+    .account-bar a {
+      color: var(--accent-text);
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    .logout-form {
+      margin: 0;
+    }
+
     .report-toolbar {
       display: flex;
       flex-wrap: wrap;
@@ -665,6 +705,8 @@
 
       .tabs,
       form,
+      .viewer-note,
+      .account-bar,
       .quick-picks,
       .report-toolbar,
       .tab-panel:not(.active) {
@@ -1686,12 +1728,14 @@
     }
   </style>
 </head>
-<body>
+<body{% if viewer %} data-viewer="1"{% endif %}>
   <noscript><p class="noscript-notice">This tool needs JavaScript to run analyses and show results. Please enable it and reload the page.</p></noscript>
   <div class="app-shell">
     <div class="app-header">
       <h1><svg class="icon" viewBox="0 0 256 256" width="26" height="26" fill="currentColor" aria-hidden="true" focusable="false"><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"/></svg>Website Performance Analyzer</h1>
       <p class="tagline">Performance, SEO, and AI-search (GEO/AEO) auditing agent</p>
+      {% if viewer %}<p class="viewer-note">You are viewing a shared report. <a href="/login">Sign in</a> to run your own analyses.</p>{% endif %}
+      {% if user_email and not viewer %}<div class="account-bar"><a href="/account">{{ user_email }}</a><form class="logout-form" method="post" action="/logout"><button type="submit" class="toolbar-btn">Sign out</button></form></div>{% endif %}
     </div>
 
     <nav class="tabs" role="tablist" aria-label="Sections">

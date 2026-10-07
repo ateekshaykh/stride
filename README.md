@@ -61,11 +61,42 @@ app:
   address.
 - Set `ALLOWED_HOSTS` to the hostname(s) the app is served under (comma-separated). Requests with any
   other `Host` header are refused, which blocks DNS-rebinding attacks; `localhost` is always allowed.
-  The app has no login of its own, so put authentication in front of it before sharing it.
+- Create accounts (see [Accounts](#accounts)). With no accounts and `REQUIRE_LOGIN` unset the app is
+  open to anyone who can reach it, who could then spend your API quota and read every report.
+  Set `REQUIRE_LOGIN=1` (the Docker image does) so it stays closed until an account exists, and
+  `COOKIE_SECURE=1` when you serve over https. Set `APP_SECRET_KEY` if you want to control the
+  key that signs sessions; otherwise a random one is generated and kept in the database.
 - Leave `ALLOW_PRIVATE_URLS` unset. By default the server refuses to fetch localhost,
   private-network and cloud-metadata addresses, including through redirects and page resources.
 - Keep debug mode off. It is on by default only when the server listens on localhost.
 - The rate limiter is in memory and per process; use a shared store if you run several workers.
+
+## Accounts
+
+Each person has their own account, and each account sees only its own analyses, history, tracked
+URLs, Compare runs and Ask AI answers. Rate limits are per account. There is no public sign-up;
+you create accounts from the command line:
+
+```bash
+python manage.py create-user alice@example.com   # asks for a password (at least 10 characters)
+python manage.py set-password alice@example.com  # signs that account out everywhere
+python manage.py delete-user alice@example.com   # also deletes everything it owns
+python manage.py list-users
+```
+
+In Docker: `docker exec -it <container> python manage.py create-user alice@example.com`.
+
+- While no account exists the app is open and single-user (handy on localhost). Creating the
+  **first** account makes it the owner of everything saved up to then, and from that moment every
+  page needs a login. Later accounts start empty.
+- People can change their own password from the **Account** page (their email in the header).
+  Changing it signs their other devices out.
+- A shared report link (`/r/<id>`) still opens read-only for anyone who has it, signed in or not.
+- Wrong passwords are limited to 10 per account and 30 per address every 15 minutes
+  (`LOGIN_ATTEMPTS_PER_15_MIN`). Passwords are stored hashed, never in plain text.
+- There is no email, so no "forgot password" link and no email verification; an administrator
+  runs `set-password`. Tracked URLs used to be unique across the whole app; an existing database
+  is migrated automatically so different accounts can track the same site.
 
 ## Reports, sharing and reuse
 
@@ -90,7 +121,8 @@ Both serve the app with `waitress` through [wsgi.py](wsgi.py), which also starts
 
 ```bash
 docker build -t website-analyzer .
-docker run -p 8000:8000 -v analyzer-data:/data --env-file .env   -e ALLOWED_HOSTS=analyzer.example.com website-analyzer
+docker run -d --name analyzer -p 8000:8000 -v analyzer-data:/data --env-file .env   -e ALLOWED_HOSTS=analyzer.example.com website-analyzer
+docker exec -it analyzer python manage.py create-user you@example.com
 ```
 
 Run exactly one process: the job queue, rate limiter and scheduler live in memory, so scale with

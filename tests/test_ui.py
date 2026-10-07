@@ -440,3 +440,81 @@ def test_history_rows_link_to_their_full_report(page):
     page.wait_for_selector('.history-row')
     assert page.locator('.history-row-link').count() == 1
     assert page.get_attribute('.history-row-link', 'href') == '/r/abc123'
+
+
+# ---- login and the read-only shared-report view
+
+EMAIL, PASSWORD = 'alice@example.com', 'correct horse battery'
+
+
+@pytest.fixture
+def locked_server(app_ctx, base_url):
+    app_ctx.create_user(EMAIL, PASSWORD)  # once an account exists, the app needs a login
+    return base_url
+
+
+def sign_in_through_the_form(page, password=PASSWORD):
+    page.fill('#email', EMAIL)
+    page.fill('#password', password)
+    page.click('button[type=submit]')
+
+
+def test_login_page_has_no_axe_violations(page, locked_server):
+    page.goto(f'{locked_server}/login')
+    assert violations(page) == []
+
+
+def test_login_page_has_no_axe_violations_in_dark_mode(page, locked_server):
+    page.emulate_media(color_scheme='dark')
+    page.goto(f'{locked_server}/login')
+    assert violations(page) == []
+
+
+def test_wrong_password_shows_an_alert_and_the_right_one_opens_the_app(page, locked_server):
+    page.goto(locked_server)
+    assert page.url.endswith('/login')
+    sign_in_through_the_form(page, 'wrong')
+    assert 'do not match' in page.inner_text('[role=alert]')
+    assert page.input_value('#email') == EMAIL  # the email is kept so only the password is retyped
+    page.fill('#password', PASSWORD)
+    page.click('button[type=submit]')
+    page.wait_for_selector('#tab-analyze')
+    assert page.is_visible('text=Sign out') and page.is_visible(f'text={EMAIL}')
+
+
+def test_an_expired_login_sends_the_user_to_sign_in(page, locked_server):
+    page.goto(locked_server + '/login')
+    sign_in_through_the_form(page)
+    page.wait_for_selector('#tab-analyze')
+    page.context.clear_cookies()
+    page.fill('#param', 'https://example.com')
+    page.click('#myForm button[type=submit]')
+    page.wait_for_url('**/login?next=*')
+
+
+def test_a_shared_report_shows_only_the_report_to_a_visitor(page, locked_server, app_ctx):
+    job = app_ctx._new_job('analyze', 'https://example.com')
+    job.status = 'done'
+    job.result_data = json.dumps({**FULL_RESULT, 'url': 'https://example.com'})
+    app_ctx.db.session.commit()
+    page.goto(f'{locked_server}/r/{job.public_id}')
+    page.wait_for_selector('#result .result-summary')
+    assert not page.is_visible('.tabs') and not page.is_visible('#myForm')
+    assert page.is_visible('text=Sign in')
+    assert page.is_visible('.report-toolbar')
+    assert violations(page) == []
+
+
+def test_account_page_changes_the_password_and_has_no_axe_violations(page, locked_server):
+    page.goto(locked_server + '/login')
+    sign_in_through_the_form(page)
+    page.click(f'text={EMAIL}')
+    page.wait_for_selector('#current')
+    assert violations(page) == []
+    page.emulate_media(color_scheme='dark')
+    assert violations(page) == []
+    page.fill('#current', PASSWORD)
+    page.fill('#new', 'a much longer passphrase')
+    page.fill('#confirm', 'a much longer passphrase')
+    page.click('text=Change password')
+    assert 'Password changed' in page.inner_text('[role=status]')

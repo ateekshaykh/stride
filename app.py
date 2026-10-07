@@ -12,13 +12,14 @@ from urllib.parse import urlsplit
 import requests
 from apscheduler.schedulers.background import BackgroundScheduler
 from dotenv import load_dotenv
-from flask import Flask, Response, jsonify, render_template, request
+from flask import Flask, Response, has_request_context, jsonify, redirect, render_template, request, session
 from werkzeug.exceptions import HTTPException
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import event, inspect as sa_inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 from werkzeug.middleware.proxy_fix import ProxyFix
+from werkzeug.security import check_password_hash, generate_password_hash
 
 import agent
 import url_safety
@@ -82,6 +83,26 @@ ALLOWED_HOSTS = {'localhost', '127.0.0.1', '::1'} | {
     h.strip().lower() for h in os.environ.get('ALLOWED_HOSTS', '').split(',') if h.strip()
 }
 
+# Accounts. With no accounts and REQUIRE_LOGIN unset the app is open and single-user (fine on
+# localhost); once an account exists, or REQUIRE_LOGIN=1, everything needs a login. Accounts are
+# created from the command line (manage.py). Sessions are signed with APP_SECRET_KEY, or with a
+# random key kept in the database when that is unset.
+REQUIRE_LOGIN = os.environ.get('REQUIRE_LOGIN') == '1'
+LOGIN_ATTEMPTS_PER_15_MIN = _env_int('LOGIN_ATTEMPTS_PER_15_MIN', 10)  # per account; per client IP it is 3x
+MIN_PASSWORD_LENGTH = 10
+SESSION_DAYS = 30
+app.secret_key = os.environ.get('APP_SECRET_KEY') or secrets.token_hex(32)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE='Lax',  # a cross-site page cannot make the browser send the cookie on a POST
+    SESSION_COOKIE_SECURE=os.environ.get('COOKIE_SECURE') == '1',  # set when served over https
+    PERMANENT_SESSION_LIFETIME=timedelta(days=SESSION_DAYS),
+)
+# Reachable without logging in: the login page, static files, and a shared report (read-only).
+PUBLIC_ENDPOINTS = {'login_page', 'login', 'logout', 'static', 'get_report', 'report_page'}
+# Checked against when the email is unknown, so a wrong email takes as long to reject as a wrong password.
+_DUMMY_PASSWORD_HASH = generate_password_hash(secrets.token_hex(8))
+
 limiter = RateLimiter()
 executor = ThreadPoolExecutor(max_workers=2)
 FREQUENCY_DELTAS = {'daily': timedelta(days=1), 'weekly': timedelta(weeks=1)}
@@ -112,6 +133,7 @@ class Website(db.Model):
     pagespeed_field_inp = db.Column(db.Float)
     seo_score = db.Column(db.Integer)
     geo_score = db.Column(db.Integer)
+    user_id = db.Column(db.Integer, index=True)  # the owner; None for data made before accounts existed
     report_id = db.Column(db.String(24))  # the Job report this run came from (that report is pruned sooner)
     created_at = db.Column(db.DateTime, default=_utcnow)
     slow_resources = db.relationship('SlowResource', backref='website', lazy=True)
@@ -145,11 +167,27 @@ class Recommendation(db.Model):
     website_id = db.Column(db.Integer, db.ForeignKey('website.id'), nullable=False)
 
 
+class User(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(255), nullable=False, unique=True)  # stored lowercase
+    password_hash = db.Column(db.String(255), nullable=False)
+    # Stored in the session cookie. A new value (password change) signs every other device out, and it
+    # is random so a deleted account's cookie cannot match a later account that reuses its row id.
+    session_token = db.Column(db.String(64), nullable=False, default=lambda: secrets.token_hex(16))
+    created_at = db.Column(db.DateTime, default=_utcnow)
+
+
+class AppSetting(db.Model):
+    key = db.Column(db.String(50), primary_key=True)
+    value = db.Column(db.Text, nullable=False)
+
+
 class Job(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     job_type = db.Column(db.String(20), nullable=False)  # 'analyze' | 'compare'
     public_id = db.Column(db.String(24), index=True)  # unguessable id used in shareable report links
     url = db.Column(db.String(500))  # the analyzed URL (analyze jobs), used for result reuse
+    user_id = db.Column(db.Integer, index=True)
     status = db.Column(db.String(20), nullable=False, default='queued')  # queued|running|done|error
     result_data = db.Column(db.Text)
     error = db.Column(db.Text)
@@ -160,21 +198,23 @@ class Job(db.Model):
 
 class TrackedUrl(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    url = db.Column(db.String(255), nullable=False, unique=True)
+    url = db.Column(db.String(255), nullable=False)
+    user_id = db.Column(db.Integer, index=True)
     frequency = db.Column(db.String(10), nullable=False)  # 'daily' | 'weekly'
     webhook_url = db.Column(db.String(500))
     last_run_at = db.Column(db.DateTime)
     last_status = db.Column(db.String(20))  # 'ok' | 'blocked' | 'error' (None before the first run)
     last_error = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=_utcnow)
+    __table_args__ = (db.UniqueConstraint('user_id', 'url', name='uq_tracked_user_url'),)
 
 
 # Columns added after the first release. create_all() creates missing tables but never alters
 # existing ones, so databases made by an older version get these added at startup.
 ADDED_COLUMNS = {
-    'website': [('report_id', 'VARCHAR(24)')],
-    'job': [('stage', 'VARCHAR(200)'), ('public_id', 'VARCHAR(24)'), ('url', 'VARCHAR(500)')],
-    'tracked_url': [('last_status', 'VARCHAR(20)'), ('last_error', 'TEXT')],
+    'website': [('report_id', 'VARCHAR(24)'), ('user_id', 'INTEGER')],
+    'job': [('stage', 'VARCHAR(200)'), ('public_id', 'VARCHAR(24)'), ('url', 'VARCHAR(500)'), ('user_id', 'INTEGER')],
+    'tracked_url': [('last_status', 'VARCHAR(20)'), ('last_error', 'TEXT'), ('user_id', 'INTEGER')],
 }
 
 
@@ -196,6 +236,28 @@ def _add_missing_columns(engine):
                 # race has nothing left to do. Any other database error is real.
                 if 'duplicate column' not in str(exc).lower():
                     raise
+
+
+def _make_tracked_urls_unique_per_user(engine):
+    """Databases from before accounts forbid two rows with the same url; accounts need each user to
+    be able to track the same site. SQLite cannot drop a constraint, so the table is rebuilt."""
+    if engine.dialect.name != 'sqlite' or not sa_inspect(engine).has_table('tracked_url'):
+        return
+    with engine.begin() as connection:
+        # A UNIQUE (url) constraint shows up as a unique index (sqlite_autoindex_...) on that one column.
+        unique_on_url = False
+        for index in connection.execute(text('PRAGMA index_list(tracked_url)')).mappings():
+            if index['unique']:
+                columns = [r['name'] for r in connection.execute(text(f"PRAGMA index_info('{index['name']}')")).mappings()]
+                unique_on_url = unique_on_url or columns == ['url']
+        if not unique_on_url:
+            return
+        old_columns = [r['name'] for r in connection.execute(text('PRAGMA table_info(tracked_url)')).mappings()]
+        connection.execute(text('ALTER TABLE tracked_url RENAME TO tracked_url_old'))
+        TrackedUrl.__table__.create(connection)
+        shared = ', '.join(c.name for c in TrackedUrl.__table__.columns if c.name in old_columns)
+        connection.execute(text(f'INSERT INTO tracked_url ({shared}) SELECT {shared} FROM tracked_url_old'))
+        connection.execute(text('DROP TABLE tracked_url_old'))
 
 
 def _prune_old_data(now=None):
@@ -247,7 +309,9 @@ def _job_progress(job, prefix=''):
 
 
 def _rate_limited(bucket, limit, cost=1, noun='requests'):
-    retry_after = limiter.hit(f'{bucket}:{request.remote_addr}', limit, 3600, cost)
+    # Limits follow the account when there is one, so sharing an office network does not share a budget.
+    owner = f'user{_current_user_id()}' if _current_user_id() is not None else request.remote_addr
+    retry_after = limiter.hit(f'{bucket}:{owner}', limit, 3600, cost)
     if retry_after is None:
         return None
     minutes = max(1, round(retry_after / 60))
@@ -282,6 +346,156 @@ def _reject_unexpected_host():
                                  'name, add it to ALLOWED_HOSTS.'}), 400
 
 
+def _current_user():
+    """The signed-in account for this request, or None."""
+    if not has_request_context():
+        return None
+    # Cached on the request (not on flask.g, which outlives a request when an app context is already open).
+    if 'wpa.user' not in request.environ:
+        request.environ['wpa.user'] = None
+        uid = session.get('uid')
+        if uid is not None:
+            user = db.session.get(User, uid)
+            if user and hmac.compare_digest(str(session.get('sv', '')), user.session_token):
+                request.environ['wpa.user'] = user
+    return request.environ['wpa.user']
+
+
+def _current_user_id():
+    user = _current_user()
+    return user.id if user else None
+
+
+def _auth_enabled():
+    return REQUIRE_LOGIN or db.session.query(User.id).first() is not None
+
+
+def _is_authenticated():
+    return not _auth_enabled() or _current_user() is not None
+
+
+def _page_context(viewer):
+    user = _current_user()
+    return {'viewer': viewer, 'auth_enabled': _auth_enabled(), 'user_email': user.email if user else None}
+
+
+@app.before_request
+def _reject_cross_site_writes():
+    # SameSite cookies already keep other sites from acting as the user; an Origin that is not
+    # this site is refused as well, whether or not a login is configured.
+    if request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
+        origin = request.headers.get('Origin')
+        if origin and urlsplit(origin).netloc != request.host:
+            return jsonify({'error': 'Cross-site request refused.'}), 403
+
+
+@app.before_request
+def _require_login():
+    if _is_authenticated() or request.endpoint in PUBLIC_ENDPOINTS:
+        return None
+    if request.method == 'GET' and request.path == '/':
+        return redirect('/login')
+    return jsonify({'error': 'Please sign in.', 'login': '/login'}), 401
+
+
+def _safe_next(target):
+    # Only paths on this site, never an absolute or protocol-relative address.
+    if isinstance(target, str) and target.startswith('/') and not target.startswith('//') and '\\' not in target:
+        return target
+    return '/'
+
+
+def _login_page(error=None, status=200, target='/', email=''):
+    response = app.make_response(render_template('login.html', error=error, next=target, email=email))
+    response.status_code = status
+    return response
+
+
+def normalize_email(email):
+    return (email or '').strip().lower()
+
+
+def _signed_in_as(user):
+    session.clear()  # a fresh session, so nothing from before the login carries over
+    session['uid'] = user.id
+    session['sv'] = user.session_token
+    session.permanent = True
+
+
+@app.route('/login', methods=['GET'])
+def login_page():
+    if _is_authenticated() and _auth_enabled():
+        return redirect(_safe_next(request.args.get('next')))
+    return _login_page(target=_safe_next(request.args.get('next')))
+
+
+@app.route('/login', methods=['POST'])
+def login():
+    target = _safe_next(request.form.get('next'))
+    email = normalize_email(request.form.get('email'))
+    password = request.form.get('password', '')
+    # Both an account's attempts and a client's attempts are limited, so guessing one account from
+    # many addresses, or many accounts from one address, is slowed alike.
+    waits = [limiter.hit(f'login-acct:{email}', LOGIN_ATTEMPTS_PER_15_MIN, 900),
+             limiter.hit(f'login-ip:{request.remote_addr}', LOGIN_ATTEMPTS_PER_15_MIN * 3, 900)]
+    retry_after = max((w for w in waits if w is not None), default=None)
+    if retry_after is not None:
+        response = _login_page(f'Too many attempts. Try again in about {max(1, round(retry_after / 60))} minute(s).',
+                               429, target, email)
+        response.headers['Retry-After'] = str(retry_after)
+        return response
+    user = User.query.filter_by(email=email).first()
+    # An unknown email still costs one hash check, so the response time does not reveal which emails exist.
+    password_ok = check_password_hash(user.password_hash if user else _DUMMY_PASSWORD_HASH, password)
+    if user and password_ok:
+        _signed_in_as(user)
+        return redirect(target)
+    return _login_page('That email and password do not match.', 401, target, email)
+
+
+@app.route('/logout', methods=['POST'])
+def logout():
+    session.clear()
+    return redirect('/login')
+
+
+@app.route('/account', methods=['GET'])
+def account_page():
+    user = _current_user()
+    if user is None:
+        return redirect('/')  # no accounts yet (open mode); nothing to manage
+    return render_template('account.html', email=user.email, message=None, error=None,
+                           min_length=MIN_PASSWORD_LENGTH)
+
+
+@app.route('/account/password', methods=['POST'])
+def change_password():
+    user = _current_user()
+    if user is None:
+        return redirect('/')
+
+    def page(error=None, message=None, status=200):
+        response = app.make_response(render_template('account.html', email=user.email, message=message,
+                                                     error=error, min_length=MIN_PASSWORD_LENGTH))
+        response.status_code = status
+        return response
+
+    if limiter.hit(f'login-acct:{user.email}', LOGIN_ATTEMPTS_PER_15_MIN, 900) is not None:
+        return page('Too many attempts. Try again in a few minutes.', status=429)
+    if not check_password_hash(user.password_hash, request.form.get('current', '')):
+        return page('The current password is not right.', status=401)
+    new = request.form.get('new', '')
+    if len(new) < MIN_PASSWORD_LENGTH:
+        return page(f'Use at least {MIN_PASSWORD_LENGTH} characters.', status=400)
+    if new != request.form.get('confirm', ''):
+        return page('The two new passwords do not match.', status=400)
+    user.password_hash = generate_password_hash(new)
+    user.session_token = secrets.token_hex(16)  # every other signed-in device is signed out
+    db.session.commit()
+    _signed_in_as(user)
+    return page(message='Password changed. Your other devices were signed out.')
+
+
 @app.errorhandler(HTTPException)
 def _http_error(error):
     # The page talks to this server with fetch() and parses JSON, so even a 404 or 405
@@ -299,10 +513,10 @@ def _unexpected_error(error):
 
 @app.route('/', methods=['GET'])
 def home():
-    return render_template('index.html')
+    return render_template('index.html', **_page_context(viewer=False))
 
 
-def _persist_analysis(url, result, progress=None, report_id=None):
+def _persist_analysis(url, result, progress=None, report_id=None, user_id=None):
     headers = result['headers']
     vitals = result['coreWebVitals']
     pagespeed = result['pagespeed'] or {}
@@ -312,6 +526,7 @@ def _persist_analysis(url, result, progress=None, report_id=None):
     website = Website(
         url=url,
         report_id=report_id,
+        user_id=user_id,
         load_time=result['loadTime'],
         ttfb=result['ttfb'],
         page_weight=result['pageWeight'],
@@ -373,7 +588,7 @@ def _run_analyze_job(job_id, url):
             # Partial results (site blocked our scanner) are shown but not stored: they
             # are not comparable to full runs and would trip score-drop alerts.
             if not result.get('partial'):
-                _website, recommendations = _persist_analysis(url, result, progress, report_id=job.public_id)
+                _website, recommendations = _persist_analysis(url, result, progress, report_id=job.public_id, user_id=job.user_id)
                 result['recommendations'] = recommendations
             job.result_data = json.dumps(result, default=str)
             job.status = 'done'
@@ -408,7 +623,7 @@ def _run_compare_job(job_id, urls):
                     results.append({'url': url, 'error': _friendly_error(exc)})
                     continue
                 if not result.get('partial'):
-                    _website, recommendations = _persist_analysis(url, result, progress)
+                    _website, recommendations = _persist_analysis(url, result, progress, user_id=job.user_id)
                     result['recommendations'] = recommendations
                 results.append({'url': url, 'result': result})
 
@@ -453,7 +668,8 @@ def _compare_entry(entry):
 
 
 def _new_job(job_type, url=None):
-    job = Job(job_type=job_type, status='queued', public_id=secrets.token_urlsafe(9), url=url)
+    job = Job(job_type=job_type, status='queued', public_id=secrets.token_urlsafe(9), url=url,
+              user_id=_current_user_id())
     db.session.add(job)
     db.session.commit()
     return job
@@ -469,7 +685,8 @@ def _recent_analysis(url):
         return None
     cutoff = _utcnow() - timedelta(minutes=ANALYSIS_CACHE_MINUTES)
     return (Job.query
-            .filter(Job.job_type == 'analyze', Job.url == url, Job.status == 'done', Job.finished_at > cutoff)
+            .filter(Job.job_type == 'analyze', Job.url == url, Job.status == 'done', Job.finished_at > cutoff,
+                    Job.user_id == _current_user_id())
             .order_by(Job.id.desc()).first())
 
 
@@ -531,7 +748,7 @@ def _job_payload(job):
 @app.route('/jobs/<int:job_id>', methods=['GET'])
 def get_job(job_id):
     job = db.session.get(Job, job_id)
-    if not job:
+    if not job or job.user_id != _current_user_id():  # someone else's job looks the same as none
         return jsonify({'error': 'Job not found.'}), 404
     return jsonify(_job_payload(job))
 
@@ -551,12 +768,14 @@ def get_report(public_id):
 
 @app.route('/r/<public_id>', methods=['GET'])
 def report_page(public_id):
-    # The same page as '/'; its script sees the /r/<id> address and loads that report.
-    return render_template('index.html')
+    # The same page as '/'; its script sees the /r/<id> address and loads that report. Someone who
+    # is not signed in gets the read-only version: the report and nothing else.
+    return render_template('index.html', **_page_context(viewer=not _is_authenticated()))
 
 
 def _get_latest_analysis(url):
-    website = Website.query.filter_by(url=url).order_by(Website.id.desc()).first()
+    website = (Website.query.filter_by(url=url, user_id=_current_user_id())
+               .order_by(Website.id.desc()).first())
     if not website:
         return {'found': False, 'message': f'No stored analysis for {url}.'}
 
@@ -584,7 +803,7 @@ def _get_latest_analysis(url):
 
 def _list_recent_analyses(limit=10):
     limit = max(1, min(int(limit or 10), 25))
-    rows = Website.query.order_by(Website.id.desc()).limit(limit).all()
+    rows = Website.query.filter_by(user_id=_current_user_id()).order_by(Website.id.desc()).limit(limit).all()
     return [
         {'url': w.url, 'seoScore': w.seo_score, 'geoScore': w.geo_score, 'pagespeedScore': w.pagespeed_score}
         for w in rows
@@ -630,7 +849,8 @@ def history():
         limit = HISTORY_DEFAULT_LIMIT
     limit = max(1, min(limit, HISTORY_MAX_LIMIT))
     # The newest `limit` runs, shown oldest first so the chart reads left to right.
-    rows = Website.query.filter_by(url=url).order_by(Website.id.desc()).limit(limit).all()[::-1]
+    rows = (Website.query.filter_by(url=url, user_id=_current_user_id())
+            .order_by(Website.id.desc()).limit(limit).all()[::-1])
     # A run links to its full report only while that report still exists (jobs are pruned sooner).
     wanted = {w.report_id for w in rows if w.report_id}
     live = {pid for (pid,) in db.session.query(Job.public_id).filter(Job.public_id.in_(wanted))} if wanted else set()
@@ -725,10 +945,11 @@ def _crawl_tracked_url(tracked_id):
         if not tracked:
             return
 
-        previous = Website.query.filter_by(url=tracked.url).order_by(Website.id.desc()).first()
+        previous = (Website.query.filter_by(url=tracked.url, user_id=tracked.user_id)
+                    .order_by(Website.id.desc()).first())
         try:
             result = analyze_website(tracked.url)
-            website, _recommendations = _persist_analysis(tracked.url, result)
+            website, _recommendations = _persist_analysis(tracked.url, result, user_id=tracked.user_id)
         except requests.RequestException as exc:
             db.session.rollback()
             status = 'blocked' if isinstance(exc, SiteBlockedError) else 'error'
@@ -766,9 +987,9 @@ def _run_due_scheduled_crawls():
 @app.route('/tracked', methods=['GET'])
 def list_tracked():
     result = []
-    for tracked in TrackedUrl.query.order_by(TrackedUrl.id.desc()).all():
+    for tracked in TrackedUrl.query.filter_by(user_id=_current_user_id()).order_by(TrackedUrl.id.desc()).all():
         recent = (
-            Website.query.filter_by(url=tracked.url)
+            Website.query.filter_by(url=tracked.url, user_id=tracked.user_id)
             .order_by(Website.id.desc())
             .limit(5)
             .all()
@@ -808,23 +1029,29 @@ def add_tracked():
             return jsonify({'error': f'Webhook URL: {webhook_error}'}), 400
     if frequency not in FREQUENCY_DELTAS:
         return jsonify({'error': 'Frequency must be "daily" or "weekly".'}), 400
-    if TrackedUrl.query.filter_by(url=url).first():
+    mine = TrackedUrl.query.filter_by(user_id=_current_user_id())
+    if mine.filter_by(url=url).first():
         return jsonify({'error': 'This URL is already tracked.'}), 400
-    if MAX_TRACKED_URLS > 0 and TrackedUrl.query.count() >= MAX_TRACKED_URLS:
+    if MAX_TRACKED_URLS > 0 and mine.count() >= MAX_TRACKED_URLS:
         return jsonify({'error': f'You can track up to {MAX_TRACKED_URLS} URLs. Untrack one first.'}), 400
     limited = _rate_limited('track', TRACK_LIMIT_PER_HOUR, 1, 'tracked URLs added')
     if limited:
         return limited
 
-    tracked = TrackedUrl(url=url, frequency=frequency, webhook_url=webhook_url)
+    tracked = TrackedUrl(url=url, frequency=frequency, webhook_url=webhook_url, user_id=_current_user_id())
     db.session.add(tracked)
     db.session.commit()
     return jsonify({'id': tracked.id}), 201
 
 
+def _owned_tracked(tracked_id):
+    tracked = db.session.get(TrackedUrl, tracked_id)
+    return tracked if tracked and tracked.user_id == _current_user_id() else None
+
+
 @app.route('/tracked/<int:tracked_id>', methods=['DELETE'])
 def delete_tracked(tracked_id):
-    tracked = db.session.get(TrackedUrl, tracked_id)
+    tracked = _owned_tracked(tracked_id)
     if not tracked:
         return jsonify({'error': 'Not found.'}), 404
     db.session.delete(tracked)
@@ -834,7 +1061,7 @@ def delete_tracked(tracked_id):
 
 @app.route('/tracked/<int:tracked_id>/run-now', methods=['POST'])
 def run_tracked_now(tracked_id):
-    tracked = db.session.get(TrackedUrl, tracked_id)
+    tracked = _owned_tracked(tracked_id)
     if not tracked:
         return jsonify({'error': 'Not found.'}), 404
     blocked = _too_busy() or _rate_limited('analyze', ANALYZE_LIMIT_PER_HOUR, 1, 'analyses')
@@ -862,16 +1089,98 @@ def server_settings(environ=os.environ):
     return {'host': host, 'port': int(environ.get('PORT', 8000)), 'debug': debug, 'warning': warning}
 
 
+def security_warning(host=None):
+    """With no accounts the app is open; say so when it can be reached from elsewhere."""
+    host = host if host is not None else server_settings()['host']
+    if host in LOOPBACK_HOSTS:
+        return None
+    with app.app_context():
+        if _auth_enabled():
+            return None
+    return (f'WARNING: listening on {host} with no accounts and REQUIRE_LOGIN unset; anyone who can reach '
+            'this port can run analyses and see every report. Create an account: python manage.py create-user EMAIL')
+
+
 def should_start_scheduler(debug, environ=os.environ):
     """The debug reloader runs this file in a watcher process and a child process; only the
     child (marked by WERKZEUG_RUN_MAIN) should run the scheduler, or crawls happen twice."""
     return not debug or environ.get('WERKZEUG_RUN_MAIN') == 'true'
 
 
+# ---- account management (used by manage.py; needs an app context)
+
+class AccountError(ValueError):
+    """A request the account commands refuse, with a message fit to show."""
+
+
+def create_user(email, password):
+    """Adds an account. The first one also takes over everything made while the app was open and
+    single-user, so existing tracked URLs, history and reports are not orphaned."""
+    email = normalize_email(email)
+    if '@' not in email or ' ' in email or len(email) > 255:
+        raise AccountError('That does not look like an email address.')
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise AccountError(f'Use a password of at least {MIN_PASSWORD_LENGTH} characters.')
+    if User.query.filter_by(email=email).first():
+        raise AccountError(f'{email} already has an account.')
+    is_first = db.session.query(User.id).first() is None
+    user = User(email=email, password_hash=generate_password_hash(password))
+    db.session.add(user)
+    db.session.flush()
+    claimed = 0
+    if is_first:
+        for model in (Website, TrackedUrl, Job):
+            claimed += model.query.filter(model.user_id.is_(None)).update({'user_id': user.id}, synchronize_session=False)
+    db.session.commit()
+    return user, claimed
+
+
+def set_user_password(email, password):
+    user = User.query.filter_by(email=normalize_email(email)).first()
+    if not user:
+        raise AccountError(f'No account for {email}.')
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise AccountError(f'Use a password of at least {MIN_PASSWORD_LENGTH} characters.')
+    user.password_hash = generate_password_hash(password)
+    user.session_token = secrets.token_hex(16)  # signs the account out everywhere
+    db.session.commit()
+
+
+def delete_user(email):
+    """Removes the account and everything it owns. Returns how many analyses were deleted."""
+    user = User.query.filter_by(email=normalize_email(email)).first()
+    if not user:
+        raise AccountError(f'No account for {email}.')
+    owned = db.session.query(Website.id).filter(Website.user_id == user.id)
+    for child in (SlowResource, Check, Recommendation):
+        child.query.filter(child.website_id.in_(owned)).delete(synchronize_session=False)
+    analyses = Website.query.filter(Website.user_id == user.id).delete(synchronize_session=False)
+    TrackedUrl.query.filter(TrackedUrl.user_id == user.id).delete(synchronize_session=False)
+    Job.query.filter(Job.user_id == user.id).delete(synchronize_session=False)
+    db.session.delete(user)
+    db.session.commit()
+    return analyses
+
+
+def _use_stored_secret_key():
+    """Sessions need a key that survives restarts. APP_SECRET_KEY wins; otherwise a random one is
+    generated once and kept in the database."""
+    if os.environ.get('APP_SECRET_KEY'):
+        return
+    setting = db.session.get(AppSetting, 'secret_key')
+    if setting is None:
+        setting = AppSetting(key='secret_key', value=secrets.token_hex(32))
+        db.session.add(setting)
+        db.session.commit()
+    app.secret_key = setting.value
+
+
 def prepare_database():
     with app.app_context():
         db.create_all()
         _add_missing_columns(db.engine)
+        _make_tracked_urls_unique_per_user(db.engine)
+        _use_stored_secret_key()
         _prune_old_data()
 
 
@@ -889,6 +1198,8 @@ def main():
     settings = server_settings()
     if settings['warning']:
         print(settings['warning'])
+    if security_warning(settings['host']):
+        print(security_warning(settings['host']))
     app.debug = settings['debug']
 
     if should_start_scheduler(settings['debug']):

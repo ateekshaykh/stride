@@ -20,6 +20,8 @@ os.environ['DATABASE_URL'] = 'sqlite:///' + os.path.join(_tmp_dir, 'test.db').re
 # so no test can call OpenAI or PageSpeed by accident.
 os.environ['OPENAI_API_KEY'] = ''
 os.environ['PAGESPEED_API_KEY'] = ''
+os.environ.pop('REQUIRE_LOGIN', None)  # the app is open unless a test creates an account
+os.environ['APP_SECRET_KEY'] = ''
 os.environ.pop('ALLOW_PRIVATE_URLS', None)
 
 import url_safety  # noqa: E402
@@ -77,6 +79,12 @@ def internal_server():
 @pytest.fixture(scope='session')
 def appmod():
     import app as app_module
+    from werkzeug.security import generate_password_hash
+    # Real password hashing is deliberately slow; tests make dozens of accounts, so use a cheap
+    # (but still salted and checked the same way) hash here.
+    fast = lambda password: generate_password_hash(password, method='pbkdf2:sha256:1')  # noqa: E731
+    app_module.generate_password_hash = fast
+    app_module._DUMMY_PASSWORD_HASH = fast('placeholder')
     with app_module.app.app_context():
         app_module.db.create_all()
     return app_module
@@ -88,7 +96,7 @@ def app_ctx(appmod):
     from rate_limit import RateLimiter
     with appmod.app.app_context():
         for model in (appmod.SlowResource, appmod.Check, appmod.Recommendation,
-                      appmod.Website, appmod.Job, appmod.TrackedUrl):
+                      appmod.Website, appmod.Job, appmod.TrackedUrl, appmod.User):
             appmod.db.session.query(model).delete()
         appmod.db.session.commit()
         appmod.limiter = RateLimiter()
