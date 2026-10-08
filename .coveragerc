@@ -1,0 +1,16 @@
+[run]
+source = .
+# wsgi.py is the production entry point; its few lines run for real at import time
+# (starting the scheduler, installing a signal handler), never under test.
+omit =
+    tests/*
+    node_modules/*
+    .venv/*
+    venv/*
+    wsgi.py
+
+[report]
+precision = 0
+skip_covered = false
+exclude_also =
+    if __name__ == .__main__.:

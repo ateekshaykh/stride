@@ -30,6 +30,7 @@ import agent
 import backup
 import mail
 import monitoring
+import pagespeed_insights
 import url_safety
 from performance_analyzer import SiteBlockedError, analyze_website
 from rate_limit import DbRateLimiter, rate_hit_table
@@ -84,6 +85,17 @@ WEBHOOK_SECRET = os.environ.get('ALERT_WEBHOOK_SECRET', '')  # signs alert bodie
 WEBHOOK_RETRY_DELAYS = (2, 10)  # seconds to wait before each retry of a failed alert
 MAX_QUESTION_LENGTH = 2000
 MAX_HISTORY_TURN_LENGTH = 4000
+
+# Spend caps, shared by every account and client (unlike the per-client limits above, which
+# only stop one caller hogging the app). Each counts actual outside calls, not requests to this
+# app: a Compare of N sites can make up to N+1 OpenAI calls, and a tool-calling chat question up
+# to MAX_TOOL_ROUNDS. 0 turns a cap off; both are off by default, same as before this existed.
+OPENAI_CALLS_PER_DAY = _env_int('OPENAI_CALLS_PER_DAY', 0)
+OPENAI_CALLS_PER_MONTH = _env_int('OPENAI_CALLS_PER_MONTH', 0)
+PAGESPEED_CALLS_PER_DAY = _env_int('PAGESPEED_CALLS_PER_DAY', 0)
+PAGESPEED_CALLS_PER_MONTH = _env_int('PAGESPEED_CALLS_PER_MONTH', 0)
+DAY_SECONDS = 86400
+MONTH_SECONDS = 30 * DAY_SECONDS
 
 # Behind a reverse proxy every request arrives from the proxy's address; say how many
 # proxies to trust so limits apply to the real client rather than to everyone at once.
@@ -492,6 +504,28 @@ def _rate_limited(bucket, limit, cost=1, noun='requests'):
     response.status_code = 429
     response.headers['Retry-After'] = str(retry_after)
     return response
+
+
+def _spend_capped(bucket, per_day, per_month):
+    """True once `bucket`'s daily or monthly cap (0 disables that one) has been spent for this
+    call. One global budget, not per account or address: see OPENAI_CALLS_PER_DAY above."""
+    if per_day > 0 and limiter.hit(f'{bucket}-day', per_day, DAY_SECONDS) is not None:
+        return True
+    return per_month > 0 and limiter.hit(f'{bucket}-month', per_month, MONTH_SECONDS) is not None
+
+
+def _openai_budget_ok():
+    return not _spend_capped('openai-calls', OPENAI_CALLS_PER_DAY, OPENAI_CALLS_PER_MONTH)
+
+
+def _pagespeed_budget_ok():
+    return not _spend_capped('pagespeed-calls', PAGESPEED_CALLS_PER_DAY, PAGESPEED_CALLS_PER_MONTH)
+
+
+# Wired in once: agent.py and pagespeed_insights.py check this before an actual OpenAI/PageSpeed
+# call, but don't know about the database or this app's config, so they just call back here.
+agent.spend_ok = _openai_budget_ok
+pagespeed_insights.spend_ok = _pagespeed_budget_ok
 
 
 def _too_busy():

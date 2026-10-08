@@ -7,6 +7,10 @@ API_URL = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed'
 # most real calls into false failures.
 REQUEST_TIMEOUT = 90
 
+# A global spend cap, set by app.py (see PAGESPEED_CALLS_PER_DAY/_MONTH there); None means
+# uncapped, which is also what every test here gets unless it sets this itself.
+spend_ok = None
+
 FIELD_METRIC_KEYS = {
     'LARGEST_CONTENTFUL_PAINT_MS': 'lcp',
     'CUMULATIVE_LAYOUT_SHIFT_SCORE': 'cls',
@@ -58,8 +62,9 @@ def _score_percent(category):
 
 def get_pagespeed_report(url, strategy='mobile'):
     """Calls Google PageSpeed Insights for a standardized performance score and
-    real-user (CrUX) field data. Returns None if no API key is configured."""
-    if not os.environ.get('PAGESPEED_API_KEY'):
+    real-user (CrUX) field data. Returns None if no API key is configured, or the
+    module's spend cap (see `spend_ok` above) has been reached."""
+    if not os.environ.get('PAGESPEED_API_KEY') or (spend_ok is not None and not spend_ok()):
         return None
 
     data = _run_pagespeed(url, ['performance'], strategy)
@@ -92,10 +97,11 @@ def _seo_checks_from_lighthouse(audits):
 
 def get_partial_report(url, strategy='mobile'):
     """Best-effort analysis for pages our own scanner cannot fetch, built from what
-    Google's PageSpeed Insights can see. Returns None if no key is configured.
+    Google's PageSpeed Insights can see. Returns None if no key is configured, or the
+    module's spend cap (see `spend_ok` above) has been reached.
     Real-user (CrUX) data never depends on fetching the page; the lab numbers and
     SEO audits are only included when Lighthouse could load it."""
-    if not os.environ.get('PAGESPEED_API_KEY'):
+    if not os.environ.get('PAGESPEED_API_KEY') or (spend_ok is not None and not spend_ok()):
         return None
 
     data = _run_pagespeed(url, ['performance', 'seo'], strategy)

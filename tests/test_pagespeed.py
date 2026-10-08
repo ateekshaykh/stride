@@ -59,6 +59,28 @@ def test_no_key_means_not_configured(monkeypatch):
     assert ps.get_partial_report('https://x.test/') is None
 
 
+# ---- the spend cap (app.py wires `ps.spend_ok` to its PageSpeed budget; see test_app_helpers.py)
+
+@pytest.fixture(autouse=True)
+def _reset_spend_ok(monkeypatch):
+    # Whatever the test session's app.py import wired up, these tests want their own control.
+    monkeypatch.setattr(ps, 'spend_ok', None)
+
+
+def test_capped_spend_is_treated_like_no_key(with_key, monkeypatch):
+    monkeypatch.setattr(ps, '_run_pagespeed', lambda *a, **k: pytest.fail('must not call Google'))
+    monkeypatch.setattr(ps, 'spend_ok', lambda: False)
+    assert ps.get_pagespeed_report('https://x.test/') is None
+    assert ps.get_partial_report('https://x.test/') is None
+
+
+def test_the_cap_allowing_it_still_calls_google(with_key, monkeypatch):
+    calls = stub_run(monkeypatch, response(lighthouse()))
+    monkeypatch.setattr(ps, 'spend_ok', lambda: True)
+    assert ps.get_pagespeed_report('https://x.test/') is not None
+    assert calls
+
+
 def test_standard_report_scores_and_field_metrics(with_key, monkeypatch):
     calls = stub_run(monkeypatch, response(lighthouse(perf=0.666), FIELD))
     report = ps.get_pagespeed_report('https://x.test/')

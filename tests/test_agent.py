@@ -245,6 +245,51 @@ def test_chat_keeps_only_valid_history_turns(use_client):
     ]
 
 
+# ---- the spend cap (app.py wires `agent.spend_ok` to its OpenAI budget; see test_app_helpers.py)
+
+@pytest.fixture(autouse=True)
+def _reset_spend_ok(monkeypatch):
+    # Whatever the test session's app.py import wired up, these tests want their own control.
+    monkeypatch.setattr(agent, 'spend_ok', None)
+
+
+def test_recommendations_are_skipped_once_the_cap_says_no(use_client, monkeypatch):
+    use_client(FakeClient(text(json.dumps({'recommendations': []}))))
+    monkeypatch.setattr(agent, 'spend_ok', lambda: False)
+    assert agent.generate_recommendations('u', ANALYSIS) is None
+
+
+def test_recommendations_run_normally_when_the_cap_allows_it(use_client, monkeypatch):
+    use_client(FakeClient(text(json.dumps({'recommendations': []}))))
+    monkeypatch.setattr(agent, 'spend_ok', lambda: True)
+    assert agent.generate_recommendations('u', ANALYSIS) == []
+
+
+def test_compare_is_skipped_once_the_cap_says_no(use_client, monkeypatch):
+    use_client(FakeClient(text('A is ahead.')))
+    monkeypatch.setattr(agent, 'spend_ok', lambda: False)
+    assert agent.compare_websites(SUMMARIES) is None
+
+
+def test_chat_stops_at_the_cap_instead_of_calling_the_model(use_client, monkeypatch):
+    client = use_client(FakeClient(text('should not be reached')))
+    monkeypatch.setattr(agent, 'spend_ok', lambda: False)
+    answer = agent.answer_question('q', {})
+    assert 'spending cap' in answer
+    assert client.calls == []
+
+
+def test_chat_stops_mid_conversation_once_the_cap_is_reached(use_client, monkeypatch):
+    # The limit is checked every round, not just at the start: the cap can be reached between
+    # a tool call and the model's next turn.
+    client = use_client(FakeClient(tool_round(('x', 'list_recent_analyses', '{}')), text('should not be reached')))
+    allowed = [True, False]
+    monkeypatch.setattr(agent, 'spend_ok', lambda: allowed.pop(0))
+    answer = agent.answer_question('q', {'list_recent_analyses': lambda: []})
+    assert 'spending cap' in answer
+    assert len(client.calls) == 1
+
+
 def test_tool_definitions_match_what_the_app_provides():
     names = {tool['function']['name'] for tool in agent.TOOLS}
     assert names == {'get_latest_analysis', 'list_recent_analyses'}

@@ -4,3 +4,6 @@ instance/
 .claude/
 .env
 node_modules/
+.coverage
+.coverage.*
+htmlcov/

@@ -71,8 +71,17 @@ TOOLS = [
 
 OPENAI_TIMEOUT_SECONDS = 45.0
 
+# A global spend cap, set by app.py (see OPENAI_CALLS_PER_DAY/_MONTH there); None means uncapped,
+# which is also what every test here gets unless it sets this itself. A module attribute rather
+# than a parameter so this file still doesn't need to import app.py or know how the cap works.
+spend_ok = None
+
 _client = None
 _client_checked = False
+
+
+def _spend_allowed():
+    return spend_ok is None or spend_ok()
 
 
 def _get_client():
@@ -88,7 +97,7 @@ def _get_client():
 
 def generate_recommendations(url, analysis):
     client = _get_client()
-    if client is None:
+    if client is None or not _spend_allowed():
         return None
 
     payload = {
@@ -127,7 +136,7 @@ def generate_recommendations(url, analysis):
 
 def compare_websites(summaries):
     client = _get_client()
-    if client is None:
+    if client is None or not _spend_allowed():
         return None
 
     try:
@@ -156,6 +165,8 @@ def answer_question(question, tool_impls, history=None):
     messages.append({'role': 'user', 'content': question})
 
     for _ in range(MAX_TOOL_ROUNDS):
+        if not _spend_allowed():
+            return "The AI agent has reached its spending cap for now (OPENAI_CALLS_PER_DAY/_MONTH). Try again later."
         try:
             response = client.chat.completions.create(model=DEFAULT_MODEL, messages=messages, tools=TOOLS)
         except Exception as exc:

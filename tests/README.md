@@ -9,6 +9,19 @@ pytest -m "network or browser"      # both
 pytest -m live                      # real sites with a real Chromium (about a minute; the nightly workflow runs it)
 ```
 
+### Coverage
+
+```bash
+pytest --cov --cov-report=term-missing   # offline tests only; add -m browser for more of the real picture
+```
+
+`.coveragerc` points it at this project's own files (`tests/` itself is excluded, along with `wsgi.py`,
+whose few lines run for real at import time and are never under test). The offline run alone is around
+90%; `browser_metrics.py` and the rest of what only a real Chromium exercises stay low until `-m browser`
+is added too. CI runs both the offline and `browser` jobs under coverage and a third `coverage` job combines
+them into one number, shown in that job's summary on GitHub — it doesn't fail the build; add
+`--fail-under=NN` to `coverage report` in [tests.yml](../.github/workflows/tests.yml) if you want it to.
+
 What is isolated, so a test run is always safe:
 
 - **Database:** a temporary SQLite file (`DATABASE_URL` is set before the app is imported). Your

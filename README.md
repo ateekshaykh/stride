@@ -52,7 +52,8 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-The default run is offline and takes about 20 seconds. See [tests/README.md](tests/README.md).
+The default run is offline and takes about 20 seconds. See [tests/README.md](tests/README.md), which also
+covers measuring coverage (`pytest --cov`) and how CI reports one combined number.
 
 ### Lint
 
@@ -110,6 +111,12 @@ There is no static type checking: the code is not annotated, so a checker would 
   violation, so a change that needs something the policy forbids cannot slip in unnoticed.
 - **Uptime:** `GET /healthz` returns 200 only while the database answers (503 otherwise) and needs no login. The
   Docker image uses it for its health check, and an uptime monitor can poll it.
+- **Spend caps:** `ANALYZE_LIMIT_PER_HOUR` and friends stop one account or address from running up a bill, but
+  put no ceiling on total OpenAI/PageSpeed spend. Set `OPENAI_CALLS_PER_DAY`/`_MONTH` and
+  `PAGESPEED_CALLS_PER_DAY`/`_MONTH` (see [.env.example](.env.example)) for a shared budget across everyone;
+  unset (the default), spend is uncapped beyond the per-client limits. Once reached, recommendations,
+  comparisons, chat answers and PageSpeed scores are left out until the window rolls over — the same as if
+  no API key were configured, not an error.
 
 ## Running it somewhere other than your own computer
 
@@ -270,6 +277,3 @@ own `wsgi:app` (for example several `waitress-serve` instances behind a load bal
 | `templates/` | The pages: `index.html` (the app, with its styles), `login.html`, `account.html`, `forgot.html`, `reset.html` |
 | `static/js/*.js` | The page's behaviour as ES modules: `main.js` is the entry point; `core.js` (tabs, sign-in redirect), `util.js`, `markdown.js`, `charts.js`, `results.js` (score rings, checks, recommendations), `reports.js` (polling, share toolbar, print), `analyze.js`, `chat.js`, `compare.js`, `dashboard.js` (tracked URLs and history), `shared.js` (opening a `/r/<id>` link) |
 | `manage.py`, `wsgi.py` | Account commands and the production entry point |
-
-[AI_AGENT_ROADMAP.md](AI_AGENT_ROADMAP.md) holds the original plan for the AI agent. It was written early on,
-so its "current state" section describes an older version of the code.

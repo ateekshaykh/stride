@@ -315,6 +315,56 @@ def test_crawl_stores_successful_runs(app_ctx, monkeypatch):
     assert app_ctx.Website.query.count() == 1
 
 
+# ---- spend caps (OpenAI/PageSpeed), shared across every account and address
+
+def test_a_global_cap_is_spent_independently_of_who_is_calling(app_ctx):
+    with app_ctx.app.app_context():
+        assert app_ctx._spend_capped('x', 2, 0) is False
+        assert app_ctx._spend_capped('x', 2, 0) is False
+        assert app_ctx._spend_capped('x', 2, 0) is True  # the third call this window is over the cap
+
+
+def test_either_the_day_or_the_month_cap_can_block_a_call(app_ctx):
+    with app_ctx.app.app_context():
+        assert app_ctx._spend_capped('y', 0, 1) is False  # day cap off; month cap has room
+        assert app_ctx._spend_capped('y', 0, 1) is True    # month cap now spent
+    with app_ctx.app.app_context():
+        assert app_ctx._spend_capped('z', 1, 0) is False  # day cap has room; month cap off
+        assert app_ctx._spend_capped('z', 1, 0) is True    # day cap now spent
+
+
+def test_a_cap_of_zero_never_blocks(app_ctx):
+    with app_ctx.app.app_context():
+        assert all(app_ctx._spend_capped('unlimited', 0, 0) is False for _ in range(5))
+
+
+def test_openai_and_pagespeed_budgets_follow_their_own_env_caps(app_ctx, monkeypatch):
+    monkeypatch.setattr(app_ctx, 'OPENAI_CALLS_PER_DAY', 1)
+    monkeypatch.setattr(app_ctx, 'PAGESPEED_CALLS_PER_DAY', 0)
+    with app_ctx.app.app_context():
+        assert app_ctx._openai_budget_ok() is True
+        assert app_ctx._openai_budget_ok() is False  # the one-per-day cap is spent
+        assert app_ctx._pagespeed_budget_ok() is True  # a different, uncapped budget
+
+
+def test_app_wires_the_budgets_into_agent_and_pagespeed_insights(app_ctx):
+    assert app_ctx.agent.spend_ok is app_ctx._openai_budget_ok
+    assert app_ctx.pagespeed_insights.spend_ok is app_ctx._pagespeed_budget_ok
+
+
+def test_reaching_the_openai_cap_stops_recommendations_without_calling_the_model(app_ctx, monkeypatch):
+    from tests.helpers import full_result
+    from tests.test_agent import FakeClient, text
+    monkeypatch.setattr(app_ctx, 'OPENAI_CALLS_PER_DAY', 1)
+    client = FakeClient(text('{"recommendations": []}'), text('{"recommendations": []}'))
+    monkeypatch.setattr(app_ctx.agent, '_get_client', lambda: client)
+    with app_ctx.app.app_context():
+        result = full_result()
+        app_ctx._persist_analysis('https://a.example', result)   # 1st call: within the cap
+        app_ctx._persist_analysis('https://b.example', result)   # 2nd: the cap is already spent
+    assert len(client.calls) == 1
+
+
 # ---- misc
 
 def test_home_page_and_favicon(client):

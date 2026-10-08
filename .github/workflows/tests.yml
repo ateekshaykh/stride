@@ -33,7 +33,13 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
-      - run: python -m pytest -q
+      - run: coverage run -m pytest -q
+        env:
+          COVERAGE_FILE: .coverage.offline
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-offline
+          path: .coverage.offline
 
   browser:
     # Real-Chromium UI tests and the axe accessibility audit.
@@ -47,7 +53,34 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
       - run: python -m playwright install --with-deps chromium
-      - run: python -m pytest -q -m browser
+      - run: coverage run -m pytest -q -m browser
+        env:
+          COVERAGE_FILE: .coverage.browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-browser
+          path: .coverage.browser
+
+  coverage:
+    # One number for what the offline and browser tests together miss (not `live`: nightly only,
+    # and not every push should depend on reaching real sites). Report only; nothing here fails
+    # the build — add --fail-under to the `coverage report` line below to change that.
+    needs: [test, browser]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: pip install coverage
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+      - run: coverage combine .coverage.offline .coverage.browser
+      - run: |
+          set -o pipefail
+          coverage report -m | tee -a "$GITHUB_STEP_SUMMARY"
 
   docker:
     # Builds the image and runs it: startup, login gate, bundled Chromium, the /data volume, restarts.
