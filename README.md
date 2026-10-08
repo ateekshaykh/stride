@@ -155,9 +155,14 @@ In Docker: `docker exec -it <container> python manage.py create-user alice@examp
 - A shared report link (`/r/<id>`) still opens read-only for anyone who has it, signed in or not.
 - Wrong passwords are limited to 10 per account and 30 per address every 15 minutes
   (`LOGIN_ATTEMPTS_PER_15_MIN`). Passwords are stored hashed, never in plain text.
-- There is no email, so no "forgot password" link and no email verification; an administrator
-  runs `set-password`. Tracked URLs used to be unique across the whole app; an existing database
-  is migrated automatically so different accounts can track the same site.
+- There is no email verification and no public sign-up. "Forgot your password?" on the login page
+  sends a one-time reset link, but only if `SMTP_HOST` (and the other `SMTP_*` settings in
+  [.env.example](.env.example)) is configured; without it, that page says to ask an administrator,
+  who can always run `set-password` regardless. A reset link works once, for `PASSWORD_RESET_MINUTES`
+  (60), and requesting a new one retires any still-unused older one. This is a deliberate limit for
+  a small team; opening the app to public self-registration is a bigger change this app does not make.
+  Tracked URLs used to be unique across the whole app; an existing database is migrated
+  automatically so different accounts can track the same site.
 
 ## Accessibility
 
@@ -166,7 +171,24 @@ for keyboard use and for what assistive technology is told: a live region announ
 comparison starts and finishes (with the scores), focus moves to the results heading, errors are alerts,
 scores and charts have text alternatives, and repeated buttons name the URL they act on. This was checked
 through the browser's accessibility tree, **not** with an actual screen reader (NVDA, JAWS, VoiceOver); a
-person using one may still find rough edges.
+person using one may still find rough edges. If you want to check it yourself, NVDA is free and a 15-minute
+pass hits the parts automated checks cannot: with NVDA running, in Chrome or Firefox,
+
+1. Tab through the four section buttons (Analyze/Ask AI/Compare/Dashboard) with arrow keys (it is a
+   `tablist`) and confirm NVDA announces each one as "tab", its name, and selected/not selected.
+2. Start an analysis and listen for the live region: it should announce once when the run starts and once
+   when it finishes (with the scores), not silently or twice.
+3. Confirm focus (and NVDA's reading point) lands on the results heading when a run finishes, rather than
+   staying on the button you pressed.
+4. In the Dashboard tab, tab to a tracked URL's delete button and confirm NVDA reads which URL it deletes,
+   not just "button".
+5. Trigger a validation error (for example submit Analyze with an empty field) and confirm NVDA interrupts
+   to announce it (it is `role=alert`).
+6. In Ask AI, send a question and confirm NVDA reads the new answer as it streams into the conversation log,
+   without replaying the whole history each time.
+
+Anything that reads wrong, double-announces, or gets skipped is worth a bug report with the step above and
+what NVDA said.
 
 ## Reports, sharing and reuse
 
@@ -225,9 +247,12 @@ processes can share one database, because nothing important is held in a single 
 
 Things to know: each process has its own two job workers and its own Chromium instances, so memory scales
 with the number of processes; a process that dies leaves its running jobs unfinished (the page notices when
-progress stalls). SQLite in WAL mode (the default here) copes with a handful of processes; beyond that
-use a server database such as Postgres, which this app has not been tested with. Run each process with
-its own `wsgi:app` (for example several `waitress-serve` instances behind a load balancer); do not use a
+progress stalls). SQLite in WAL mode (the default here) copes with a handful of processes; beyond that, set
+`DATABASE_URL` to a server database. Postgres has been run against the full test suite (`pip install
+psycopg2-binary`, then `DATABASE_URL=postgresql://user:password@host/dbname`); an existing SQLite database
+upgrades to the current schema the same way on either one. SQLite itself is only used for the file-based
+`manage.py backup` / `restore`; on Postgres, back it up with `pg_dump` instead. Run each process with its
+own `wsgi:app` (for example several `waitress-serve` instances behind a load balancer); do not use a
 `--preload` mode that starts the scheduler before the workers fork.
 
 ## Layout
@@ -241,7 +266,8 @@ its own `wsgi:app` (for example several `waitress-serve` instances behind a load
 | `pagespeed_insights.py` | Google PageSpeed Insights client |
 | `agent.py` | Recommendations, comparison and the tool-calling chat |
 | `url_safety.py`, `rate_limit.py` | SSRF protection and abuse limits |
-| `templates/` | The pages: `index.html` (the app, with its styles), `login.html`, `account.html` |
+| `mail.py` | Sends password-reset email, if `SMTP_HOST` is configured |
+| `templates/` | The pages: `index.html` (the app, with its styles), `login.html`, `account.html`, `forgot.html`, `reset.html` |
 | `static/js/*.js` | The page's behaviour as ES modules: `main.js` is the entry point; `core.js` (tabs, sign-in redirect), `util.js`, `markdown.js`, `charts.js`, `results.js` (score rings, checks, recommendations), `reports.js` (polling, share toolbar, print), `analyze.js`, `chat.js`, `compare.js`, `dashboard.js` (tracked URLs and history), `shared.js` (opening a `/r/<id>` link) |
 | `manage.py`, `wsgi.py` | Account commands and the production entry point |
 

@@ -20,6 +20,7 @@ os.environ['DATABASE_URL'] = 'sqlite:///' + os.path.join(_tmp_dir, 'test.db').re
 # so no test can call OpenAI or PageSpeed by accident.
 os.environ['OPENAI_API_KEY'] = ''
 os.environ['PAGESPEED_API_KEY'] = ''
+os.environ['SMTP_HOST'] = ''  # tests that want it configured set it themselves
 os.environ.pop('REQUIRE_LOGIN', None)  # the app is open unless a test creates an account
 os.environ['APP_SECRET_KEY'] = ''
 os.environ.pop('ALLOW_PRIVATE_URLS', None)
@@ -96,7 +97,7 @@ def app_ctx(appmod):
     """Clean database and fresh rate limiter for each test, inside an app context."""
     with appmod.app.app_context():
         for model in (appmod.SlowResource, appmod.Check, appmod.Recommendation,
-                      appmod.Website, appmod.Job, appmod.TrackedUrl, appmod.User):
+                      appmod.Website, appmod.Job, appmod.TrackedUrl, appmod.PasswordReset, appmod.User):
             appmod.db.session.query(model).delete()
         appmod.db.session.commit()
         appmod.db.session.execute(appmod.RateHit.delete())

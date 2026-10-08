@@ -191,6 +191,100 @@ def test_a_changed_password_keeps_this_device_and_signs_the_others_out(locked, a
     assert sign_in(new_client(app_ctx), password=new).status_code == 302
 
 
+# ---- forgetting and resetting a password
+
+def test_forgot_and_reset_pages_need_no_login(locked):
+    assert locked.get('/forgot').status_code == 200
+    assert locked.get('/reset/not-a-real-token').status_code == 200
+
+
+def test_without_smtp_configured_forgot_password_asks_for_an_administrator(locked, app_ctx, monkeypatch):
+    monkeypatch.delenv('SMTP_HOST', raising=False)
+    sent = []
+    monkeypatch.setattr(app_ctx.mail, 'send', lambda *a, **kw: sent.append(a))
+    response = locked.post('/forgot', data={'email': 'alice@example.com'})
+    assert response.status_code == 200
+    assert 'ask an administrator' in response.get_data(as_text=True)
+    assert sent == [] and app_ctx.PasswordReset.query.count() == 0
+
+
+def test_forgot_password_looks_the_same_for_a_known_and_an_unknown_email(locked, app_ctx, monkeypatch):
+    monkeypatch.setenv('SMTP_HOST', 'smtp.example.com')
+    sent = []
+    monkeypatch.setattr(app_ctx.mail, 'send', lambda to, subject, body: sent.append((to, subject, body)))
+    known = locked.post('/forgot', data={'email': 'alice@example.com'})
+    unknown = new_client(app_ctx).post('/forgot', data={'email': 'nobody@example.com'})
+    assert known.status_code == unknown.status_code == 200
+    # Both pages say the same thing (an account-independent "if that address has one..."), just
+    # with each visitor's own typed-back email; neither says anything an attacker could use to
+    # tell the two cases apart.
+    known_text = known.get_data(as_text=True).replace('alice@example.com', 'EMAIL')
+    unknown_text = unknown.get_data(as_text=True).replace('nobody@example.com', 'EMAIL')
+    assert known_text == unknown_text
+    assert len(sent) == 1 and sent[0][0] == 'alice@example.com'
+    assert app_ctx.PasswordReset.query.count() == 1
+
+
+def test_forgot_password_link_resets_the_password_and_signs_out_other_devices(locked, app_ctx, monkeypatch):
+    monkeypatch.setenv('SMTP_HOST', 'smtp.example.com')
+    sent = []
+    monkeypatch.setattr(app_ctx.mail, 'send', lambda to, subject, body: sent.append(body))
+    other_device = new_client(app_ctx)
+    sign_in(other_device)
+    assert locked.post('/forgot', data={'email': 'alice@example.com'}).status_code == 200
+    token = sent[0].split('/reset/')[1].split()[0]
+    new_password = 'a brand new passphrase'
+    response = locked.post(f'/reset/{token}', data={'new': new_password, 'confirm': new_password})
+    assert response.status_code == 302 and response.headers['Location'].endswith('/account')
+    assert other_device.get('/tracked').status_code == 401
+    assert sign_in(new_client(app_ctx), password=new_password).status_code == 302
+    reuse = locked.post(f'/reset/{token}', data={'new': new_password, 'confirm': new_password})
+    assert reuse.status_code == 400
+
+
+def test_reset_rejects_short_or_mismatched_passwords(locked, app_ctx):
+    alice = app_ctx.User.query.filter_by(email='alice@example.com').one()
+    token = app_ctx._create_password_reset(alice)
+    short = locked.post(f'/reset/{token}', data={'new': 'short', 'confirm': 'short'})
+    assert short.status_code == 400 and 'at least' in short.get_data(as_text=True)
+    mismatched = locked.post(f'/reset/{token}', data={'new': 'x' * 12, 'confirm': 'y' * 12})
+    assert mismatched.status_code == 400 and 'do not match' in mismatched.get_data(as_text=True)
+
+
+def test_an_expired_reset_link_is_rejected(locked, app_ctx):
+    alice = app_ctx.User.query.filter_by(email='alice@example.com').one()
+    token = app_ctx._create_password_reset(alice)
+    reset = app_ctx.PasswordReset.query.one()
+    reset.expires_at = app_ctx._utcnow() - app_ctx.timedelta(minutes=1)
+    app_ctx.db.session.commit()
+    assert locked.post(f'/reset/{token}', data={'new': 'x' * 12, 'confirm': 'x' * 12}).status_code == 400
+    assert locked.get(f'/reset/{token}').status_code == 200  # the page still renders, just says it no longer works
+
+
+def test_requesting_a_new_reset_link_retires_the_old_one(app_ctx):
+    alice = make_user(app_ctx)
+    first = app_ctx._create_password_reset(alice)
+    second = app_ctx._create_password_reset(alice)
+    assert app_ctx._valid_password_reset(first) is None
+    assert app_ctx._valid_password_reset(second) is not None
+
+
+def test_forgot_password_is_rate_limited_per_account(locked, app_ctx, monkeypatch):
+    monkeypatch.setenv('SMTP_HOST', 'smtp.example.com')
+    monkeypatch.setattr(app_ctx.mail, 'send', lambda *a, **kw: None)
+    for _ in range(app_ctx.LOGIN_ATTEMPTS_PER_15_MIN):
+        assert locked.post('/forgot', data={'email': 'alice@example.com'}).status_code == 200
+    response = locked.post('/forgot', data={'email': 'alice@example.com'})
+    assert response.status_code == 429 and 'Retry-After' in response.headers
+
+
+def test_a_manual_password_reset_retires_any_pending_email_link(app_ctx):
+    alice = make_user(app_ctx)
+    token = app_ctx._create_password_reset(alice)
+    app_ctx.set_user_password('alice@example.com', 'another long passphrase')
+    assert app_ctx._valid_password_reset(token) is None
+
+
 # ---- each account sees only its own data
 
 @pytest.fixture

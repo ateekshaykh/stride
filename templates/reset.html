@@ -1,0 +1,19 @@
+{% extends 'auth_base.html' %}
+{% block title %}Reset password{% endblock %}
+{% block content %}
+    {% if not valid %}
+      <p>This link no longer works. It may already have been used, replaced by a newer one, or expired.</p>
+      <p class="links"><a href="/forgot">Request a new link</a></p>
+    {% else %}
+      <p>Choose a new password.</p>
+      {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+      <form method="post" action="/reset/{{ token }}">
+        <label for="new">New password (at least {{ min_length }} characters)</label>
+        <input type="password" id="new" name="new" autocomplete="new-password" minlength="{{ min_length }}" required autofocus>
+        <label for="confirm">New password again</label>
+        <input type="password" id="confirm" name="confirm" autocomplete="new-password" minlength="{{ min_length }}" required>
+        <button type="submit">Set new password</button>
+      </form>
+    {% endif %}
+    <p class="links"><a href="/login">Back to sign in</a></p>
+{% endblock %}
