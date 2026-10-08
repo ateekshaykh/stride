@@ -153,6 +153,54 @@ def test_override_lets_requests_reach_loopback(internal_server, monkeypatch):
     assert 'INTERNAL-SECRET' in response.text
 
 
+# ---- the operator's own endpoints (error monitoring) may be on a private address
+
+def _listening_socket():
+    import socket
+    server = socket.socket()
+    server.bind(('127.0.0.1', 0))
+    server.listen(1)
+    return server
+
+
+@pytest.fixture
+def no_trusted_endpoints(monkeypatch):
+    monkeypatch.setattr(url_safety, '_trusted_endpoints', set())
+
+
+def test_a_private_address_is_refused_by_default(no_trusted_endpoints):
+    server = _listening_socket()
+    port = server.getsockname()[1]
+    try:
+        with pytest.raises(url_safety.UnsafeAddressError):
+            url_safety._guarded_create_connection(('127.0.0.1', port))
+    finally:
+        server.close()
+
+
+def test_a_trusted_endpoint_can_be_reached_but_only_exactly_that_one(no_trusted_endpoints):
+    server = _listening_socket()
+    other = _listening_socket()
+    port = server.getsockname()[1]
+    try:
+        url_safety.trust_endpoint('127.0.0.1', port)
+        url_safety._guarded_create_connection(('127.0.0.1', port)).close()      # the configured host and port
+        with pytest.raises(url_safety.UnsafeAddressError):                       # another port on the same host
+            url_safety._guarded_create_connection(('127.0.0.1', other.getsockname()[1]))
+        with pytest.raises(url_safety.UnsafeAddressError):                       # another private host
+            url_safety._guarded_create_connection(('10.0.0.5', port))
+    finally:
+        server.close()
+        other.close()
+
+
+def test_trusting_matches_the_host_case_insensitively_and_ignores_ipv6_brackets(no_trusted_endpoints):
+    url_safety.trust_endpoint('[::1]', 8080)
+    url_safety.trust_endpoint('Sentry.Internal', 9000)
+    assert ('::1', 8080) in url_safety._trusted_endpoints
+    assert ('sentry.internal', 9000) in url_safety._trusted_endpoints
+
+
 @pytest.mark.network
 def test_public_to_internal_redirect_is_blocked(internal_server):
     try:

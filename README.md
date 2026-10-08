@@ -78,7 +78,10 @@ There is no static type checking: the code is not annotated, so a checker would 
   failed analysis jobs and failed scheduled crawls are reported. It sends only the error, the stack trace, the
   route and the account's number: no cookies, headers, request bodies, query strings, IP or email addresses, and
   no values of local variables. With no DSN nothing is sent. `SENTRY_ENVIRONMENT`, `APP_VERSION` and
-  `SENTRY_TRACES_SAMPLE_RATE` (default 0, no performance traces) are optional.
+  `SENTRY_TRACES_SAMPLE_RATE` (default 0, no performance traces) are optional. A self-hosted server on a private
+  address works: the app normally refuses to connect to private addresses, but makes an exception for exactly the
+  host and port in your own `SENTRY_DSN`. Run `python manage.py sentry-test` to send one test event and see the
+  SDK's log of whether the server accepted it.
 - **Uptime:** `GET /healthz` returns 200 only while the database answers (503 otherwise) and needs no login. The
   Docker image uses it for its health check, and an uptime monitor can poll it.
 

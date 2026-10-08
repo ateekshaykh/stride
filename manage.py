@@ -4,6 +4,7 @@
     python manage.py set-password alice@example.com
     python manage.py delete-user alice@example.com
     python manage.py list-users
+    python manage.py sentry-test        # sends one test event to the SENTRY_DSN in your environment
 
 Passwords are asked for with a hidden prompt (not as an argument, which would end up in your shell
 history). For scripts, --password-stdin reads the password from the first line of standard input.
@@ -25,6 +26,27 @@ def ask_new_password(from_stdin=False):
     return password
 
 
+def send_test_event():
+    """Sends one message to the configured Sentry and says whether the SDK managed to deliver it."""
+    import os
+
+    import sentry_sdk
+
+    if not os.environ.get('SENTRY_DSN', '').strip():
+        print('SENTRY_DSN is not set, so there is nothing to test. Set it (see .env.example) and run this again.',
+              file=sys.stderr)
+        return 1
+    # SENTRY_DEBUG makes the SDK print what it does, including a refused or failed delivery.
+    if not webapp.monitoring.init_monitoring({**os.environ, 'SENTRY_DEBUG': '1'}):
+        print('Monitoring could not start; see the message above.', file=sys.stderr)
+        return 1
+    event_id = sentry_sdk.capture_message('Test event from "manage.py sentry-test"', level='info')
+    delivered = sentry_sdk.flush(timeout=15)
+    print(f'Event {event_id} queued. Look for it in your Sentry project within a minute; the SDK log above '
+          'says if the server refused it (for example a wrong key or project).')
+    return 0 if delivered is None or delivered else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -34,6 +56,7 @@ def main(argv=None):
         command.add_argument('--password-stdin', action='store_true', help='read the password from stdin')
     commands.add_parser('delete-user').add_argument('email')
     commands.add_parser('list-users')
+    commands.add_parser('sentry-test')
     args = parser.parse_args(argv)
 
     webapp.prepare_database()
@@ -53,6 +76,8 @@ def main(argv=None):
                     print('Not confirmed; nothing deleted.')
                     return 1
                 print(f'Deleted the account and {webapp.delete_user(args.email)} analysis record(s).')
+            elif args.command == 'sentry-test':
+                return send_test_event()
             else:
                 for user in webapp.User.query.order_by(webapp.User.id):
                     print(f'{user.id}\t{user.email}\tcreated {user.created_at:%Y-%m-%d}')

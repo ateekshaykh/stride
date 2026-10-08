@@ -172,6 +172,31 @@ def test_scrub_event_copes_with_sparse_events():
     assert monitoring.scrub_event({'request': None, 'user': None, 'exception': None}) is not None
 
 
+# ---- the monitoring server is exempt from the private-address guard
+
+@pytest.mark.parametrize('dsn,host,port', [
+    ('https://key@sentry.example.com/1', 'sentry.example.com', 443),
+    ('http://key@10.0.0.7/1', '10.0.0.7', 80),
+    ('http://key@glitchtip.internal:8000/3', 'glitchtip.internal', 8000),
+    ('https://key@o123.ingest.sentry.io:8443/9', 'o123.ingest.sentry.io', 8443),
+])
+def test_the_configured_server_is_trusted_whatever_its_address(monkeypatch, dsn, host, port):
+    import url_safety
+    monkeypatch.setattr(url_safety, '_trusted_endpoints', set())
+    try:
+        assert monitoring.init_monitoring({'SENTRY_DSN': dsn}, transport=Collector()) is True
+        assert (host, port) in url_safety._trusted_endpoints
+    finally:
+        sentry_sdk.init(dsn=None)
+
+
+def test_no_endpoint_is_trusted_when_monitoring_is_off(monkeypatch):
+    import url_safety
+    monkeypatch.setattr(url_safety, '_trusted_endpoints', set())
+    monitoring.init_monitoring({})
+    assert url_safety._trusted_endpoints == set()
+
+
 # ---- the health check
 
 def test_healthz_says_ok_when_the_database_answers(client):

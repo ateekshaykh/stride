@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
+    inputs:
+      simulate_failure:
+        description: 'Fail on purpose, to check that a failed night opens (or adds to) an issue'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,6 +22,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Fail on purpose (only when asked to, from the Actions tab)
+        if: ${{ inputs.simulate_failure }}
+        run: |
+          echo "Failing on purpose, to test the issue-reporting step."
+          exit 1
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:

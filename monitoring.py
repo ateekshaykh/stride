@@ -7,6 +7,9 @@ password in one).
 """
 import logging
 import os
+from urllib.parse import urlsplit
+
+import url_safety
 
 REDACTED_REQUEST_FIELDS = ('cookies', 'headers', 'data', 'query_string', 'env')
 
@@ -57,12 +60,19 @@ def init_monitoring(environ=os.environ, transport=None):
                        'SENTRY_TRACES_SAMPLE_RATE a number?)', exc_info=True)
         return False
 
+    # The app refuses to connect to private addresses (SSRF protection); the monitoring server is one the
+    # operator chose, and a self-hosted one is often on a private address, so it alone is let through.
+    parts = urlsplit(dsn)
+    if parts.hostname:
+        url_safety.trust_endpoint(parts.hostname, parts.port or (443 if parts.scheme == 'https' else 80))
+
     sentry_sdk.init(
         dsn=dsn,
         environment=environ.get('SENTRY_ENVIRONMENT', 'production'),
         release=environ.get('APP_VERSION') or None,
         traces_sample_rate=sample_rate,
         send_default_pii=False,
+        debug=environ.get('SENTRY_DEBUG') == '1',  # the SDK's own log: shows why a delivery failed
         include_local_variables=False,
         max_request_body_size='never',
         before_send=scrub_event,

@@ -76,10 +76,24 @@ def host_is_public(host):
 
 _original_create_connection = _urllib3_connection.create_connection
 
+# Endpoints the operator has configured themselves (the error-monitoring server), as (host, port). They
+# are exempt from the check so a self-hosted Sentry or GlitchTip on a private address can be reached.
+# Only the server's own configuration may add to this; nothing a user types ever does.
+_trusted_endpoints = set()
+
+
+def _endpoint_key(host, port):
+    return (str(host).strip('[]').lower(), int(port))
+
+
+def trust_endpoint(host, port):
+    """Lets connections to exactly this host and port through, even if it is a private address."""
+    _trusted_endpoints.add(_endpoint_key(host, port))
+
 
 def _guarded_create_connection(address, *args, **kwargs):
     host, port = address
-    if _private_urls_allowed():
+    if _private_urls_allowed() or _endpoint_key(host, port) in _trusted_endpoints:
         return _original_create_connection(address, *args, **kwargs)
 
     # Resolve once, validate, then connect to the validated IP itself. Resolving again

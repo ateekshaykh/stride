@@ -26,6 +26,7 @@ What is isolated, so a test run is always safe:
 | `test_compare_parallel.py` | Compare analyzing sites at once: concurrency limit, result order, one bad site, saving per account |
 | `test_repo_hygiene.py` | Every source file is valid UTF-8; the Dockerfile's Playwright image matches the pinned version |
 | `test_monitoring.py` | Error monitoring: off by default, reports real failures, never sends secrets; the `/healthz` check |
+| `test_monitoring_wire.py` | The same over real HTTP against a local stand-in for Sentry's ingest endpoint, including `manage.py sentry-test` |
 | `test_live.py` | Real sites and a real Chromium (marked `live`, run nightly): `pytest -m live` |
 | `test_auth.py` | Accounts: login and throttling, per-account data, password changes, `manage.py`, the shared-report view, cross-site write protection, upgrading an old database |
 | `test_url_safety.py` | SSRF protection: which URLs and addresses are refused, the socket-level guard |
