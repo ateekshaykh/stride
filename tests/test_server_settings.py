@@ -72,7 +72,8 @@ def test_main_starts_scheduler_and_server(appmod, fake_runtime):
     appmod.main()
     assert fake_runtime['scheduler_started'] == 1
     assert fake_runtime['jobs'] == [('_run_due_scheduled_crawls', 'interval', {'minutes': 60}),
-                                    ('_run_prune', 'interval', {'hours': 24})]
+                                    ('_run_prune', 'interval', {'hours': 24}),
+                                    ('_run_fail_stalled', 'interval', {'minutes': 5})]
     assert fake_runtime['run'] == {'debug': False, 'host': '127.0.0.1', 'port': 8123}
 
 

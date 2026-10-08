@@ -1,0 +1,144 @@
+"""Backing up and restoring the SQLite database.
+
+Copying the database file while the app runs can capture it half-written (it may also have changes
+sitting in a separate -wal file), so a backup is taken with SQLite's own online backup, which gives a
+consistent snapshot while the app keeps working. A backup holds everything: accounts with their password
+hashes, every analysis and report, and the key that signs sign-in sessions. Treat the files as secrets.
+"""
+import contextlib
+import os
+import re
+import shutil
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+BACKUP_PATTERN = re.compile(r'^analysis-\d{8}-\d{6}\.db$')
+REQUIRED_TABLES = {'website', 'job'}  # enough to tell this app's database from some other SQLite file
+
+
+class BackupError(RuntimeError):
+    """A backup or restore that cannot go ahead, with a message fit to show."""
+
+
+def database_path(engine):
+    """The file the app's database lives in. Only SQLite files can be backed up this way."""
+    if engine.dialect.name != 'sqlite':
+        raise BackupError('Backups here only cover SQLite. For another database use its own tool (for example '
+                          'pg_dump for Postgres).')
+    name = engine.url.database
+    if not name or name == ':memory:':
+        raise BackupError('The database is in memory, so there is nothing on disk to back up.')
+    return Path(name)
+
+
+def verify_database(path):
+    """Raises BackupError unless `path` is an intact SQLite database that looks like this app's."""
+    try:
+        with contextlib.closing(sqlite3.connect(f'{Path(path).resolve().as_uri()}?mode=ro', uri=True, timeout=30)) as db:
+            result = db.execute('PRAGMA integrity_check').fetchall()
+            tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    except sqlite3.DatabaseError as exc:
+        raise BackupError(f'{path} is not a readable SQLite database ({exc}).') from exc
+    if result != [('ok',)]:
+        raise BackupError(f'{path} failed SQLite\'s integrity check: {result[:3]}')
+    if not REQUIRED_TABLES <= tables:
+        raise BackupError(f'{path} does not look like this app\'s database (missing: '
+                          f'{", ".join(sorted(REQUIRED_TABLES - tables))}).')
+
+
+def _snapshot(source, destination):
+    """Copies `source` to `destination` consistently, even while other connections write to it."""
+    with contextlib.closing(sqlite3.connect(source, timeout=30)) as src, \
+            contextlib.closing(sqlite3.connect(destination)) as dst:
+        src.backup(dst)
+
+
+def _private(path):
+    with contextlib.suppress(OSError):  # not every file system supports modes (Windows mostly ignores this)
+        os.chmod(path, 0o600)
+
+
+def create_backup(source, directory, now=None, keep=None):
+    """Writes a verified snapshot of `source` into `directory` and returns its path.
+
+    The file appears under its final name only once it has been checked, so a half-written or damaged
+    backup is never mistaken for a good one. With `keep`, older backups beyond that many are removed."""
+    source, directory = Path(source), Path(directory)
+    if not source.is_file():
+        raise BackupError(f'No database file at {source}.')
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = (now or datetime.now()).strftime('%Y%m%d-%H%M%S')
+    final = directory / f'analysis-{stamp}.db'
+    if final.exists():
+        raise BackupError(f'{final.name} already exists; wait a second and try again.')
+    partial = directory / f'.{final.name}.partial'
+    try:
+        _snapshot(source, partial)
+        verify_database(partial)
+        _private(partial)
+        os.replace(partial, final)
+    except (sqlite3.Error, BackupError):
+        partial.unlink(missing_ok=True)
+        raise
+    if keep:
+        prune_backups(directory, keep)
+    return final
+
+
+def list_backups(directory):
+    """Backup files in `directory`, oldest first (the names sort by time)."""
+    directory = Path(directory)
+    if not directory.is_dir():
+        return []
+    return sorted(p for p in directory.iterdir() if BACKUP_PATTERN.match(p.name))
+
+
+def prune_backups(directory, keep):
+    """Removes all but the newest `keep` backups; returns how many were removed."""
+    backups = list_backups(directory)
+    stale = backups[:-keep] if keep > 0 else []
+    for path in stale:
+        path.unlink()
+    return len(stale)
+
+
+def newest_backup_age(directory, now=None):
+    """Seconds since the newest backup in `directory` was made, or None if there is none."""
+    backups = list_backups(directory)
+    if not backups:
+        return None
+    return ((now or datetime.now()) - datetime.strptime(backups[-1].name[9:-3], '%Y%m%d-%H%M%S')).total_seconds()
+
+
+def restore_backup(backup_file, target, now=None):
+    """Replaces the database at `target` with `backup_file`. Stop the app first.
+
+    The current database is kept beside it as `<name>.before-restore-<time>` so a restore can be undone, and
+    the old -wal and -shm files are removed so SQLite cannot replay them over the restored data. Returns the
+    path of that safety copy, or None if there was no database to keep."""
+    backup_file, target = Path(backup_file), Path(target)
+    if not backup_file.is_file():
+        raise BackupError(f'No backup file at {backup_file}.')
+    if backup_file.resolve() == target.resolve():
+        raise BackupError('The backup and the live database are the same file.')
+    verify_database(backup_file)
+
+    safety = None
+    if target.is_file():
+        stamp = (now or datetime.now()).strftime('%Y%m%d-%H%M%S')
+        safety = target.with_name(f'{target.name}.before-restore-{stamp}')
+        _snapshot(target, safety)
+        _private(safety)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    incoming = target.with_name(f'.{target.name}.restoring')
+    try:
+        shutil.copyfile(backup_file, incoming)
+        for suffix in ('-wal', '-shm'):
+            Path(f'{target}{suffix}').unlink(missing_ok=True)
+        os.replace(incoming, target)
+    finally:
+        incoming.unlink(missing_ok=True)
+    _private(target)
+    verify_database(target)
+    return safety

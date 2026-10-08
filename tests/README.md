@@ -27,6 +27,9 @@ What is isolated, so a test run is always safe:
 | `test_repo_hygiene.py` | Every source file is valid UTF-8; the Dockerfile's Playwright image matches the pinned version |
 | `test_monitoring.py` | Error monitoring: off by default, reports real failures, never sends secrets; the `/healthz` check |
 | `test_monitoring_wire.py` | The same over real HTTP against a local stand-in for Sentry's ingest endpoint, including `manage.py sentry-test` |
+| `test_security_headers.py` | Security headers on every response, the strict CSP, `no-store`, HSTS, and templates free of inline scripts |
+| `test_stalled_jobs.py` | Failing jobs nobody is working on, and failing a process's own jobs when it is told to stop |
+| `test_backup.py` | Consistent backups (even while writing), rotation, restore, the scheduled backup, `manage.py backup` and `restore` |
 | `test_live.py` | Real sites and a real Chromium (marked `live`, run nightly): `pytest -m live` |
 | `test_auth.py` | Accounts: login and throttling, per-account data, password changes, `manage.py`, the shared-report view, cross-site write protection, upgrading an old database |
 | `test_url_safety.py` | SSRF protection: which URLs and addresses are refused, the socket-level guard |

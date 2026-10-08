@@ -101,6 +101,7 @@ def app_ctx(appmod):
         appmod.db.session.commit()
         appmod.db.session.execute(appmod.RateHit.delete())
         appmod.db.session.commit()
+        appmod._jobs_in_flight.clear()  # job ids are reused once the tables are emptied
         yield appmod
         appmod.db.session.remove()
 

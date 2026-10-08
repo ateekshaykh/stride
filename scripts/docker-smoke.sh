@@ -47,6 +47,13 @@ for _ in $(seq 1 40); do
 done
 [ "$(docker inspect --format '{{.State.Health.Status}}' "$NAME")" = healthy ] || fail "the container never became healthy"
 
+echo "-- the security headers are on real responses"
+headers=$(curl -s -D - -o /dev/null "http://127.0.0.1:$PORT/login")
+for h in "Content-Security-Policy:" "X-Frame-Options: DENY" "X-Content-Type-Options: nosniff"; do
+  echo "$headers" | grep -qi "^$h" || fail "missing header: $h"
+done
+echo "$headers" | grep -qi "script-src 'self'" || fail "the Content-Security-Policy does not restrict scripts"
+
 echo "-- closed until an account exists"
 [ "$(status "http://127.0.0.1:$PORT/tracked")" = 401 ] || fail "/tracked should need a login"
 [ "$(status "http://127.0.0.1:$PORT/")" = 302 ] || fail "/ should redirect to the login page"
@@ -73,6 +80,55 @@ docker restart "$NAME" >/dev/null
 wait_until_up
 [ "$(status -b "$JAR" "http://127.0.0.1:$PORT/tracked")" = 200 ] || fail "the session did not survive a restart"
 curl -s -b "$JAR" "http://127.0.0.1:$PORT/tracked" | grep -q '"url":"https://example.com"' || fail "tracked URL was lost"
+
+echo "-- the daily backup ran at startup, and a manual one works"
+for _ in $(seq 1 30); do
+  [ "$(docker exec "$NAME" sh -c 'ls /data/backups 2>/dev/null | wc -l')" -ge 1 ] && break
+  sleep 2
+done
+[ "$(docker exec "$NAME" sh -c 'ls /data/backups | wc -l')" -ge 1 ] || fail "no automatic backup appeared in /data/backups"
+MSYS_NO_PATHCONV=1 docker exec "$NAME" python manage.py backup --to /data/manual | grep -q "Backed up to /data/manual/analysis-" || fail "manage.py backup failed"
+docker exec -i "$NAME" python - <<'PY' || fail "the backup is not a readable copy of the data"
+import glob, sqlite3
+path = sorted(glob.glob('/data/manual/analysis-*.db'))[-1]
+db = sqlite3.connect(path)
+assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+assert db.execute("SELECT count(*) FROM user WHERE email = 'smoke@example.com'").fetchone()[0] == 1
+assert db.execute("SELECT count(*) FROM tracked_url").fetchone()[0] == 1
+PY
+
+echo "-- a job left running by a dead process is failed when the server starts again"
+docker exec -i "$NAME" python - <<'PY'
+import app
+from datetime import timedelta
+with app.app.app_context():
+    old = app._utcnow() - timedelta(hours=2)
+    job = app.Job(job_type='analyze', status='running', public_id='stale-smoke-job', url='https://example.com',
+                  stage='Fetching the page', created_at=old, updated_at=old)
+    app.db.session.add(job)
+    app.db.session.commit()
+PY
+docker restart "$NAME" >/dev/null
+wait_until_up
+stale=$(docker exec "$NAME" python -c "
+import app
+with app.app.app_context():
+    print(app.Job.query.filter_by(public_id='stale-smoke-job').one().status)")
+[ "$stale" = error ] || fail "the stale job is still '$stale' after a restart"
+
+echo "-- stopping the server while an analysis runs marks it interrupted straight away"
+job=$(curl -s -b "$JAR" -H 'Content-Type: application/json' -d '{"param_name":"https://example.com","refresh":true}' "http://127.0.0.1:$PORT/analyze" | sed -n 's/.*"jobId":\([0-9]*\).*/\1/p')
+[ -n "$job" ] || fail "could not start an analysis"
+docker stop -t 20 "$NAME" >/dev/null
+docker start "$NAME" >/dev/null
+wait_until_up
+state=$(curl -s -b "$JAR" "http://127.0.0.1:$PORT/jobs/$job")
+case "$state" in
+  *'"status":"error"'*interrupted*|*interrupted*'"status":"error"'*) echo "   the running job was marked interrupted by the shutdown" ;;
+  *'"status":"done"'*) echo "   (the analysis finished before the stop, so the shutdown path was not exercised this time)" ;;
+  *'"status":"error"'*) echo "   (the analysis failed for another reason before the stop: $state)" ;;
+  *) fail "after stop and start the job is not finished: $state" ;;
+esac
 
 echo "-- a foreign Host header is refused"
 [ "$(status -H 'Host: evil.example' "http://127.0.0.1:$PORT/login")" = 400 ] || fail "Host check is not active"

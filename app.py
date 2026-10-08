@@ -1,6 +1,8 @@
+import contextlib
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import sqlite3
@@ -15,7 +17,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from dotenv import load_dotenv
 from flask import Flask, Response, has_request_context, jsonify, redirect, render_template, request, session
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import event, or_, text
+from sqlalchemy import event, func, or_, text
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -24,6 +26,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import agent
+import backup
 import monitoring
 import url_safety
 from performance_analyzer import SiteBlockedError, analyze_website
@@ -67,6 +70,11 @@ JOB_RETENTION_DAYS = _env_int('JOB_RETENTION_DAYS', 7)            # failed and s
 REPORT_RETENTION_DAYS = _env_int('REPORT_RETENTION_DAYS', 30)     # finished reports (the /r/<id> links); 0 keeps forever
 WEBSITE_RETENTION_DAYS = _env_int('WEBSITE_RETENTION_DAYS', 180)   # analysis history rows; 0 keeps forever
 ANALYSIS_CACHE_MINUTES = _env_int('ANALYSIS_CACHE_MINUTES', 10)  # reuse a finished analysis of the same URL; 0 turns it off
+JOB_STALL_MINUTES = _env_int('JOB_STALL_MINUTES', 15)  # a running job silent for this long is given up on
+JOB_QUEUE_MINUTES = _env_int('JOB_QUEUE_MINUTES', 30)  # a job still waiting for a worker after this long is too
+BACKUP_DIR = os.environ.get('BACKUP_DIR', '').strip()  # set it to have the database backed up automatically
+BACKUP_KEEP = _env_int('BACKUP_KEEP', 7)  # how many automatic backups to keep
+BACKUP_MIN_AGE_HOURS = 20  # a new automatic backup is made when the newest is older than this
 COMPARE_PARALLELISM = _env_int('COMPARE_PARALLELISM', 2)  # sites a Compare analyzes at once (each may open a Chromium)
 HISTORY_DEFAULT_LIMIT = 200
 HISTORY_MAX_LIMIT = 1000
@@ -200,6 +208,9 @@ class Job(db.Model):
     error = db.Column(db.Text)
     stage = db.Column(db.String(200))  # what a running job is doing right now
     created_at = db.Column(db.DateTime, default=_utcnow)
+    # Moves whenever the job reports progress (any change to the row), so a job that has stopped moving can be
+    # told apart from one that is merely slow.
+    updated_at = db.Column(db.DateTime, default=_utcnow, onupdate=_utcnow)
     finished_at = db.Column(db.DateTime)
 
 
@@ -220,7 +231,8 @@ class TrackedUrl(db.Model):
 # existing ones, so databases made by an older version get these added at startup.
 ADDED_COLUMNS = {
     'website': [('report_id', 'VARCHAR(24)'), ('user_id', 'INTEGER')],
-    'job': [('stage', 'VARCHAR(200)'), ('public_id', 'VARCHAR(24)'), ('url', 'VARCHAR(500)'), ('user_id', 'INTEGER')],
+    'job': [('stage', 'VARCHAR(200)'), ('public_id', 'VARCHAR(24)'), ('url', 'VARCHAR(500)'), ('user_id', 'INTEGER'),
+            ('updated_at', 'DATETIME')],
     'tracked_url': [('last_status', 'VARCHAR(20)'), ('last_error', 'TEXT'), ('user_id', 'INTEGER')],
 }
 
@@ -293,6 +305,25 @@ def _prune_old_data(now=None):
     return removed
 
 
+def _run_backup():
+    """Makes an automatic backup if BACKUP_DIR is set and the newest one is more than about a day old.
+    Checked every few hours, so a process that was down at the usual time catches up, and several processes
+    sharing a database do not each make their own (the first to notice does, and the rest see it)."""
+    if not BACKUP_DIR:
+        return None
+    with app.app_context():
+        try:
+            age = backup.newest_backup_age(BACKUP_DIR)
+            if age is not None and age < BACKUP_MIN_AGE_HOURS * 3600:
+                return None
+            path = backup.create_backup(backup.database_path(db.engine), BACKUP_DIR, keep=BACKUP_KEEP)
+            app.logger.info('Backed up the database to %s', path)
+            return path
+        except Exception:
+            app.logger.exception('The scheduled backup failed')
+            return None
+
+
 def _run_prune():
     with app.app_context():
         try:
@@ -314,6 +345,87 @@ def _friendly_error(exc):
     if isinstance(exc, requests.ConnectionError):
         return 'Could not connect to the site.'
     return 'The site could not be fetched.'
+
+
+INTERRUPTED_MESSAGE = ('This analysis was interrupted (the server restarted or stopped responding while it ran). '
+                       'Please run it again.')
+
+# Jobs this process has accepted and not finished. If the process is told to stop, these are the ones whose
+# work is about to be lost, so they can be failed at once instead of being left "running".
+_jobs_in_flight = set()
+_jobs_in_flight_lock = threading.Lock()
+
+
+def _expect_job(job_id):
+    with _jobs_in_flight_lock:
+        _jobs_in_flight.add(job_id)
+
+
+def _job_finished(job_id):
+    with _jobs_in_flight_lock:
+        _jobs_in_flight.discard(job_id)
+
+
+def _fail_stalled_jobs(now=None):
+    """Marks jobs nobody is working on any more as failed, so the page and shared links stop saying
+    "running". A job counts as dead when it has shown no sign of life (no progress, no change at all) for
+    JOB_STALL_MINUTES (JOB_QUEUE_MINUTES if it never started). It is one UPDATE, so several processes can
+    run it at once, and a job another process is really working on is left alone because it keeps moving."""
+    now = now or _utcnow()
+    last_sign = func.coalesce(Job.updated_at, Job.created_at)
+    stalled = or_(
+        (Job.status == 'running') & (last_sign < now - timedelta(minutes=JOB_STALL_MINUTES)),
+        (Job.status == 'queued') & (last_sign < now - timedelta(minutes=JOB_QUEUE_MINUTES)),
+    )
+    count = (Job.query.filter(stalled)
+             .update({'status': 'error', 'error': INTERRUPTED_MESSAGE, 'stage': None, 'finished_at': now,
+                      'updated_at': now}, synchronize_session=False))
+    db.session.commit()
+    if count:
+        app.logger.warning('Marked %s stalled job(s) as interrupted', count)
+    return count
+
+
+def _run_fail_stalled():
+    with app.app_context():
+        try:
+            _fail_stalled_jobs()
+        except Exception:
+            db.session.rollback()
+            app.logger.exception('Checking for stalled jobs failed')
+
+
+def interrupt_my_jobs():
+    """Fails, right now, every job this process has accepted and not finished. Used when the process is
+    told to stop (a deploy, `docker stop`), so people see the failure at once, not when the sweep notices."""
+    with _jobs_in_flight_lock:
+        ids = list(_jobs_in_flight)
+    if not ids:
+        return 0
+    now = _utcnow()
+    with app.app_context():
+        count = (Job.query.filter(Job.id.in_(ids), Job.status.in_(('queued', 'running')))
+                 .update({'status': 'error', 'error': INTERRUPTED_MESSAGE, 'stage': None, 'finished_at': now,
+                          'updated_at': now}, synchronize_session=False))
+        db.session.commit()
+    return count
+
+
+def shutdown_now(exit_process=os._exit):
+    """What to do when the process is told to stop (SIGTERM from `docker stop` or a deploy): fail the jobs this
+    process was running, so people are told straight away, send any pending error reports, and exit. It does
+    not wait for running analyses, which Docker would kill after its grace period anyway."""
+    try:
+        interrupted = interrupt_my_jobs()
+        if interrupted:
+            app.logger.warning('Shutting down; %s running job(s) marked as interrupted', interrupted)
+    except Exception:
+        app.logger.exception('Could not mark running jobs as interrupted while shutting down')
+    with contextlib.suppress(Exception):  # monitoring is optional and must not hold up a shutdown
+        import sentry_sdk
+        sentry_sdk.flush(timeout=2)
+    logging.shutdown()
+    exit_process(0)
 
 
 def _job_progress(job, prefix=''):
@@ -402,6 +514,45 @@ def _is_authenticated():
 def _page_context(viewer):
     user = _current_user()
     return {'viewer': viewer, 'auth_enabled': _auth_enabled(), 'user_email': user.email if user else None}
+
+
+# What the browser may load and do on these pages. Scripts come only from this site (there are no inline
+# scripts, so an injected <script> or event handler does not run); styles may be inline because the page's
+# stylesheet is inline and the scripts set style attributes; nothing may frame the page or send a form
+# elsewhere.
+CONTENT_SECURITY_POLICY = '; '.join([
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    "font-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+])
+SECURITY_HEADERS = {
+    'Content-Security-Policy': CONTENT_SECURITY_POLICY,
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',  # for browsers that predate frame-ancestors
+    'Referrer-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    'Cross-Origin-Opener-Policy': 'same-origin',
+}
+
+
+@app.after_request
+def _add_security_headers(response):
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if os.environ.get('COOKIE_SECURE') == '1' or request.is_secure:
+        # The operator says this is served over https, so tell browsers never to use http for it.
+        response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000')
+    if request.endpoint != 'static':
+        # Pages and API answers hold one account's data; no shared cache may keep them.
+        response.headers.setdefault('Cache-Control', 'no-store')
+    return response
 
 
 @app.before_request
@@ -612,6 +763,13 @@ def _persist_analysis(url, result, progress=None, report_id=None, user_id=None):
 
 
 def _run_analyze_job(job_id, url):
+    try:
+        _do_analyze_job(job_id, url)
+    finally:
+        _job_finished(job_id)
+
+
+def _do_analyze_job(job_id, url):
     with app.app_context():
         job = db.session.get(Job, job_id)
         job.status = 'running'
@@ -707,6 +865,13 @@ def _analyze_sites(job, urls):
 
 
 def _run_compare_job(job_id, urls):
+    try:
+        _do_compare_job(job_id, urls)
+    finally:
+        _job_finished(job_id)
+
+
+def _do_compare_job(job_id, urls):
     with app.app_context():
         job = db.session.get(Job, job_id)
         job.status = 'running'
@@ -812,6 +977,7 @@ def analyze():
         return blocked
 
     job = _new_job('analyze', url)
+    _expect_job(job.id)
     executor.submit(_run_analyze_job, job.id, url)
     return jsonify(_job_ref(job)), 202
 
@@ -834,6 +1000,7 @@ def compare():
         return blocked
 
     job = _new_job('compare')
+    _expect_job(job.id)
     executor.submit(_run_compare_job, job.id, urls)
     return jsonify(_job_ref(job)), 202
 
@@ -1311,6 +1478,7 @@ def prepare_database():
                     raise
                 app.logger.info('Schema step already done by another process: %s', exc)
         _use_stored_secret_key()
+        _fail_stalled_jobs()  # whatever a previous run of the server left half done
         _prune_old_data()
 
 
@@ -1318,6 +1486,9 @@ def start_scheduler():
     scheduler = BackgroundScheduler()
     scheduler.add_job(_run_due_scheduled_crawls, 'interval', minutes=60)
     scheduler.add_job(_run_prune, 'interval', hours=24)
+    scheduler.add_job(_run_fail_stalled, 'interval', minutes=5)
+    if BACKUP_DIR:
+        scheduler.add_job(_run_backup, 'interval', hours=6, next_run_time=datetime.now(UTC))
     scheduler.start()
     return scheduler
 

@@ -5,6 +5,8 @@
     python manage.py delete-user alice@example.com
     python manage.py list-users
     python manage.py sentry-test        # sends one test event to the SENTRY_DSN in your environment
+    python manage.py backup [--to DIR] [--keep N]   # a consistent snapshot of the database, while the app runs
+    python manage.py restore FILE       # replaces the database with a backup; stop the app first
 
 Passwords are asked for with a hidden prompt (not as an argument, which would end up in your shell
 history). For scripts, --password-stdin reads the password from the first line of standard input.
@@ -24,6 +26,44 @@ def ask_new_password(from_stdin=False):
     if password != getpass.getpass('Again: '):
         raise webapp.AccountError('The two passwords do not match.')
     return password
+
+
+def make_backup(args):
+    import os
+    from pathlib import Path
+
+    try:
+        source = webapp.backup.database_path(webapp.db.engine)
+        directory = Path(args.to or os.environ.get('BACKUP_DIR') or source.parent / 'backups')
+        path = webapp.backup.create_backup(source, directory, keep=args.keep)
+    except webapp.backup.BackupError as exc:
+        print(f'Error: {exc}', file=sys.stderr)
+        return 1
+    print(f'Backed up to {path} ({path.stat().st_size:,} bytes), checked with SQLite\'s integrity check.')
+    print('The file holds password hashes and the session key: keep it somewhere private, and a copy off this machine.')
+    return 0
+
+
+def restore(args):
+    try:
+        target = webapp.backup.database_path(webapp.db.engine)
+        webapp.backup.verify_database(args.file)  # refuse a bad file before asking anyone anything
+        if not args.yes:
+            print(f'This replaces {target} with {args.file}.')
+            print('Stop the app first: restoring under a running server can corrupt it.')
+            if input('Type "restore" to go ahead: ').strip().lower() != 'restore':
+                print('Not confirmed; nothing changed.')
+                return 1
+        webapp.db.engine.dispose()  # let go of the file before it is replaced
+        safety = webapp.backup.restore_backup(args.file, target)
+    except webapp.backup.BackupError as exc:
+        print(f'Error: {exc}', file=sys.stderr)
+        return 1
+    print(f'Restored {target} from {args.file}.')
+    if safety:
+        print(f'The database it replaced is kept as {safety} (delete it once you are happy).')
+    print('Start the app again; it upgrades the database if the backup is from an older version.')
+    return 0
 
 
 def send_test_event():
@@ -57,8 +97,17 @@ def main(argv=None):
     commands.add_parser('delete-user').add_argument('email')
     commands.add_parser('list-users')
     commands.add_parser('sentry-test')
+    backup_command = commands.add_parser('backup')
+    backup_command.add_argument('--to', help='directory for the backup (default: BACKUP_DIR, else "backups" beside the database)')
+    backup_command.add_argument('--keep', type=int, help='afterwards, keep only this many backups in that directory')
+    restore_command = commands.add_parser('restore')
+    restore_command.add_argument('file')
+    restore_command.add_argument('--yes', action='store_true', help='do not ask for confirmation')
     args = parser.parse_args(argv)
 
+    if args.command == 'restore':
+        with webapp.app.app_context():  # no prepare_database(): that would open the file about to be replaced
+            return restore(args)
     webapp.prepare_database()
     with webapp.app.app_context():
         try:
@@ -78,6 +127,8 @@ def main(argv=None):
                 print(f'Deleted the account and {webapp.delete_user(args.email)} analysis record(s).')
             elif args.command == 'sentry-test':
                 return send_test_event()
+            elif args.command == 'backup':
+                return make_backup(args)
             else:
                 for user in webapp.User.query.order_by(webapp.User.id):
                     print(f'{user.id}\t{user.email}\tcreated {user.created_at:%Y-%m-%d}')

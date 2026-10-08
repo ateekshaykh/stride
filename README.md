@@ -64,6 +64,27 @@ npm ci && npm run lint    # JavaScript (ESLint); needs Node, used for developmen
 CI runs both on every push. The app itself has no JavaScript build step and no `node_modules` at runtime.
 There is no static type checking: the code is not annotated, so a checker would mostly report noise.
 
+## Backups and restarts
+
+- **Backups.** Everything lives in one SQLite file: accounts (with password hashes), every analysis and report,
+  and the key that signs sign-in sessions. Copying that file while the app runs can capture it half-written, so
+  use `python manage.py backup`: it takes a consistent snapshot with SQLite's online backup while the app keeps
+  working, checks it, and only then gives it its final name. `--to DIR` chooses where, `--keep N` removes older
+  ones. Set `BACKUP_DIR` and the app does this itself about once a day and keeps the newest `BACKUP_KEEP` (7);
+  the Docker image does, into `/data/backups`. That protects against a bad deploy or a damaged file, but it is
+  the same disk: copy the folder somewhere else as well. Backups are secrets (password hashes, session key), so
+  they are created readable by their owner only.
+- **Restoring.** Stop the app, then `python manage.py restore FILE`. It checks the file, keeps the database it
+  replaces next to it as `<name>.before-restore-<time>` (so a restore can be undone), removes the old `-wal` and
+  `-shm` files, and asks you to type `restore` first (`--yes` skips that). Start the app again; it upgrades an
+  older backup by itself. Only SQLite is covered; for Postgres use `pg_dump`.
+- **Jobs and restarts.** If the server restarts while an analysis runs, the work is lost, but the report no
+  longer says "running" for ever. When the server is stopped (a deploy, `docker stop`) it marks the jobs it was
+  running as interrupted at once, and a check every five minutes (and at startup) fails any job that has shown
+  no sign of life for `JOB_STALL_MINUTES` (15; `JOB_QUEUE_MINUTES`, 30, for one never picked up). People see
+  "This analysis was interrupted ... Please run it again" instead of a spinner. A job that was only slow still
+  wins if it finishes after being marked.
+
 ## Keeping an eye on it
 
 - **Nightly checks:** `.github/workflows/nightly.yml` runs the live tests (`pytest -m live`: real pages, a real
@@ -82,6 +103,11 @@ There is no static type checking: the code is not annotated, so a checker would 
   address works: the app normally refuses to connect to private addresses, but makes an exception for exactly the
   host and port in your own `SENTRY_DSN`. Run `python manage.py sentry-test` to send one test event and see the
   SDK's log of whether the server accepted it.
+- **Browser protections:** every response carries a strict `Content-Security-Policy` (scripts only from this
+  site and none inline, no framing, no sending data to other sites), `X-Content-Type-Options`,
+  `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and, over https (or with `COOKIE_SECURE=1`), HSTS.
+  Pages and API answers are marked `no-store`. Every browser test runs with the policy enforced and fails on a
+  violation, so a change that needs something the policy forbids cannot slip in unnoticed.
 - **Uptime:** `GET /healthz` returns 200 only while the database answers (503 otherwise) and needs no login. The
   Docker image uses it for its health check, and an uptime monitor can poll it.
 
