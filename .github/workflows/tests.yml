@@ -40,6 +40,7 @@ jobs:
         with:
           name: coverage-offline
           path: .coverage.offline
+          include-hidden-files: true
 
   browser:
     # Real-Chromium UI tests and the axe accessibility audit.
@@ -60,6 +61,7 @@ jobs:
         with:
           name: coverage-browser
           path: .coverage.browser
+          include-hidden-files: true
 
   coverage:
     # One number for what the offline and browser tests together miss (not `live`: nightly only,
