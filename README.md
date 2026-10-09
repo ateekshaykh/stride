@@ -32,8 +32,8 @@ data retention, the host and port, and whether private-network addresses may be 
 - **Compare:** two to four sites side by side, with an AI summary. Sites are analyzed two at a time
   (`COMPARE_PARALLELISM`; three sites took about 45 s instead of 71 s in one test). Browsers running
   side by side compete for CPU, which can nudge lab timings such as LCP, so set it to 1 if you want the
-  steadiest numbers or are on a small machine. The Docker image sets it to 1: with two job workers, the default of 2 can mean
-  four Chromiums at once, which a small container may not have the memory for. Check `docker stats` on your host before raising it.
+  steadiest numbers or are on a small machine. In the Docker image, a four-site Compare peaked around 0.55 GiB, and two Compares at once
+  (four Chromiums, the worst case) around 0.8 GiB, so the default of 2 suits a container of about 1 GiB or more; use 1 below that.
 - **Dashboard:** track URLs daily or weekly (with an optional webhook alert when a score drops or a
   check regresses) and look at the score history of any analyzed URL.
 - **Ask AI:** questions answered from your stored analyses.

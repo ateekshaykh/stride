@@ -13,13 +13,12 @@ COPY . .
 #   docker exec -it <container> python manage.py create-user you@example.com
 # BACKUP_DIR makes the app back the database up daily into the same volume (7 kept). That guards against a
 # bad deploy or a damaged file, not against losing the disk: copy backups somewhere else too.
-# COMPARE_PARALLELISM=1 keeps a container to at most two Chromiums at once (two job workers, one site each);
-# the app's own default of 2 allows four, which can exhaust a small container's memory. Raise it with
-# -e COMPARE_PARALLELISM=2 once you have checked `docker stats` on your host.
+# Memory: measured in this image, four Chromiums at once (two Compares running together) peaked around 0.8 GiB, so the
+# app's default COMPARE_PARALLELISM=2 is fine from about 1 GiB up. Set -e COMPARE_PARALLELISM=1 for a smaller
+# container, at the cost of a Compare taking about twice as long.
 ENV REQUIRE_LOGIN=1 \
     DATABASE_URL=sqlite:////data/analysis_results.db \
     BACKUP_DIR=/data/backups \
-    COMPARE_PARALLELISM=1 \
     PORT=8000 \
     LOG_FORMAT=json
 RUN mkdir /data && chown pwuser:pwuser /data
