@@ -43,3 +43,11 @@ def test_the_dockerfile_base_image_matches_the_pinned_playwright():
         f'requirements.txt pins playwright {pinned.group(1)} but the Dockerfile uses the {image.group(1)} image; '
         'change both together')
 
+
+
+def test_the_docker_image_limits_how_many_chromiums_a_compare_opens():
+    """Two job workers times COMPARE_PARALLELISM Chromiums run at once; the app's default of 2 can mean four,
+    which a small container may not have the memory for. The image sets it to 1 so a stock `docker run` is safe."""
+    import re
+    env = re.search(r'^ENV .*?(?=^[A-Z]+ |\Z)', (ROOT / 'Dockerfile').read_text(encoding='utf-8'), re.M | re.S)
+    assert env and re.search(r'\bCOMPARE_PARALLELISM=1\b', env.group(0)), 'the Dockerfile ENV should set COMPARE_PARALLELISM=1'
