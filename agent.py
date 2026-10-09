@@ -1,7 +1,10 @@
 import json
 import os
+from collections.abc import Callable
+from typing import Any, cast
 
 from openai import OpenAI
+from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageFunctionToolCall
 
 DEFAULT_MODEL = os.environ.get('OPENAI_MODEL', 'gpt-4o-mini')
 MAX_TOOL_ROUNDS = 4
@@ -35,7 +38,7 @@ stored data before answering a question about a specific site; never invent metr
 scores. If no analysis exists yet for a URL the user asks about, say so and suggest they
 analyze it first instead of guessing."""
 
-TOOLS = [
+TOOLS: list[ChatCompletionFunctionToolParam] = [
     {
         'type': 'function',
         'function': {
@@ -74,17 +77,17 @@ OPENAI_TIMEOUT_SECONDS = 45.0
 # A global spend cap, set by limits.py (see OPENAI_CALLS_PER_DAY/_MONTH there); None means uncapped,
 # which is also what every test here gets unless it sets this itself. A module attribute rather
 # than a parameter so this file still doesn't need to import the app or know how the cap works.
-spend_ok = None
+spend_ok: Callable[[], bool] | None = None
 
-_client = None
+_client: OpenAI | None = None
 _client_checked = False
 
 
-def _spend_allowed():
+def _spend_allowed() -> bool:
     return spend_ok is None or spend_ok()
 
 
-def _get_client():
+def _get_client() -> OpenAI | None:
     global _client, _client_checked
     if not _client_checked:
         api_key = os.environ.get('OPENAI_API_KEY')
@@ -95,7 +98,7 @@ def _get_client():
     return _client
 
 
-def generate_recommendations(url, analysis):
+def generate_recommendations(url: str, analysis: dict[str, Any]) -> list[Any] | None:
     client = _get_client()
     if client is None or not _spend_allowed():
         return None
@@ -126,7 +129,10 @@ def generate_recommendations(url, analysis):
             response_format={'type': 'json_object'},
             temperature=0.2,
         )
-        data = json.loads(response.choices[0].message.content)
+        content = response.choices[0].message.content
+        if content is None:
+            return None
+        data = json.loads(content)
     except Exception:
         return None
 
@@ -134,7 +140,7 @@ def generate_recommendations(url, analysis):
     return recommendations if isinstance(recommendations, list) else []
 
 
-def compare_websites(summaries):
+def compare_websites(summaries: list[dict[str, Any]]) -> str | None:
     client = _get_client()
     if client is None or not _spend_allowed():
         return None
@@ -153,12 +159,13 @@ def compare_websites(summaries):
         return None
 
 
-def answer_question(question, tool_impls, history=None):
+def answer_question(question: str, tool_impls: dict[str, Callable[..., Any]],
+                    history: list[dict[str, Any]] | None = None) -> str | None:
     client = _get_client()
     if client is None:
         return "The AI agent isn't configured (no OPENAI_API_KEY set)."
 
-    messages = [{'role': 'system', 'content': CHAT_SYSTEM_PROMPT}]
+    messages: list[Any] = [{'role': 'system', 'content': CHAT_SYSTEM_PROMPT}]
     for turn in (history or []):
         if turn.get('role') in ('user', 'assistant') and turn.get('content'):
             messages.append({'role': turn['role'], 'content': turn['content']})
@@ -177,7 +184,8 @@ def answer_question(question, tool_impls, history=None):
             return message.content
 
         messages.append(message)
-        for tool_call in message.tool_calls:
+        for call in message.tool_calls:
+            tool_call = cast(ChatCompletionMessageFunctionToolCall, call)  # TOOLS holds function tools only
             name = tool_call.function.name
             try:
                 args = json.loads(tool_call.function.arguments or '{}')

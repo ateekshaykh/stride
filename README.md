@@ -59,11 +59,14 @@ covers measuring coverage (`pytest --cov`) and how CI reports one combined numbe
 
 ```bash
 ruff check .          # Python: unused imports and names, likely bugs, import order, security checks
+mypy                  # types, for the modules listed in mypy.ini
 npm ci && npm run lint    # JavaScript (ESLint); needs Node, used for development only
 ```
 
 CI runs both on every push. The app itself has no JavaScript build step and no `node_modules` at runtime.
-There is no static type checking: the code is not annotated, so a checker would mostly report noise.
+Type checking (mypy) covers only the modules listed in `mypy.ini` (`url_safety.py`, `rate_limit.py`, `agent.py`), which are
+fully annotated; the rest of the code is not, so checking it would mostly report noise. Annotate a module, then add it to
+`files` in `mypy.ini` and to the `[mypy-...]` section below it, which turns on the strict rules for it.
 
 ## Backups and restarts
 

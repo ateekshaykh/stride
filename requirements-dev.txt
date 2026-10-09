@@ -4,3 +4,5 @@ pytest-cov>=7.1.0
 axe-playwright-python>=0.1.8
 pypdf>=6.19.0
 ruff>=0.16.10
+mypy>=2.4.0
+types-requests>=2.32
