@@ -99,21 +99,25 @@ PY
 
 echo "-- a job left running by a dead process is failed when the server starts again"
 docker exec -i "$NAME" python - <<'PY'
-import app
+import app  # loads every module, so the tables exist
 from datetime import timedelta
-with app.app.app_context():
-    old = app._utcnow() - timedelta(hours=2)
-    job = app.Job(job_type='analyze', status='running', public_id='stale-smoke-job', url='https://example.com',
+from core import app as flask_app, db
+from models import Job, _utcnow
+with flask_app.app_context():
+    old = _utcnow() - timedelta(hours=2)
+    job = Job(job_type='analyze', status='running', public_id='stale-smoke-job', url='https://example.com',
                   stage='Fetching the page', created_at=old, updated_at=old)
-    app.db.session.add(job)
-    app.db.session.commit()
+    db.session.add(job)
+    db.session.commit()
 PY
 docker restart "$NAME" >/dev/null
 wait_until_up
 stale=$(docker exec "$NAME" python -c "
 import app
-with app.app.app_context():
-    print(app.Job.query.filter_by(public_id='stale-smoke-job').one().status)")
+from core import app as flask_app
+from models import Job
+with flask_app.app_context():
+    print(Job.query.filter_by(public_id='stale-smoke-job').one().status)")
 [ "$stale" = error ] || fail "the stale job is still '$stale' after a restart"
 
 echo "-- stopping the server while an analysis runs marks it interrupted straight away"
