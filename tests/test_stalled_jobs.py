@@ -75,7 +75,7 @@ def test_both_kinds_of_job_are_swept(app_ctx):
 
 def test_the_waits_are_settings(app_ctx, monkeypatch):
     job_id = add_job(app_ctx, 'running', minutes_since_sign_of_life=3)
-    monkeypatch.setattr(app_ctx, 'JOB_STALL_MINUTES', 2)
+    monkeypatch.setattr(app_ctx.config, 'JOB_STALL_MINUTES', 2)
     assert app_ctx._fail_stalled_jobs() == 1
     assert job_of(app_ctx, job_id).status == 'error'
 
@@ -123,13 +123,13 @@ def test_the_sweep_is_scheduled(appmod, monkeypatch):
         def start(self):
             pass
 
-    monkeypatch.setattr(appmod, 'BackgroundScheduler', FakeScheduler)
+    monkeypatch.setattr(appmod.maintenance, 'BackgroundScheduler', FakeScheduler)
     appmod.start_scheduler()
     assert ('_run_fail_stalled', {'minutes': 5}) in jobs
 
 
 def test_a_failing_sweep_does_not_crash_the_scheduler_thread(app_ctx, monkeypatch, caplog):
-    monkeypatch.setattr(app_ctx, '_fail_stalled_jobs', lambda: (_ for _ in ()).throw(RuntimeError('db locked')))
+    monkeypatch.setattr(app_ctx.maintenance, '_fail_stalled_jobs', lambda: (_ for _ in ()).throw(RuntimeError('db locked')))
     app_ctx._run_fail_stalled()  # must not raise
     assert any('stalled jobs failed' in r.message for r in caplog.records)
 
@@ -146,7 +146,7 @@ def test_a_failed_stalled_job_shows_the_reason_on_its_report_page(client, app_ct
 
 
 def test_a_job_failed_by_the_sweep_can_still_be_completed_by_a_worker_that_was_only_slow(app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, allow_partial=False, progress=None: full_result())
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', lambda url, allow_partial=False, progress=None: full_result())
     job_id = add_job(app_ctx, 'running', 999)
     app_ctx._fail_stalled_jobs()
     app_ctx._run_analyze_job(job_id, PUBLIC)   # the worker was alive after all; a real result beats an error
@@ -161,7 +161,7 @@ def test_accepting_a_job_marks_it_as_in_flight(client, app_ctx):
 
 
 def test_a_finished_job_is_no_longer_in_flight(app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, allow_partial=False, progress=None: full_result())
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', lambda url, allow_partial=False, progress=None: full_result())
     job_id = add_job(app_ctx, 'queued', 0)
     app_ctx._expect_job(job_id)
     app_ctx._run_analyze_job(job_id, PUBLIC)
@@ -173,7 +173,7 @@ def test_a_job_that_crashes_is_still_released(app_ctx, monkeypatch):
     def boom(*args, **kwargs):
         raise KeyboardInterrupt  # not an Exception: nothing in the runner catches it
 
-    monkeypatch.setattr(app_ctx, 'analyze_website', boom)
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', boom)
     job_id = add_job(app_ctx, 'queued', 0)
     app_ctx._expect_job(job_id)
     with pytest.raises(KeyboardInterrupt):
@@ -204,7 +204,7 @@ def test_shutdown_now_fails_the_jobs_and_then_exits(client, app_ctx):
 
 
 def test_shutdown_still_exits_if_marking_the_jobs_fails(app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'interrupt_my_jobs', lambda: (_ for _ in ()).throw(RuntimeError('db gone')))
+    monkeypatch.setattr(app_ctx.jobs, 'interrupt_my_jobs', lambda: (_ for _ in ()).throw(RuntimeError('db gone')))
     exits = []
     app_ctx.shutdown_now(exit_process=exits.append)
     assert exits == [0]

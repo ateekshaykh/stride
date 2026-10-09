@@ -209,7 +209,7 @@ def test_alert_is_not_retried_when_the_receiver_rejects_it(app_ctx, add_site, mo
 def test_alert_is_signed_when_a_secret_is_set(app_ctx, add_site, monkeypatch):
     import hashlib
     import hmac
-    monkeypatch.setattr(app_ctx, 'WEBHOOK_SECRET', 's3cret')
+    monkeypatch.setattr(app_ctx.config, 'WEBHOOK_SECRET', 's3cret')
     attempts, _ = send_alert(app_ctx, add_site, monkeypatch, [200])
     headers, body = attempts[0]['headers'], attempts[0]['data']
     expected = hmac.new(b's3cret', headers['X-WPA-Timestamp'].encode() + b'.' + body, hashlib.sha256).hexdigest()
@@ -242,17 +242,17 @@ def test_only_due_urls_are_crawled(app_ctx, monkeypatch):
     weekly_not_due = make_tracked(app_ctx, 'https://weekly.test/', 'weekly', last_run_ago=timedelta(days=3))
     weekly_due = make_tracked(app_ctx, 'https://weeklydue.test/', 'weekly', last_run_ago=timedelta(days=8))
     crawled = []
-    monkeypatch.setattr(app_ctx, '_crawl_tracked_url', lambda tracked_id: crawled.append(tracked_id))
+    monkeypatch.setattr(app_ctx.tracking, '_crawl_tracked_url', lambda tracked_id: crawled.append(tracked_id))
     app_ctx._run_due_scheduled_crawls()
     assert sorted(crawled) == sorted([never.id, stale_daily.id, weekly_due.id])
     assert fresh_daily.id not in crawled and weekly_not_due.id not in crawled
 
 
 def crawl_with(app_ctx, monkeypatch, tracked, result):
-    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, allow_partial=False: result)
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', lambda url, allow_partial=False: result)
     monkeypatch.setattr(app_ctx.agent, 'generate_recommendations', lambda *a: [])
     alerts = []
-    monkeypatch.setattr(app_ctx, '_send_webhook_alert', lambda *args: alerts.append(args))
+    monkeypatch.setattr(app_ctx.tracking, '_send_webhook_alert', lambda *args: alerts.append(args))
     app_ctx._crawl_tracked_url(tracked.id)
     return alerts
 

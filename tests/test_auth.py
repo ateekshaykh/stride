@@ -60,7 +60,7 @@ def test_open_mode_has_no_account_page(client):
 
 
 def test_require_login_closes_the_app_even_before_any_account_exists(client, app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'REQUIRE_LOGIN', True)
+    monkeypatch.setattr(app_ctx.config, 'REQUIRE_LOGIN', True)
     assert client.get('/').status_code == 302
     assert client.get('/tracked').status_code == 401
 
@@ -315,7 +315,7 @@ def test_tracked_urls_are_per_account_and_each_can_track_the_same_site(two_users
 
 def test_the_tracked_url_cap_is_per_account(two_users, app_ctx, monkeypatch):
     _alice, _bob, a, b = two_users
-    monkeypatch.setattr(app_ctx, 'MAX_TRACKED_URLS', 1)
+    monkeypatch.setattr(app_ctx.config, 'MAX_TRACKED_URLS', 1)
     assert a.post('/tracked', json={'url': PUBLIC, 'frequency': 'daily'}).status_code == 201
     assert b.post('/tracked', json={'url': PUBLIC, 'frequency': 'daily'}).status_code == 201
 
@@ -349,7 +349,7 @@ def test_a_finished_analysis_is_stored_for_the_account_that_ran_it(two_users, ap
     from tests.helpers import full_result
     alice, _bob, a, _b = two_users
     monkeypatch.setattr(app_ctx.executor, 'submit', lambda *args, **kw: None)
-    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, allow_partial=False, progress=None: full_result())
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', lambda url, allow_partial=False, progress=None: full_result())
     job_id = a.post('/analyze', json={'param_name': PUBLIC}).get_json()['jobId']
     app_ctx._run_analyze_job(job_id, PUBLIC)
     assert app_ctx.Website.query.one().user_id == alice.id
@@ -358,7 +358,7 @@ def test_a_finished_analysis_is_stored_for_the_account_that_ran_it(two_users, ap
 def test_scheduled_crawls_store_results_for_the_tracking_account(two_users, app_ctx, monkeypatch):
     from tests.helpers import full_result
     alice, bob, _a, _b = two_users
-    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, **kw: full_result())
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', lambda url, **kw: full_result())
     tracked = app_ctx.TrackedUrl(url=PUBLIC, frequency='daily', user_id=bob.id)
     app_ctx.db.session.add(tracked)
     app_ctx.db.session.commit()
@@ -386,7 +386,7 @@ def test_the_ai_assistant_can_only_see_the_signed_in_accounts_analyses(two_users
 def test_rate_limits_are_per_account_not_per_address(two_users, app_ctx, monkeypatch):
     _alice, _bob, a, b = two_users
     monkeypatch.setattr(app_ctx.executor, 'submit', lambda *args, **kw: None)
-    monkeypatch.setattr(app_ctx, 'ANALYZE_LIMIT_PER_HOUR', 1)
+    monkeypatch.setattr(app_ctx.config, 'ANALYZE_LIMIT_PER_HOUR', 1)
     assert a.post('/analyze', json={'param_name': PUBLIC}).status_code == 202
     assert a.post('/analyze', json={'param_name': 'https://python.org'}).status_code == 429
     assert b.post('/analyze', json={'param_name': 'https://python.org'}).status_code == 202  # same IP, own budget
@@ -521,7 +521,7 @@ def test_warns_when_reachable_from_elsewhere_with_no_accounts(app_ctx, monkeypat
 
 
 def test_require_login_silences_the_warning(app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'REQUIRE_LOGIN', True)
+    monkeypatch.setattr(app_ctx.config, 'REQUIRE_LOGIN', True)
     assert app_ctx.security_warning('0.0.0.0') is None
 
 

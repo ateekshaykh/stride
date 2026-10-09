@@ -245,11 +245,11 @@ def test_chat_keeps_only_valid_history_turns(use_client):
     ]
 
 
-# ---- the spend cap (app.py wires `agent.spend_ok` to its OpenAI budget; see test_app_helpers.py)
+# ---- the spend cap (limits.py wires `agent.spend_ok` to its OpenAI budget; see test_app_helpers.py)
 
 @pytest.fixture(autouse=True)
 def _reset_spend_ok(monkeypatch):
-    # Whatever the test session's app.py import wired up, these tests want their own control.
+    # Whatever the test session's app import wired up, these tests want their own control.
     monkeypatch.setattr(agent, 'spend_ok', None)
 
 

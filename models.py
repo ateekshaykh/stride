@@ -1,0 +1,125 @@
+"""The database tables, and the rate-limit table with the limiter that uses it."""
+import secrets
+from datetime import UTC, datetime
+
+from core import db
+from rate_limit import DbRateLimiter, rate_hit_table
+
+
+def _utcnow():
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+class Website(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    url = db.Column(db.String(255), nullable=False)
+    load_time = db.Column(db.Float, nullable=False)
+    ttfb = db.Column(db.Float, nullable=False)
+    page_weight = db.Column(db.Integer, nullable=False)
+    total_weight = db.Column(db.Integer, nullable=False)
+    request_count = db.Column(db.Integer, nullable=False)
+    cache_control = db.Column(db.String(255))
+    content_encoding = db.Column(db.String(50))
+    etag = db.Column(db.String(255))
+    lcp = db.Column(db.Float)
+    cls = db.Column(db.Float)
+    inp = db.Column(db.Float)
+    pagespeed_score = db.Column(db.Integer)
+    pagespeed_field_lcp = db.Column(db.Float)
+    pagespeed_field_cls = db.Column(db.Float)
+    pagespeed_field_inp = db.Column(db.Float)
+    seo_score = db.Column(db.Integer)
+    geo_score = db.Column(db.Integer)
+    user_id = db.Column(db.Integer, index=True)  # the owner; None for data made before accounts existed
+    report_id = db.Column(db.String(24))  # the Job report this run came from (that report is pruned sooner)
+    created_at = db.Column(db.DateTime, default=_utcnow)
+    slow_resources = db.relationship('SlowResource', backref='website', lazy=True)
+    checks = db.relationship('Check', backref='website', lazy=True)
+    recommendations = db.relationship('Recommendation', backref='website', lazy=True)
+
+
+class SlowResource(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    url = db.Column(db.String(255), nullable=False)
+    load_time = db.Column(db.Float, nullable=False)
+    website_id = db.Column(db.Integer, db.ForeignKey('website.id'), nullable=False)
+
+
+class Check(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    category = db.Column(db.String(10), nullable=False)
+    check_id = db.Column(db.String(50), nullable=False)
+    label = db.Column(db.String(100), nullable=False)
+    status = db.Column(db.String(10), nullable=False)
+    detail = db.Column(db.Text)
+    website_id = db.Column(db.Integer, db.ForeignKey('website.id'), nullable=False)
+
+
+class Recommendation(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    priority = db.Column(db.Integer, nullable=False)
+    issue = db.Column(db.String(255), nullable=False)
+    impact = db.Column(db.Text)
+    fix = db.Column(db.Text)
+    website_id = db.Column(db.Integer, db.ForeignKey('website.id'), nullable=False)
+
+
+class User(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(255), nullable=False, unique=True)  # stored lowercase
+    password_hash = db.Column(db.String(255), nullable=False)
+    # Stored in the session cookie. A new value (password change) signs every other device out, and it
+    # is random so a deleted account's cookie cannot match a later account that reuses its row id.
+    session_token = db.Column(db.String(64), nullable=False, default=lambda: secrets.token_hex(16))
+    created_at = db.Column(db.DateTime, default=_utcnow)
+
+
+class PasswordReset(db.Model):
+    """A "forgot password" link. Only its hash is stored, so reading the database does not hand
+    out a working link; it works once, and only until it expires."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    token_hash = db.Column(db.String(64), nullable=False, unique=True)
+    created_at = db.Column(db.DateTime, default=_utcnow)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    used_at = db.Column(db.DateTime)
+
+
+class AppSetting(db.Model):
+    key = db.Column(db.String(50), primary_key=True)
+    value = db.Column(db.Text, nullable=False)
+
+
+class Job(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    job_type = db.Column(db.String(20), nullable=False)  # 'analyze' | 'compare'
+    public_id = db.Column(db.String(24), index=True)  # unguessable id used in shareable report links
+    url = db.Column(db.String(500))  # the analyzed URL (analyze jobs), used for result reuse
+    user_id = db.Column(db.Integer, index=True)
+    status = db.Column(db.String(20), nullable=False, default='queued')  # queued|running|done|error
+    result_data = db.Column(db.Text)
+    error = db.Column(db.Text)
+    stage = db.Column(db.String(200))  # what a running job is doing right now
+    created_at = db.Column(db.DateTime, default=_utcnow)
+    # Moves whenever the job reports progress (any change to the row), so a job that has stopped moving can be
+    # told apart from one that is merely slow.
+    updated_at = db.Column(db.DateTime, default=_utcnow, onupdate=_utcnow)
+    finished_at = db.Column(db.DateTime)
+
+
+class TrackedUrl(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    url = db.Column(db.String(255), nullable=False)
+    user_id = db.Column(db.Integer, index=True)
+    frequency = db.Column(db.String(10), nullable=False)  # 'daily' | 'weekly'
+    webhook_url = db.Column(db.String(500))
+    last_run_at = db.Column(db.DateTime)
+    last_status = db.Column(db.String(20))  # 'ok' | 'blocked' | 'error' (None before the first run)
+    last_error = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=_utcnow)
+    __table_args__ = (db.UniqueConstraint('user_id', 'url', name='uq_tracked_user_url'),)
+
+
+# Hits are kept in the database so every process (and a restart) shares one budget.
+RateHit = rate_hit_table(db.metadata)
+limiter = DbRateLimiter(RateHit, lambda: db.engine)

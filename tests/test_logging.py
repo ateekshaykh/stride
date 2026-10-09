@@ -50,25 +50,25 @@ def test_signed_in_user_id_is_included(appmod, app_ctx):
 @pytest.fixture
 def isolated_logger():
     # A throwaway logger, never the real root: pytest's own log capture (caplog) depends on the
-    # real root logger's handlers, which _configure_logging would otherwise replace for good.
+    # real root logger's handlers, which configure_logging would otherwise replace for good.
     logger = logging.Logger('test-configure-logging')
     logger.setLevel(logging.WARNING)
     return logger
 
 
 def test_plain_text_by_default(appmod, isolated_logger):
-    appmod._configure_logging({}, root_logger=isolated_logger)
+    appmod.configure_logging({}, root_logger=isolated_logger)
     assert isolated_logger.handlers == []  # untouched
 
 
 @pytest.mark.parametrize('value', ['json', 'JSON', ' json '])
 def test_log_format_json_switches_every_logger_to_json(appmod, isolated_logger, value):
-    appmod._configure_logging({'LOG_FORMAT': value}, root_logger=isolated_logger)
+    appmod.configure_logging({'LOG_FORMAT': value}, root_logger=isolated_logger)
     assert len(isolated_logger.handlers) == 1
     assert isinstance(isolated_logger.handlers[0].formatter, appmod._JsonLogFormatter)
     assert isolated_logger.level == logging.INFO
 
 
 def test_other_log_format_values_leave_plain_text(appmod, isolated_logger):
-    appmod._configure_logging({'LOG_FORMAT': 'text'}, root_logger=isolated_logger)
+    appmod.configure_logging({'LOG_FORMAT': 'text'}, root_logger=isolated_logger)
     assert isolated_logger.handlers == []

@@ -1,0 +1,239 @@
+"""Tracked URLs: the routes that manage them, the scheduled crawl, regression detection and webhook alerts."""
+import hashlib
+import hmac
+import json
+import os
+import time
+from urllib.parse import urlsplit
+
+import requests
+from flask import Blueprint, jsonify, request
+from sqlalchemy import or_
+
+import config
+import limits
+import performance_analyzer
+import url_safety
+from accounts import _current_user_id
+from core import app, db
+from jobs import _friendly_error, _persist_analysis, executor
+from models import TrackedUrl, Website, _utcnow
+from performance_analyzer import SiteBlockedError
+
+tracking = Blueprint('tracking', __name__)
+
+
+def _detect_regression(previous, current):
+    if not previous:
+        return None
+
+    issues = []
+    for label, prev_val, cur_val in (
+        ('SEO score', previous.seo_score, current.seo_score),
+        ('GEO score', previous.geo_score, current.geo_score),
+        ('PageSpeed score', previous.pagespeed_score, current.pagespeed_score),
+    ):
+        if prev_val is not None and cur_val is not None and cur_val < prev_val - config.SCORE_DROP_THRESHOLD:
+            issues.append(f'{label} dropped from {prev_val} to {cur_val}')
+
+    previous_status_by_check = {c.check_id: c.status for c in previous.checks}
+    for check in current.checks:
+        prev_status = previous_status_by_check.get(check.check_id)
+        if prev_status == 'pass' and check.status in ('warn', 'fail'):
+            issues.append(f'{check.label} regressed from pass to {check.status}')
+
+    return issues or None
+
+
+def _webhook_headers(body, now=None):
+    headers = {'Content-Type': 'application/json'}
+    if config.WEBHOOK_SECRET:
+        timestamp = str(int(now if now is not None else time.time()))
+        digest = hmac.new(config.WEBHOOK_SECRET.encode(), f'{timestamp}.'.encode() + body, hashlib.sha256).hexdigest()
+        headers['X-WPA-Timestamp'] = timestamp
+        headers['X-WPA-Signature'] = f'sha256={digest}'
+    return headers
+
+
+def _send_webhook_alert(webhook_url, tracked_url, website, issues):
+    if not webhook_url:
+        return
+    payload = {
+        'url': tracked_url,
+        'issues': issues,
+        'seoScore': website.seo_score,
+        'geoScore': website.geo_score,
+        'pagespeedScore': website.pagespeed_score,
+        'analyzedAt': _utcnow().isoformat(),
+    }
+    body = json.dumps(payload).encode()
+    delays = (0,) + tuple(config.WEBHOOK_RETRY_DELAYS)
+    for attempt, delay in enumerate(delays, start=1):
+        if delay:
+            time.sleep(delay)
+        try:
+            response = requests.post(webhook_url, data=body, headers=_webhook_headers(body), timeout=10)
+        except requests.RequestException as exc:
+            failure = str(exc)
+        else:
+            status = response.status_code
+            if status < 400:
+                return
+            failure = f'HTTP {status}'
+            if status < 500 and status != 429:
+                break  # the receiver rejected it; sending the same thing again will not help
+        app.logger.warning('Webhook alert to %s failed (attempt %s of %s): %s',
+                           urlsplit(webhook_url).hostname, attempt, len(delays), failure)
+
+
+def _record_crawl_outcome(tracked, status, error=None):
+    # last_run_at moves even on failure, so a broken URL is retried on schedule, not every cycle.
+    tracked.last_run_at = _utcnow()
+    tracked.last_status = status
+    tracked.last_error = error
+    db.session.commit()
+
+
+def _crawl_tracked_url(tracked_id):
+    with app.app_context():
+        tracked = db.session.get(TrackedUrl, tracked_id)
+        if not tracked:
+            return
+
+        previous = (Website.query.filter_by(url=tracked.url, user_id=tracked.user_id)
+                    .order_by(Website.id.desc()).first())
+        try:
+            result = performance_analyzer.analyze_website(tracked.url)
+            website, _recommendations = _persist_analysis(tracked.url, result, user_id=tracked.user_id)
+        except requests.RequestException as exc:
+            db.session.rollback()
+            status = 'blocked' if isinstance(exc, SiteBlockedError) else 'error'
+            _record_crawl_outcome(tracked, status, _friendly_error(exc))
+            return
+        except Exception:
+            db.session.rollback()
+            app.logger.exception('Crawling %s failed', tracked.url)
+            _record_crawl_outcome(tracked, 'error', 'Something went wrong while analyzing this URL.')
+            return
+
+        _record_crawl_outcome(tracked, 'ok')
+
+        issues = _detect_regression(previous, website)
+        if issues:
+            webhook_url = tracked.webhook_url or os.environ.get('ALERT_WEBHOOK_URL')
+            _send_webhook_alert(webhook_url, tracked.url, website, issues)
+
+
+def _claim_crawl(tracked_id, delta, now):
+    """Marks a tracked URL as being crawled now, but only if it is still due. The check and the update
+    are one statement, so when several processes run the scheduler exactly one of them wins each crawl."""
+    claimed = (TrackedUrl.query
+               .filter(TrackedUrl.id == tracked_id,
+                       or_(TrackedUrl.last_run_at.is_(None), TrackedUrl.last_run_at <= now - delta))
+               .update({'last_run_at': now}, synchronize_session=False))
+    db.session.commit()
+    return claimed == 1
+
+
+def _run_due_scheduled_crawls():
+    with app.app_context():
+        now = _utcnow()
+        for tracked in TrackedUrl.query.all():
+            delta = config.FREQUENCY_DELTAS[tracked.frequency]
+            if tracked.last_run_at and now - tracked.last_run_at < delta:
+                continue
+            if not _claim_crawl(tracked.id, delta, now):
+                continue  # another process took it
+            try:
+                _crawl_tracked_url(tracked.id)
+            except Exception:
+                # One bad URL must not stop the rest of the schedule.
+                db.session.rollback()
+                app.logger.exception('Scheduled crawl of %s failed', tracked.url)
+
+
+@tracking.route('/tracked', methods=['GET'])
+def list_tracked():
+    result = []
+    for tracked in TrackedUrl.query.filter_by(user_id=_current_user_id()).order_by(TrackedUrl.id.desc()).all():
+        recent = (
+            Website.query.filter_by(url=tracked.url, user_id=tracked.user_id)
+            .order_by(Website.id.desc())
+            .limit(5)
+            .all()
+        )
+        result.append({
+            'id': tracked.id,
+            'url': tracked.url,
+            'frequency': tracked.frequency,
+            'webhookUrl': tracked.webhook_url,
+            'lastRunAt': tracked.last_run_at.isoformat() if tracked.last_run_at else None,
+            'lastStatus': tracked.last_status,
+            'lastError': tracked.last_error,
+            'scoreHistory': [
+                {'seoScore': w.seo_score, 'geoScore': w.geo_score, 'pagespeedScore': w.pagespeed_score}
+                for w in reversed(recent)
+            ],
+        })
+    return jsonify(result)
+
+
+@tracking.route('/tracked', methods=['POST'])
+def add_tracked():
+    data = request.get_json(silent=True) or {}
+    url = (data.get('url') or '').strip()
+    frequency = data.get('frequency')
+    webhook_url = (data.get('webhookUrl') or '').strip() or None
+
+    if not url or not url.startswith(('http://', 'https://')):
+        return jsonify({'error': 'Please provide a valid URL starting with http:// or https://'}), 400
+    url_error = url_safety.validate_public_url(url)
+    if url_error:
+        return jsonify({'error': url_error}), 400
+    if webhook_url:
+        # The server POSTs alerts to this address, so it must not be an internal one either.
+        webhook_error = url_safety.validate_public_url(webhook_url)
+        if webhook_error:
+            return jsonify({'error': f'Webhook URL: {webhook_error}'}), 400
+    if frequency not in config.FREQUENCY_DELTAS:
+        return jsonify({'error': 'Frequency must be "daily" or "weekly".'}), 400
+    mine = TrackedUrl.query.filter_by(user_id=_current_user_id())
+    if mine.filter_by(url=url).first():
+        return jsonify({'error': 'This URL is already tracked.'}), 400
+    if config.MAX_TRACKED_URLS > 0 and mine.count() >= config.MAX_TRACKED_URLS:
+        return jsonify({'error': f'You can track up to {config.MAX_TRACKED_URLS} URLs. Untrack one first.'}), 400
+    limited = limits._rate_limited('track', config.TRACK_LIMIT_PER_HOUR, 1, 'tracked URLs added')
+    if limited:
+        return limited
+
+    tracked = TrackedUrl(url=url, frequency=frequency, webhook_url=webhook_url, user_id=_current_user_id())
+    db.session.add(tracked)
+    db.session.commit()
+    return jsonify({'id': tracked.id}), 201
+
+
+def _owned_tracked(tracked_id):
+    tracked = db.session.get(TrackedUrl, tracked_id)
+    return tracked if tracked and tracked.user_id == _current_user_id() else None
+
+
+@tracking.route('/tracked/<int:tracked_id>', methods=['DELETE'])
+def delete_tracked(tracked_id):
+    tracked = _owned_tracked(tracked_id)
+    if not tracked:
+        return jsonify({'error': 'Not found.'}), 404
+    db.session.delete(tracked)
+    db.session.commit()
+    return jsonify({'deleted': True})
+
+
+@tracking.route('/tracked/<int:tracked_id>/run-now', methods=['POST'])
+def run_tracked_now(tracked_id):
+    tracked = _owned_tracked(tracked_id)
+    if not tracked:
+        return jsonify({'error': 'Not found.'}), 404
+    blocked = limits._too_busy() or limits._rate_limited('analyze', config.ANALYZE_LIMIT_PER_HOUR, 1, 'analyses')
+    if blocked:
+        return blocked
+    executor.submit(_crawl_tracked_url, tracked_id)
+    return jsonify({'started': True}), 202

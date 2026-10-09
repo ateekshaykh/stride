@@ -39,7 +39,7 @@ def test_analyze_queues_a_public_url(client):
 
 
 def test_analyze_rate_limit(client, appmod, monkeypatch):
-    monkeypatch.setattr(appmod, 'ANALYZE_LIMIT_PER_HOUR', 2)
+    monkeypatch.setattr(appmod.config, 'ANALYZE_LIMIT_PER_HOUR', 2)
     codes = [post(client, '/analyze', {'param_name': PUBLIC}).status_code for _ in range(3)]
     assert codes == [202, 202, 429]
     limited = post(client, '/analyze', {'param_name': PUBLIC})
@@ -49,19 +49,19 @@ def test_analyze_rate_limit(client, appmod, monkeypatch):
 
 
 def test_rejected_urls_do_not_use_up_the_rate_limit(client, appmod, monkeypatch):
-    monkeypatch.setattr(appmod, 'ANALYZE_LIMIT_PER_HOUR', 1)
+    monkeypatch.setattr(appmod.config, 'ANALYZE_LIMIT_PER_HOUR', 1)
     for _ in range(5):
         assert post(client, '/analyze', {'param_name': 'http://127.0.0.1/'}).status_code == 400
     assert post(client, '/analyze', {'param_name': PUBLIC}).status_code == 202
 
 
 def test_limit_of_zero_turns_the_limit_off(client, appmod, monkeypatch):
-    monkeypatch.setattr(appmod, 'ANALYZE_LIMIT_PER_HOUR', 0)
+    monkeypatch.setattr(appmod.config, 'ANALYZE_LIMIT_PER_HOUR', 0)
     assert all(post(client, '/analyze', {'param_name': PUBLIC}).status_code == 202 for _ in range(5))
 
 
 def test_busy_when_too_many_jobs_are_pending(client, appmod, monkeypatch):
-    monkeypatch.setattr(appmod, 'MAX_PENDING_JOBS', 2)
+    monkeypatch.setattr(appmod.config, 'MAX_PENDING_JOBS', 2)
     assert post(client, '/analyze', {'param_name': PUBLIC}).status_code == 202
     assert post(client, '/analyze', {'param_name': PUBLIC}).status_code == 202
     busy = post(client, '/analyze', {'param_name': PUBLIC})
@@ -70,7 +70,7 @@ def test_busy_when_too_many_jobs_are_pending(client, appmod, monkeypatch):
 
 
 def test_stale_running_jobs_do_not_block_new_work(client, appmod, monkeypatch, age_all_jobs):
-    monkeypatch.setattr(appmod, 'MAX_PENDING_JOBS', 2)
+    monkeypatch.setattr(appmod.config, 'MAX_PENDING_JOBS', 2)
     for _ in range(2):
         post(client, '/analyze', {'param_name': PUBLIC})
     age_all_jobs(hours=2)  # leftovers from a server restart
@@ -94,7 +94,7 @@ def test_compare_names_the_internal_url(client):
 
 
 def test_compare_counts_each_site_against_the_limit(client, appmod, monkeypatch):
-    monkeypatch.setattr(appmod, 'ANALYZE_LIMIT_PER_HOUR', 2)
+    monkeypatch.setattr(appmod.config, 'ANALYZE_LIMIT_PER_HOUR', 2)
     response = post(client, '/compare', {'urls': ['https://a.example', 'https://b.example', 'https://c.example']})
     assert response.status_code == 429
     assert post(client, '/compare', {'urls': ['https://a.example', 'https://b.example']}).status_code == 202
@@ -141,7 +141,7 @@ def test_ask_trims_history(client, ask_calls):
 
 
 def test_ask_rate_limit(client, appmod, ask_calls, monkeypatch):
-    monkeypatch.setattr(appmod, 'ASK_LIMIT_PER_HOUR', 2)
+    monkeypatch.setattr(appmod.config, 'ASK_LIMIT_PER_HOUR', 2)
     codes = [post(client, '/ask', {'question': 'hi'}).status_code for _ in range(3)]
     assert codes == [200, 200, 429]
 
@@ -179,13 +179,13 @@ def test_tracked_rejects_duplicates(client):
 
 
 def test_tracked_cap(client, appmod, monkeypatch):
-    monkeypatch.setattr(appmod, 'MAX_TRACKED_URLS', 2)
+    monkeypatch.setattr(appmod.config, 'MAX_TRACKED_URLS', 2)
     codes = [post(client, '/tracked', {'url': f'https://{c}.example', 'frequency': 'daily'}).status_code for c in 'abc']
     assert codes == [201, 201, 400]
 
 
 def test_tracked_add_rate_limit(client, appmod, monkeypatch):
-    monkeypatch.setattr(appmod, 'TRACK_LIMIT_PER_HOUR', 1)
+    monkeypatch.setattr(appmod.config, 'TRACK_LIMIT_PER_HOUR', 1)
     first = post(client, '/tracked', {'url': 'https://a.example', 'frequency': 'daily'})
     second = post(client, '/tracked', {'url': 'https://b.example', 'frequency': 'daily'})
     assert (first.status_code, second.status_code) == (201, 429)
@@ -199,7 +199,7 @@ def test_run_now(client):
 
 
 def test_run_now_counts_against_the_analysis_limit(client, appmod, monkeypatch):
-    monkeypatch.setattr(appmod, 'ANALYZE_LIMIT_PER_HOUR', 1)
+    monkeypatch.setattr(appmod.config, 'ANALYZE_LIMIT_PER_HOUR', 1)
     tracked_id = post(client, '/tracked', {'url': PUBLIC, 'frequency': 'daily'}).get_json()['id']
     assert client.post(f'/tracked/{tracked_id}/run-now').status_code == 202
     assert client.post(f'/tracked/{tracked_id}/run-now').status_code == 429
@@ -215,7 +215,7 @@ def make_job(appmod, kind='analyze'):
 
 
 def test_full_analysis_is_persisted_with_recommendations(app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, allow_partial=False, progress=None: full_result())
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', lambda url, allow_partial=False, progress=None: full_result())
     monkeypatch.setattr(app_ctx.agent, 'generate_recommendations',
                         lambda url, result: [{'priority': 1, 'issue': 'Fix it', 'impact': 'big', 'fix': 'do it'}])
     job_id = make_job(app_ctx)
@@ -236,13 +236,13 @@ def test_analyze_job_allows_partial_results(app_ctx, monkeypatch):
         seen['allow_partial'] = allow_partial
         return partial_result()
 
-    monkeypatch.setattr(app_ctx, 'analyze_website', fake)
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', fake)
     app_ctx._run_analyze_job(make_job(app_ctx), PUBLIC)
     assert seen['allow_partial'] is True
 
 
 def test_partial_results_are_shown_but_never_stored(app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, allow_partial=False, progress=None: partial_result())
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', lambda url, allow_partial=False, progress=None: partial_result())
     monkeypatch.setattr(app_ctx.agent, 'generate_recommendations',
                         lambda *a: pytest.fail('no recommendations for partial results'))
     job_id = make_job(app_ctx)
@@ -258,7 +258,7 @@ def test_analyze_job_records_errors(app_ctx, monkeypatch):
     def failing(url, allow_partial=False, progress=None):
         raise SiteBlockedError('the site refused automated access (HTTP 403)')
 
-    monkeypatch.setattr(app_ctx, 'analyze_website', failing)
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', failing)
     job_id = make_job(app_ctx)
     app_ctx._run_analyze_job(job_id, PUBLIC)
     job = app_ctx.db.session.get(app_ctx.Job, job_id)
@@ -269,7 +269,7 @@ def test_unexpected_job_failure_is_logged_with_traceback(app_ctx, monkeypatch, c
     def broken(url, allow_partial=False, progress=None):
         raise ValueError('boom')
 
-    monkeypatch.setattr(app_ctx, 'analyze_website', broken)
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', broken)
     job_id = make_job(app_ctx)
     app_ctx._run_analyze_job(job_id, PUBLIC)
     assert app_ctx.db.session.get(app_ctx.Job, job_id).status == 'error'
@@ -297,7 +297,7 @@ def test_crawl_tolerates_a_blocked_site(app_ctx, monkeypatch):
     def blocked(url, allow_partial=False, progress=None):
         raise SiteBlockedError('the site refused automated access (HTTP 403)')
 
-    monkeypatch.setattr(app_ctx, 'analyze_website', blocked)
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', blocked)
     app_ctx._crawl_tracked_url(tracked.id)
 
     app_ctx.db.session.expire_all()
@@ -309,7 +309,7 @@ def test_crawl_stores_successful_runs(app_ctx, monkeypatch):
     tracked = app_ctx.TrackedUrl(url=PUBLIC, frequency='daily')
     app_ctx.db.session.add(tracked)
     app_ctx.db.session.commit()
-    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, allow_partial=False, progress=None: full_result())
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', lambda url, allow_partial=False, progress=None: full_result())
     monkeypatch.setattr(app_ctx.agent, 'generate_recommendations', lambda *a: [])
     app_ctx._crawl_tracked_url(tracked.id)
     assert app_ctx.Website.query.count() == 1
@@ -339,8 +339,8 @@ def test_a_cap_of_zero_never_blocks(app_ctx):
 
 
 def test_openai_and_pagespeed_budgets_follow_their_own_env_caps(app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'OPENAI_CALLS_PER_DAY', 1)
-    monkeypatch.setattr(app_ctx, 'PAGESPEED_CALLS_PER_DAY', 0)
+    monkeypatch.setattr(app_ctx.config, 'OPENAI_CALLS_PER_DAY', 1)
+    monkeypatch.setattr(app_ctx.config, 'PAGESPEED_CALLS_PER_DAY', 0)
     with app_ctx.app.app_context():
         assert app_ctx._openai_budget_ok() is True
         assert app_ctx._openai_budget_ok() is False  # the one-per-day cap is spent
@@ -355,7 +355,7 @@ def test_app_wires_the_budgets_into_agent_and_pagespeed_insights(app_ctx):
 def test_reaching_the_openai_cap_stops_recommendations_without_calling_the_model(app_ctx, monkeypatch):
     from tests.helpers import full_result
     from tests.test_agent import FakeClient, text
-    monkeypatch.setattr(app_ctx, 'OPENAI_CALLS_PER_DAY', 1)
+    monkeypatch.setattr(app_ctx.config, 'OPENAI_CALLS_PER_DAY', 1)
     client = FakeClient(text('{"recommendations": []}'), text('{"recommendations": []}'))
     monkeypatch.setattr(app_ctx.agent, '_get_client', lambda: client)
     with app_ctx.app.app_context():
@@ -438,13 +438,13 @@ def test_reuse_is_skipped_when_old_for_another_url_or_when_refresh_is_requested(
 
 
 def test_cache_can_be_turned_off(client, app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'ANALYSIS_CACHE_MINUTES', 0)
+    monkeypatch.setattr(app_ctx.config, 'ANALYSIS_CACHE_MINUTES', 0)
     finished_job(app_ctx, minutes_ago=0)
     assert post(client, '/analyze', {'param_name': PUBLIC}).status_code == 202
 
 
 def test_reused_analyses_do_not_use_up_the_rate_limit(client, app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'ANALYZE_LIMIT_PER_HOUR', 1)
+    monkeypatch.setattr(app_ctx.config, 'ANALYZE_LIMIT_PER_HOUR', 1)
     finished_job(app_ctx)
     for _ in range(3):
         assert post(client, '/analyze', {'param_name': PUBLIC}).status_code == 200
@@ -472,7 +472,7 @@ def test_history_links_a_run_to_its_full_report_only_while_the_report_exists(cli
 
 
 def test_a_full_analysis_remembers_which_report_it_came_from(app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'analyze_website', lambda url, allow_partial=False, progress=None: full_result())
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', lambda url, allow_partial=False, progress=None: full_result())
     job = app_ctx._new_job('analyze', PUBLIC)
     app_ctx._run_analyze_job(job.id, PUBLIC)
     assert app_ctx.Website.query.filter_by(url=PUBLIC).one().report_id == job.public_id
@@ -518,6 +518,6 @@ def test_a_finished_report_says_when_its_link_expires(client, app_ctx):
 
 
 def test_no_expiry_is_shown_when_reports_are_kept_forever(client, app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'REPORT_RETENTION_DAYS', 0)
+    monkeypatch.setattr(app_ctx.config, 'REPORT_RETENTION_DAYS', 0)
     job = finished_job(app_ctx)
     assert 'expiresAt' not in client.get(f'/reports/{job.public_id}').get_json()

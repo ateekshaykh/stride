@@ -61,9 +61,9 @@ def fake_runtime(appmod, monkeypatch):
         def start(self):
             events['scheduler_started'] += 1
 
-    monkeypatch.setattr(appmod, 'BackgroundScheduler', FakeScheduler)
+    monkeypatch.setattr(appmod.maintenance, 'BackgroundScheduler', FakeScheduler)
     monkeypatch.setattr(appmod.app, 'run', lambda **kwargs: events.update(run=kwargs))
-    monkeypatch.setattr(appmod, 'server_settings', lambda: events.setdefault('settings', {
+    monkeypatch.setattr(appmod.app_py, 'server_settings', lambda: events.setdefault('settings', {
         'host': '127.0.0.1', 'port': 8123, 'debug': False, 'warning': None}))
     return events
 

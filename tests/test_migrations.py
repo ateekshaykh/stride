@@ -1,4 +1,4 @@
-"""Alembic migrations (migrations/), layered on top of the hand-rolled schema steps in app.py.
+"""Alembic migrations (migrations/), layered on top of the hand-rolled schema steps in schema.py.
 
 A database with no alembic_version table yet — every install from before this existed, and every
 brand new one, since db.create_all() already ran it there too — is stamped at BASELINE_REVISION

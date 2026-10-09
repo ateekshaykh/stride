@@ -7,7 +7,7 @@ from flask import current_app
 # access to the values within the .ini file in use.
 config = context.config
 
-# Not fileConfig(config.config_file_name): this runs on every start (see app.py's
+# Not fileConfig(config.config_file_name): this runs on every start (see schema.py's
 # prepare_database()), and fileConfig() unconditionally replaces the root logger's handlers (not
 # just the ones it lists) with its own — it would silently undo the app's own logging setup
 # (including LOG_FORMAT=json) the moment a migration runs. Setting just these three loggers'

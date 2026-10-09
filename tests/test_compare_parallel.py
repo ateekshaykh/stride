@@ -45,8 +45,8 @@ class Probe:
 
 
 def run(app_ctx, monkeypatch, probe, urls=SITES, parallelism=2):
-    monkeypatch.setattr(app_ctx, 'analyze_website', probe)
-    monkeypatch.setattr(app_ctx, 'COMPARE_PARALLELISM', parallelism)
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', probe)
+    monkeypatch.setattr(app_ctx.config, 'COMPARE_PARALLELISM', parallelism)
     job_id = make_job(app_ctx)
     app_ctx._run_compare_job(job_id, urls)
     return finished(app_ctx, job_id)
@@ -114,7 +114,7 @@ def test_each_site_is_saved_to_history_for_the_account_that_asked(app_ctx, monke
     job = app_ctx._new_job('compare')
     job.user_id = user.id
     app_ctx.db.session.commit()
-    monkeypatch.setattr(app_ctx, 'analyze_website', Probe(delay=0.02))
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', Probe(delay=0.02))
     app_ctx._run_compare_job(job.id, SITES[:3])
     assert sorted(w.url for w in app_ctx.Website.query.all()) == sorted(SITES[:3])
     assert {w.user_id for w in app_ctx.Website.query.all()} == {user.id}
@@ -126,7 +126,7 @@ def test_partial_results_are_returned_but_not_saved(app_ctx, monkeypatch):
     def analyzer(url, allow_partial=False, progress=None):
         return partial_result() if url == SITES[0] else full_result()
 
-    monkeypatch.setattr(app_ctx, 'analyze_website', analyzer)
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', analyzer)
     job_id = make_job(app_ctx)
     app_ctx._run_compare_job(job_id, SITES[:2])
     assert [w.url for w in app_ctx.Website.query.all()] == [SITES[1]]

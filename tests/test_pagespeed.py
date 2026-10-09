@@ -59,11 +59,11 @@ def test_no_key_means_not_configured(monkeypatch):
     assert ps.get_partial_report('https://x.test/') is None
 
 
-# ---- the spend cap (app.py wires `ps.spend_ok` to its PageSpeed budget; see test_app_helpers.py)
+# ---- the spend cap (limits.py wires `ps.spend_ok` to its PageSpeed budget; see test_app_helpers.py)
 
 @pytest.fixture(autouse=True)
 def _reset_spend_ok(monkeypatch):
-    # Whatever the test session's app.py import wired up, these tests want their own control.
+    # Whatever the test session's app import wired up, these tests want their own control.
     monkeypatch.setattr(ps, 'spend_ok', None)
 
 

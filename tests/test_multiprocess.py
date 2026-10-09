@@ -99,7 +99,7 @@ def test_many_schedulers_at_once_crawl_each_url_once(app_ctx, monkeypatch):
         with lock:
             crawled.append(tracked_id)
 
-    monkeypatch.setattr(app_ctx, '_crawl_tracked_url', crawl)
+    monkeypatch.setattr(app_ctx.tracking, '_crawl_tracked_url', crawl)
     threads = [threading.Thread(target=app_ctx._run_due_scheduled_crawls) for _ in range(6)]
     for thread in threads:
         thread.start()
@@ -137,7 +137,7 @@ def test_schema_steps_another_process_just_did_are_tolerated(app_ctx, monkeypatc
     def raced(*args, **kwargs):
         raise OperationalError('ALTER', {}, Exception(message))
 
-    monkeypatch.setattr(app_ctx, '_add_missing_columns', raced)
+    monkeypatch.setattr(app_ctx.schema, '_add_missing_columns', raced)
     app_ctx.prepare_database()  # does not raise
 
 
@@ -145,7 +145,7 @@ def test_a_real_schema_error_still_fails_the_start(app_ctx, monkeypatch):
     def broken(*args, **kwargs):
         raise OperationalError('ALTER', {}, Exception('disk I/O error'))
 
-    monkeypatch.setattr(app_ctx, '_add_missing_columns', broken)
+    monkeypatch.setattr(app_ctx.schema, '_add_missing_columns', broken)
     with pytest.raises(OperationalError):
         app_ctx.prepare_database()
 
@@ -154,5 +154,5 @@ def test_a_lost_race_to_stamp_the_baseline_migration_is_tolerated(app_ctx, monke
     def raced(*args, **kwargs):
         raise IntegrityError('INSERT', {}, Exception('UNIQUE constraint failed: alembic_version.version_num'))
 
-    monkeypatch.setattr(app_ctx, '_run_migrations', raced)
+    monkeypatch.setattr(app_ctx.schema, '_run_migrations', raced)
     app_ctx.prepare_database()  # does not raise

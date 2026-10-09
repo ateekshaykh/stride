@@ -270,7 +270,7 @@ that only reads well one process at a time. Unset, logging is Python's usual pla
 ## Schema changes
 
 Changes to the schema are tracked with [Alembic](https://alembic.sqlalchemy.org/) migrations under
-`migrations/versions/`. After changing a model in `app.py`, write the migration and commit it:
+`migrations/versions/`. After changing a model in `models.py`, write the migration and commit it:
 
 ```bash
 python manage.py db-migrate "add favorite_color to user"
@@ -288,7 +288,12 @@ are not going away). This works the same way on SQLite and Postgres.
 
 | File | Role |
 |---|---|
-| `app.py` | Flask app: routes, background jobs, scheduling, retention |
+| `app.py` | Starts the server and registers the blueprints (`python app.py`); `wsgi.py` is the production entry |
+| `core.py`, `config.py` | The Flask `app` and `db`; settings read from the environment (use them as `config.NAME`) |
+| `models.py`, `schema.py` | Database tables; creating and upgrading the schema at startup |
+| `auth.py`, `pages.py`, `analysis.py`, `tracking.py` | The routes, as Flask blueprints: sign-in and passwords; pages and `/healthz`; analyses, reports, Ask AI, history; tracked URLs and alerts |
+| `accounts.py`, `security.py`, `limits.py` | Who is signed in and account management; per-request checks and security headers; rate limits and spend caps |
+| `jobs.py`, `maintenance.py`, `logs.py` | Background analyses; retention, backups and the scheduler; JSON logging |
 | `performance_analyzer.py` | The analysis pipeline and the blocked-site fallback |
 | `seo_checks.py`, `geo_checks.py` | The check suites |
 | `browser_metrics.py` | Core Web Vitals in headless Chromium |

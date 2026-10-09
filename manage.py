@@ -17,7 +17,14 @@ import argparse
 import getpass
 import sys
 
-import app as webapp
+import accounts
+import app  # noqa: F401  (loads every module, so all the tables and hooks exist)
+import backup
+import monitoring
+import schema
+from core import app as flask_app
+from core import db
+from models import User
 
 
 def ask_new_password(from_stdin=False):
@@ -25,7 +32,7 @@ def ask_new_password(from_stdin=False):
         return sys.stdin.readline().rstrip('\r\n')
     password = getpass.getpass('Password: ')
     if password != getpass.getpass('Again: '):
-        raise webapp.AccountError('The two passwords do not match.')
+        raise accounts.AccountError('The two passwords do not match.')
     return password
 
 
@@ -34,10 +41,10 @@ def make_backup(args):
     from pathlib import Path
 
     try:
-        source = webapp.backup.database_path(webapp.db.engine)
+        source = backup.database_path(db.engine)
         directory = Path(args.to or os.environ.get('BACKUP_DIR') or source.parent / 'backups')
-        path = webapp.backup.create_backup(source, directory, keep=args.keep)
-    except webapp.backup.BackupError as exc:
+        path = backup.create_backup(source, directory, keep=args.keep)
+    except backup.BackupError as exc:
         print(f'Error: {exc}', file=sys.stderr)
         return 1
     print(f'Backed up to {path} ({path.stat().st_size:,} bytes), checked with SQLite\'s integrity check.')
@@ -47,17 +54,17 @@ def make_backup(args):
 
 def restore(args):
     try:
-        target = webapp.backup.database_path(webapp.db.engine)
-        webapp.backup.verify_database(args.file)  # refuse a bad file before asking anyone anything
+        target = backup.database_path(db.engine)
+        backup.verify_database(args.file)  # refuse a bad file before asking anyone anything
         if not args.yes:
             print(f'This replaces {target} with {args.file}.')
             print('Stop the app first: restoring under a running server can corrupt it.')
             if input('Type "restore" to go ahead: ').strip().lower() != 'restore':
                 print('Not confirmed; nothing changed.')
                 return 1
-        webapp.db.engine.dispose()  # let go of the file before it is replaced
-        safety = webapp.backup.restore_backup(args.file, target)
-    except webapp.backup.BackupError as exc:
+        db.engine.dispose()  # let go of the file before it is replaced
+        safety = backup.restore_backup(args.file, target)
+    except backup.BackupError as exc:
         print(f'Error: {exc}', file=sys.stderr)
         return 1
     print(f'Restored {target} from {args.file}.')
@@ -87,7 +94,7 @@ def send_test_event():
               file=sys.stderr)
         return 1
     # SENTRY_DEBUG makes the SDK print what it does, including a refused or failed delivery.
-    if not webapp.monitoring.init_monitoring({**os.environ, 'SENTRY_DEBUG': '1'}):
+    if not monitoring.init_monitoring({**os.environ, 'SENTRY_DEBUG': '1'}):
         print('Monitoring could not start; see the message above.', file=sys.stderr)
         return 1
     event_id = sentry_sdk.capture_message('Test event from "manage.py sentry-test"', level='info')
@@ -118,25 +125,25 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     if args.command == 'restore':
-        with webapp.app.app_context():  # no prepare_database(): that would open the file about to be replaced
+        with flask_app.app_context():  # no prepare_database(): that would open the file about to be replaced
             return restore(args)
-    webapp.prepare_database()
-    with webapp.app.app_context():
+    schema.prepare_database()
+    with flask_app.app_context():
         try:
             if args.command == 'create-user':
-                user, claimed = webapp.create_user(args.email, ask_new_password(args.password_stdin))
+                user, claimed = accounts.create_user(args.email, ask_new_password(args.password_stdin))
                 print(f'Created {user.email}.')
                 if claimed:
                     print(f'It now owns the {claimed} existing record(s) that had no owner.')
             elif args.command == 'set-password':
-                webapp.set_user_password(args.email, ask_new_password(args.password_stdin))
+                accounts.set_user_password(args.email, ask_new_password(args.password_stdin))
                 print('Password changed; that account was signed out everywhere.')
             elif args.command == 'delete-user':
                 answer = input(f'Delete {args.email} and everything it owns? Type the email to confirm: ')
-                if webapp.normalize_email(answer) != webapp.normalize_email(args.email):
+                if accounts.normalize_email(answer) != accounts.normalize_email(args.email):
                     print('Not confirmed; nothing deleted.')
                     return 1
-                print(f'Deleted the account and {webapp.delete_user(args.email)} analysis record(s).')
+                print(f'Deleted the account and {accounts.delete_user(args.email)} analysis record(s).')
             elif args.command == 'sentry-test':
                 return send_test_event()
             elif args.command == 'backup':
@@ -144,9 +151,9 @@ def main(argv=None):
             elif args.command == 'db-migrate':
                 return make_migration(args)
             else:
-                for user in webapp.User.query.order_by(webapp.User.id):
+                for user in User.query.order_by(User.id):
                     print(f'{user.id}\t{user.email}\tcreated {user.created_at:%Y-%m-%d}')
-        except webapp.AccountError as exc:
+        except accounts.AccountError as exc:
             print(f'Error: {exc}', file=sys.stderr)
             return 1
     return 0

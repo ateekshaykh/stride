@@ -7,7 +7,7 @@ API_URL = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed'
 # most real calls into false failures.
 REQUEST_TIMEOUT = 90
 
-# A global spend cap, set by app.py (see PAGESPEED_CALLS_PER_DAY/_MONTH there); None means
+# A global spend cap, set by limits.py (see PAGESPEED_CALLS_PER_DAY/_MONTH there); None means
 # uncapped, which is also what every test here gets unless it sets this itself.
 spend_ok = None
 

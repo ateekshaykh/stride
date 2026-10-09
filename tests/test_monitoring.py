@@ -86,7 +86,7 @@ def test_a_failed_background_job_is_reported(app_ctx, collector, monkeypatch):
     def broken(url, allow_partial=False, progress=None):
         raise ValueError('job bug')
 
-    monkeypatch.setattr(app_ctx, 'analyze_website', broken)
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', broken)
     job = app_ctx._new_job('analyze', 'https://example.com')
     app_ctx._run_analyze_job(job.id, 'https://example.com')
     sentry_sdk.flush()
@@ -97,7 +97,7 @@ def test_a_failed_compare_job_is_reported(app_ctx, collector, monkeypatch):
     def broken(url, allow_partial=False, progress=None):
         raise ValueError('compare bug')
 
-    monkeypatch.setattr(app_ctx, 'analyze_website', broken)
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', broken)
     job = app_ctx._new_job('compare')
     app_ctx._run_compare_job(job.id, ['https://a.example', 'https://b.example'])
     sentry_sdk.flush()
@@ -132,7 +132,7 @@ def test_the_password_in_the_login_handler_is_never_sent(app_ctx, collector, mon
     def broken(*args, **kwargs):
         raise RuntimeError('hashing failed')
 
-    monkeypatch.setattr(app_ctx, 'check_password_hash', broken)
+    monkeypatch.setattr(app_ctx.auth, 'check_password_hash', broken)
     assert client.post('/login', data={'email': 'alice@example.com', 'password': SECRET}).status_code == 500
     sentry_sdk.flush()
     assert collector.events
