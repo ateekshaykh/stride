@@ -1,7 +1,7 @@
 # Python lint. Formatting is left alone on purpose (no big reformat of the existing code).
 line-length = 120
 target-version = "py312"
-extend-exclude = [".claude", "node_modules"]
+extend-exclude = [".claude", "node_modules", "migrations/versions"]
 
 [lint]
 # E/W: pycodestyle, F: pyflakes (unused imports and names, undefined names), B: likely bugs,

@@ -1,0 +1,56 @@
+"""Alembic migrations (migrations/), layered on top of the hand-rolled schema steps in app.py.
+
+A database with no alembic_version table yet — every install from before this existed, and every
+brand new one, since db.create_all() already ran it there too — is stamped at BASELINE_REVISION
+instead of replayed, because its tables already match that revision exactly. Anything added after
+baseline is then applied for real, on that database and on one already being tracked alike.
+"""
+import pytest
+from sqlalchemy import inspect as sa_inspect
+from sqlalchemy import text
+
+
+@pytest.fixture(autouse=True)
+def no_alembic_version_table(app_ctx):
+    # alembic_version isn't one of the ORM models app_ctx's own cleanup clears between tests, and
+    # it persists in the shared test database once any test (in this file or another) stamps it.
+    with app_ctx.db.engine.begin() as conn:
+        conn.execute(text('DROP TABLE IF EXISTS alembic_version'))
+
+
+def version_rows(app_ctx):
+    return app_ctx.db.session.execute(text('SELECT version_num FROM alembic_version')).all()
+
+
+def test_a_database_with_no_alembic_version_table_is_stamped_at_the_baseline(app_ctx):
+    assert not sa_inspect(app_ctx.db.engine).has_table('alembic_version')
+    app_ctx._run_migrations()
+    assert version_rows(app_ctx) == [(app_ctx.BASELINE_REVISION,)]
+
+
+def test_running_migrations_twice_is_a_safe_no_op(app_ctx):
+    app_ctx._run_migrations()
+    app_ctx._run_migrations()
+    assert version_rows(app_ctx) == [(app_ctx.BASELINE_REVISION,)]
+
+
+def test_a_database_already_stamped_is_not_restamped(app_ctx, monkeypatch):
+    app_ctx._run_migrations()
+    stamped = []
+    monkeypatch.setattr(app_ctx.alembic_command, 'stamp', lambda *a, **kw: stamped.append(a))
+    app_ctx._run_migrations()  # alembic_version already exists: upgrade() only, no re-stamp
+    assert stamped == []
+
+
+def test_prepare_database_runs_migrations_too(app_ctx):
+    app_ctx.prepare_database()
+    assert sa_inspect(app_ctx.db.engine).has_table('alembic_version')
+    assert version_rows(app_ctx) == [(app_ctx.BASELINE_REVISION,)]
+
+
+def test_manage_db_migrate_calls_flask_migrate_with_the_message(app_ctx, monkeypatch):
+    import manage
+    calls = []
+    monkeypatch.setattr('flask_migrate.migrate', lambda **kw: calls.append(kw))
+    assert manage.main(['db-migrate', 'add favorite_color to user']) == 0
+    assert calls == [{'directory': 'migrations', 'message': 'add favorite_color to user'}]

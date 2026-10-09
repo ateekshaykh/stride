@@ -1,0 +1,10 @@
+Alembic migrations for this app's schema (see app.py's models).
+
+After changing a model, write the migration:
+
+    python manage.py db-migrate "add favorite_color to user"
+
+Review the generated file under versions/ (autogenerate misses some things — renames, check
+constraints) and commit it. Nothing else to run by hand: app.py's prepare_database() applies
+every migration on its own at startup, the same way it already catches up a database made before
+Alembic existed here (see BASELINE_REVISION in app.py).

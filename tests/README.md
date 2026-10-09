@@ -48,6 +48,7 @@ What is isolated, so a test run is always safe:
 | `test_url_safety.py` | SSRF protection: which URLs and addresses are refused, the socket-level guard |
 | `test_rate_limit.py` | The sliding-window limiter, in memory and in the database (the same behaviour for both) |
 | `test_multiprocess.py` | Several processes on one database: shared limits, one winner per scheduled crawl, simultaneous startup |
+| `test_migrations.py` | Alembic migrations: stamping a pre-Alembic database at the baseline, applying new ones, `manage.py db-migrate` |
 | `test_blocked_detection.py` | Detecting block, challenge and empty pages; the partial-result fallback |
 | `test_pagespeed.py` | When Lighthouse data can be trusted; SEO audit mapping |
 | `test_seo_checks.py`, `test_seo_links.py` | Every classic SEO check and link health |
@@ -57,6 +58,7 @@ What is isolated, so a test run is always safe:
 | `test_api.py` | Endpoints, validation, limits, background jobs, scheduled crawls |
 | `test_functional_gaps.py` | Compare with unreachable sites, tracked-URL outcomes, data retention, the schema upgrade, progress stages |
 | `test_server_settings.py` | Host/debug defaults and the scheduler-starts-once rule |
+| `test_logging.py` | Structured (JSON) logging: fields, request context, `LOG_FORMAT` switch |
 | `test_browser_guard.py` | The headless browser's per-request address filter |
 
 A good habit when changing a check or a limit: break the behaviour on purpose and confirm a test

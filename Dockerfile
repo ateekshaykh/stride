@@ -16,7 +16,8 @@ COPY . .
 ENV REQUIRE_LOGIN=1 \
     DATABASE_URL=sqlite:////data/analysis_results.db \
     BACKUP_DIR=/data/backups \
-    PORT=8000
+    PORT=8000 \
+    LOG_FORMAT=json
 RUN mkdir /data && chown pwuser:pwuser /data
 VOLUME /data
 USER pwuser

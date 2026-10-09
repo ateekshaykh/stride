@@ -7,6 +7,7 @@
     python manage.py sentry-test        # sends one test event to the SENTRY_DSN in your environment
     python manage.py backup [--to DIR] [--keep N]   # a consistent snapshot of the database, while the app runs
     python manage.py restore FILE       # replaces the database with a backup; stop the app first
+    python manage.py db-migrate "add favorite_color to user"   # after changing a model, write the migration
 
 Passwords are asked for with a hidden prompt (not as an argument, which would end up in your shell
 history). For scripts, --password-stdin reads the password from the first line of standard input.
@@ -66,6 +67,15 @@ def restore(args):
     return 0
 
 
+def make_migration(args):
+    """Writes a new file under migrations/versions/ for whatever changed in the models since the
+    last migration. Review it (autogenerate misses some things — renames, check constraints) and
+    commit it; prepare_database() applies it on every start from then on, like any other."""
+    from flask_migrate import migrate as _migrate
+    _migrate(directory='migrations', message=args.message)
+    return 0
+
+
 def send_test_event():
     """Sends one message to the configured Sentry and says whether the SDK managed to deliver it."""
     import os
@@ -103,6 +113,8 @@ def main(argv=None):
     restore_command = commands.add_parser('restore')
     restore_command.add_argument('file')
     restore_command.add_argument('--yes', action='store_true', help='do not ask for confirmation')
+    migrate_command = commands.add_parser('db-migrate')
+    migrate_command.add_argument('message', help='a short description of the model change, for the filename')
     args = parser.parse_args(argv)
 
     if args.command == 'restore':
@@ -129,6 +141,8 @@ def main(argv=None):
                 return send_test_event()
             elif args.command == 'backup':
                 return make_backup(args)
+            elif args.command == 'db-migrate':
+                return make_migration(args)
             else:
                 for user in webapp.User.query.order_by(webapp.User.id):
                     print(f'{user.id}\t{user.email}\tcreated {user.created_at:%Y-%m-%d}')

@@ -262,6 +262,28 @@ upgrades to the current schema the same way on either one. SQLite itself is only
 own `wsgi:app` (for example several `waitress-serve` instances behind a load balancer); do not use a
 `--preload` mode that starts the scheduler before the workers fork.
 
+With several processes writing to the same stdout/stderr (or a log collector downstream), set
+`LOG_FORMAT=json` (the Docker image does) so every line is one JSON object — `time`, `level`,
+`logger`, `pid`, `message`, and, inside a request, `method`/`path`/`userId` — instead of plain text
+that only reads well one process at a time. Unset, logging is Python's usual plain text.
+
+## Schema changes
+
+Changes to the schema are tracked with [Alembic](https://alembic.sqlalchemy.org/) migrations under
+`migrations/versions/`. After changing a model in `app.py`, write the migration and commit it:
+
+```bash
+python manage.py db-migrate "add favorite_color to user"
+```
+
+Review the generated file — autogenerate misses some things (renames, check constraints) — then
+commit it alongside the model change. Nothing else to run by hand: `prepare_database()` applies
+every migration on its own at startup, the same way it has always caught up a database from an
+older version of the app. A database from before Alembic existed here is stamped at the baseline
+revision instead of replayed, since it already matches that schema exactly (`create_all()` and the
+two hand-rolled steps before it in `prepare_database()` still exist for exactly that reason, and
+are not going away). This works the same way on SQLite and Postgres.
+
 ## Layout
 
 | File | Role |
@@ -274,6 +296,7 @@ own `wsgi:app` (for example several `waitress-serve` instances behind a load bal
 | `agent.py` | Recommendations, comparison and the tool-calling chat |
 | `url_safety.py`, `rate_limit.py` | SSRF protection and abuse limits |
 | `mail.py` | Sends password-reset email, if `SMTP_HOST` is configured |
+| `migrations/` | Alembic migrations for the schema; see [Schema changes](#schema-changes) below |
 | `templates/` | The pages: `index.html` (the app, with its styles), `login.html`, `account.html`, `forgot.html`, `reset.html` |
 | `static/js/*.js` | The page's behaviour as ES modules: `main.js` is the entry point; `core.js` (tabs, sign-in redirect), `util.js`, `markdown.js`, `charts.js`, `results.js` (score rings, checks, recommendations), `reports.js` (polling, share toolbar, print), `analyze.js`, `chat.js`, `compare.js`, `dashboard.js` (tracked URLs and history), `shared.js` (opening a `/r/<id>` link) |
-| `manage.py`, `wsgi.py` | Account commands and the production entry point |
+| `manage.py`, `wsgi.py` | Account and migration commands, and the production entry point |

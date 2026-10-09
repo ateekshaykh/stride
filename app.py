@@ -13,9 +13,11 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 import requests
+from alembic import command as alembic_command
 from apscheduler.schedulers.background import BackgroundScheduler
 from dotenv import load_dotenv
 from flask import Flask, Response, has_request_context, jsonify, redirect, render_template, request, session
+from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import event, func, or_, text
 from sqlalchemy import inspect as sa_inspect
@@ -40,6 +42,61 @@ load_dotenv()
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'sqlite:///analysis_results.db')
 db = SQLAlchemy(app)
+# Schema changes from here on are tracked with Alembic migrations (see migrations/ and
+# `python manage.py db-migrate`); prepare_database() below still upgrades a database made
+# before this existed, then stamps and runs these the same way on every start.
+migrate = Migrate(app, db, directory='migrations')
+# The revision that migrations/versions/*_baseline.py was generated as: the schema every database
+# already reaches via create_all()/_add_missing_columns()/_make_tracked_urls_unique_per_user()
+# below, with nothing left to actually apply. A database that has never been stamped (every
+# install from before Alembic existed, and every brand new one) is stamped here, not migrated
+# through, since its tables already match this revision exactly.
+BASELINE_REVISION = '6ffbe10f2f1e'
+
+
+class _JsonLogFormatter(logging.Formatter):
+    """One JSON object per line, so logs from several processes sharing one stdout/stderr (or
+    shipped somewhere that parses logs) can be told apart and filtered on, instead of plain text
+    that only reads well one process at a time."""
+
+    def format(self, record):
+        payload = {
+            'time': datetime.fromtimestamp(record.created, UTC).isoformat(timespec='milliseconds'),
+            'level': record.levelname,
+            'logger': record.name,
+            'pid': record.process,
+            'message': record.getMessage(),
+        }
+        if has_request_context():
+            payload['method'] = request.method
+            payload['path'] = request.path
+            try:
+                user_id = _current_user_id()  # defined later in this file; resolved by the time this runs
+            except Exception:
+                user_id = None
+            if user_id is not None:
+                payload['userId'] = user_id
+        if record.exc_info:
+            payload['exception'] = self.formatException(record.exc_info)
+        return json.dumps(payload, default=str)
+
+
+def _configure_logging(environ=os.environ, root_logger=None):
+    """Switches every logger to one JSON object per line when LOG_FORMAT=json (the Docker image
+    sets it); otherwise leaves Python's usual plain text alone. Runs at import time, before
+    anything has a chance to log or Flask installs its own default handler. `root_logger` is for
+    tests, so they can check this without touching the real root logger (which pytest's own log
+    capture also depends on)."""
+    if environ.get('LOG_FORMAT', '').strip().lower() != 'json':
+        return
+    handler = logging.StreamHandler()
+    handler.setFormatter(_JsonLogFormatter())
+    root_logger = root_logger if root_logger is not None else logging.getLogger()
+    root_logger.handlers = [handler]
+    root_logger.setLevel(logging.INFO)
+
+
+_configure_logging()
 
 
 @event.listens_for(Engine, 'connect')
@@ -1648,17 +1705,36 @@ def _use_stored_secret_key():
     app.secret_key = setting.value
 
 
+def _run_migrations():
+    """Brings the schema to the latest Alembic revision (see migrations/). A database with no
+    alembic_version table yet — every install from before Alembic existed, and every brand new
+    one — is stamped at BASELINE_REVISION first, since create_all()/_add_missing_columns()/
+    _make_tracked_urls_unique_per_user() above already brought it to exactly that schema; any
+    revision added after baseline is then applied for real, the same as on a database that was
+    already being tracked.
+
+    Calls `alembic.command` directly rather than flask_migrate's own stamp()/upgrade(): those
+    wrap every error (including a race against another process, which prepare_database() below
+    is built to tolerate) in a bare sys.exit(1), which is right for a CLI but would take the
+    whole server down here."""
+    config = migrate.get_config()
+    if not sa_inspect(db.engine).has_table('alembic_version'):
+        alembic_command.stamp(config, BASELINE_REVISION)
+    alembic_command.upgrade(config, 'head')
+
+
 def prepare_database():
     """Creates and upgrades the schema. Safe to run in several processes starting together: a step
     another process has just done is tolerated rather than failing the start."""
     with app.app_context():
         for step in (db.create_all, lambda: _add_missing_columns(db.engine),
-                     lambda: _make_tracked_urls_unique_per_user(db.engine)):
+                     lambda: _make_tracked_urls_unique_per_user(db.engine), _run_migrations):
             try:
                 step()
-            except OperationalError as exc:
+            except (OperationalError, IntegrityError, ProgrammingError) as exc:
                 message = str(exc).lower()
-                if not any(phrase in message for phrase in ('already exists', 'no such table', 'duplicate')):
+                if not any(phrase in message for phrase in
+                           ('already exists', 'no such table', 'duplicate', 'unique constraint')):
                     raise
                 app.logger.info('Schema step already done by another process: %s', exc)
         _use_stored_secret_key()

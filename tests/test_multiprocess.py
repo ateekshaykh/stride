@@ -8,7 +8,7 @@ from datetime import timedelta
 
 import pytest
 from sqlalchemy import MetaData, create_engine
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from rate_limit import DbRateLimiter, rate_hit_table
 
@@ -148,3 +148,11 @@ def test_a_real_schema_error_still_fails_the_start(app_ctx, monkeypatch):
     monkeypatch.setattr(app_ctx, '_add_missing_columns', broken)
     with pytest.raises(OperationalError):
         app_ctx.prepare_database()
+
+
+def test_a_lost_race_to_stamp_the_baseline_migration_is_tolerated(app_ctx, monkeypatch):
+    def raced(*args, **kwargs):
+        raise IntegrityError('INSERT', {}, Exception('UNIQUE constraint failed: alembic_version.version_num'))
+
+    monkeypatch.setattr(app_ctx, '_run_migrations', raced)
+    app_ctx.prepare_database()  # does not raise
