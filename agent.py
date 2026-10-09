@@ -71,9 +71,9 @@ TOOLS = [
 
 OPENAI_TIMEOUT_SECONDS = 45.0
 
-# A global spend cap, set by app.py (see OPENAI_CALLS_PER_DAY/_MONTH there); None means uncapped,
+# A global spend cap, set by limits.py (see OPENAI_CALLS_PER_DAY/_MONTH there); None means uncapped,
 # which is also what every test here gets unless it sets this itself. A module attribute rather
-# than a parameter so this file still doesn't need to import app.py or know how the cap works.
+# than a parameter so this file still doesn't need to import the app or know how the cap works.
 spend_ok = None
 
 _client = None

@@ -77,19 +77,66 @@ def internal_server():
     server.server_close()
 
 
+class AppModules:
+    """One object to reach everything the app's modules define, so a test can say `app_ctx.Job` or
+    `app_ctx.config.REQUIRE_LOGIN` without caring which file it lives in.
+
+    Reading finds the name in the first module that has it. Setting is refused: a name copied into
+    another module (`from jobs import executor`) would not see a change made here, so a test has to
+    patch the module that owns it (`app_ctx.config`, `app_ctx.tracking`, ...), and a patch aimed at
+    the wrong one fails loudly instead of quietly doing nothing."""
+
+    def __init__(self, **modules):
+        object.__setattr__(self, '_by_name', modules)
+        object.__setattr__(self, '_search', [modules[n] for n in (
+            'core', 'config', 'models', 'schema', 'accounts', 'security', 'limits', 'jobs', 'maintenance',
+            'auth', 'pages', 'analysis', 'tracking', 'logs', 'app_py')])
+
+    def __getattr__(self, name):
+        if name in self._by_name:
+            return self._by_name[name]
+        for module in self._search:
+            if hasattr(module, name):
+                return getattr(module, name)
+        raise AttributeError(name)
+
+    def __setattr__(self, name, value):
+        raise AttributeError(f'cannot set {name!r} here: patch the module that owns it, e.g. app_ctx.config or app_ctx.jobs')
+
+
 @pytest.fixture(scope='session')
 def appmod():
     from werkzeug.security import generate_password_hash
 
-    import app as app_module
+    import accounts
+    import analysis
+    import app as app_py
+    import auth
+    import config
+    import core
+    import jobs
+    import limits
+    import logs
+    import maintenance
+    import models
+    import pages
+    import performance_analyzer
+    import schema
+    import security
+    import tracking
     # Real password hashing is deliberately slow; tests make dozens of accounts, so use a cheap
     # (but still salted and checked the same way) hash here.
     fast = lambda password: generate_password_hash(password, method='pbkdf2:sha256:1')  # noqa: E731
-    app_module.generate_password_hash = fast
-    app_module._DUMMY_PASSWORD_HASH = fast('placeholder')
-    with app_module.app.app_context():
-        app_module.db.create_all()
-    return app_module
+    auth.generate_password_hash = fast
+    accounts.generate_password_hash = fast
+    auth._DUMMY_PASSWORD_HASH = fast('placeholder')
+    modules = AppModules(
+        accounts=accounts, analysis=analysis, app_py=app_py, auth=auth, config=config, core=core, jobs=jobs,
+        limits=limits, logs=logs, maintenance=maintenance, models=models, pages=pages, performance_analyzer=performance_analyzer,
+        schema=schema, security=security, tracking=tracking)
+    with core.app.app_context():
+        core.db.create_all()
+    return modules
 
 
 @pytest.fixture

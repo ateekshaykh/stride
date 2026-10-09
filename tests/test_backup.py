@@ -242,12 +242,12 @@ def test_the_apps_database_can_be_backed_up_while_in_use(app_ctx, tmp_path):
 
 
 def test_the_scheduled_backup_is_off_without_a_backup_dir(app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'BACKUP_DIR', '')
+    monkeypatch.setattr(app_ctx.config, 'BACKUP_DIR', '')
     assert app_ctx._run_backup() is None
 
 
 def test_the_scheduled_backup_makes_one_then_waits_a_day(app_ctx, tmp_path, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'BACKUP_DIR', str(tmp_path / 'auto'))
+    monkeypatch.setattr(app_ctx.config, 'BACKUP_DIR', str(tmp_path / 'auto'))
     first = app_ctx._run_backup()
     assert first and first.exists()
     assert app_ctx._run_backup() is None  # the newest is minutes old: nothing to do
@@ -256,7 +256,7 @@ def test_the_scheduled_backup_makes_one_then_waits_a_day(app_ctx, tmp_path, monk
 
 def test_the_scheduled_backup_catches_up_when_the_newest_is_old(app_ctx, tmp_path, monkeypatch):
     directory = tmp_path / 'auto'
-    monkeypatch.setattr(app_ctx, 'BACKUP_DIR', str(directory))
+    monkeypatch.setattr(app_ctx.config, 'BACKUP_DIR', str(directory))
     backup.create_backup(app_database(app_ctx), directory, now=datetime.now() - timedelta(hours=30))
     assert app_ctx._run_backup() is not None
     assert len(backup.list_backups(directory)) == 2
@@ -264,8 +264,8 @@ def test_the_scheduled_backup_catches_up_when_the_newest_is_old(app_ctx, tmp_pat
 
 def test_the_scheduled_backup_keeps_only_the_configured_number(app_ctx, tmp_path, monkeypatch):
     directory = tmp_path / 'auto'
-    monkeypatch.setattr(app_ctx, 'BACKUP_DIR', str(directory))
-    monkeypatch.setattr(app_ctx, 'BACKUP_KEEP', 2)
+    monkeypatch.setattr(app_ctx.config, 'BACKUP_DIR', str(directory))
+    monkeypatch.setattr(app_ctx.config, 'BACKUP_KEEP', 2)
     for days in (5, 4, 3):
         backup.create_backup(app_database(app_ctx), directory, now=datetime.now() - timedelta(days=days))
     app_ctx._run_backup()
@@ -273,7 +273,7 @@ def test_the_scheduled_backup_keeps_only_the_configured_number(app_ctx, tmp_path
 
 
 def test_a_failing_scheduled_backup_is_logged_and_does_not_raise(app_ctx, tmp_path, monkeypatch, caplog):
-    monkeypatch.setattr(app_ctx, 'BACKUP_DIR', str(tmp_path / 'auto'))
+    monkeypatch.setattr(app_ctx.config, 'BACKUP_DIR', str(tmp_path / 'auto'))
     monkeypatch.setattr(backup, 'create_backup', lambda *a, **k: (_ for _ in ()).throw(OSError('disk full')))
     assert app_ctx._run_backup() is None
     assert any('scheduled backup failed' in r.message for r in caplog.records)
@@ -289,11 +289,11 @@ def test_the_backup_job_is_scheduled_only_when_a_backup_dir_is_set(appmod, monke
         def start(self):
             pass
 
-    monkeypatch.setattr(appmod, 'BackgroundScheduler', FakeScheduler)
-    monkeypatch.setattr(appmod, 'BACKUP_DIR', '')
+    monkeypatch.setattr(appmod.maintenance, 'BackgroundScheduler', FakeScheduler)
+    monkeypatch.setattr(appmod.config, 'BACKUP_DIR', '')
     appmod.start_scheduler()
     assert '_run_backup' not in names
-    monkeypatch.setattr(appmod, 'BACKUP_DIR', '/data/backups')
+    monkeypatch.setattr(appmod.config, 'BACKUP_DIR', '/data/backups')
     appmod.start_scheduler()
     assert '_run_backup' in names
 

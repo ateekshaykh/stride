@@ -108,7 +108,7 @@ def test_nothing_sensitive_is_on_the_wire(client, real_transport, monkeypatch, a
 def test_the_login_password_is_not_on_the_wire(app_ctx, real_transport, monkeypatch):
     app_ctx.create_user('alice@example.com', 'correct horse battery')
     client = app_ctx.app.test_client()
-    monkeypatch.setattr(app_ctx, 'check_password_hash', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('hash')))
+    monkeypatch.setattr(app_ctx.auth, 'check_password_hash', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('hash')))
     client.post('/login', data={'email': 'alice@example.com', 'password': SECRET})
     sentry_sdk.flush(timeout=10)
     assert events_in(real_transport.received), 'nothing readable was sent'
@@ -116,7 +116,7 @@ def test_the_login_password_is_not_on_the_wire(app_ctx, real_transport, monkeypa
 
 
 def test_a_failed_job_is_sent_over_http(app_ctx, real_transport, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'analyze_website', lambda *a, **k: (_ for _ in ()).throw(ValueError('job wire bug')))
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', lambda *a, **k: (_ for _ in ()).throw(ValueError('job wire bug')))
     job = app_ctx._new_job('analyze', 'https://example.com')
     app_ctx._run_analyze_job(job.id, 'https://example.com')
     sentry_sdk.flush(timeout=10)

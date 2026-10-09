@@ -18,7 +18,7 @@ def test_wrong_method_is_json(client):
 def test_unhandled_error_is_a_generic_json_500(client, appmod, monkeypatch):
     def explode():
         raise RuntimeError('internal detail that must not reach the browser')
-    monkeypatch.setattr(appmod, '_too_busy', explode)
+    monkeypatch.setattr(appmod.limits, '_too_busy', explode)
     response = client.post('/analyze', json={'param_name': 'https://example.com'})
     assert response.status_code == 500
     assert response.is_json
@@ -29,7 +29,7 @@ def test_unhandled_error_is_a_generic_json_500(client, appmod, monkeypatch):
 def test_debug_mode_keeps_the_debugger_instead_of_swallowing_errors(client, appmod, monkeypatch):
     def explode():
         raise RuntimeError('boom')
-    monkeypatch.setattr(appmod, '_too_busy', explode)
+    monkeypatch.setattr(appmod.limits, '_too_busy', explode)
     monkeypatch.setattr(appmod.app, 'debug', True)
     with pytest.raises(RuntimeError):
         client.post('/analyze', json={'param_name': 'https://example.com'})

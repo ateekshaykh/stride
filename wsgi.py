@@ -5,7 +5,11 @@ share one database: rate limits, jobs and the crawl schedule are all kept in it,
 URL is claimed atomically so it is crawled once per period however many schedulers run."""
 import signal
 
-from app import app, prepare_database, security_warning, shutdown_now, start_scheduler
+from app import security_warning
+from core import app
+from jobs import shutdown_now
+from maintenance import start_scheduler
+from schema import prepare_database
 
 prepare_database()
 start_scheduler()

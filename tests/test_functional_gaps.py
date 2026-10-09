@@ -45,7 +45,7 @@ def analyzer(app_ctx, monkeypatch):
             raise outcome
         return outcome
 
-    monkeypatch.setattr(app_ctx, 'analyze_website', fake)
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', fake)
     monkeypatch.setattr(app_ctx.agent, 'generate_recommendations', lambda *a: [])
     summaries = []
     monkeypatch.setattr(app_ctx.agent, 'compare_websites', lambda s: summaries.append(s) or 'the summary')
@@ -131,7 +131,7 @@ def test_friendly_errors_hide_library_internals(app_ctx, error, expected):
 def test_analyze_job_shows_a_friendly_error_for_fetch_problems(app_ctx, monkeypatch):
     def failing(url, allow_partial=False, progress=None):
         raise requests.HTTPError('404 Client Error: Not Found for url: https://x.test/', response=SimpleNamespace(status_code=404))
-    monkeypatch.setattr(app_ctx, 'analyze_website', failing)
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', failing)
     job_id = make_job(app_ctx, 'analyze')
     app_ctx._run_analyze_job(job_id, 'https://x.test/')
     assert job_of(app_ctx, job_id).error == 'The site returned HTTP 404.'
@@ -192,7 +192,7 @@ def test_one_bad_url_does_not_stop_the_schedule(app_ctx, monkeypatch):
             raise RuntimeError('boom')
         done.append(tracked_id)
 
-    monkeypatch.setattr(app_ctx, '_crawl_tracked_url', crawl_stub)
+    monkeypatch.setattr(app_ctx.tracking, '_crawl_tracked_url', crawl_stub)
     app_ctx._run_due_scheduled_crawls()
     assert done == [second.id]
 
@@ -245,7 +245,7 @@ def test_finished_reports_outlive_failed_and_stuck_jobs(app_ctx):
 
 
 def test_report_retention_is_its_own_setting(app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'REPORT_RETENTION_DAYS', 90)
+    monkeypatch.setattr(app_ctx.config, 'REPORT_RETENTION_DAYS', 90)
     kept = add_job(app_ctx, days_old=60)
     add_job(app_ctx, days_old=100)
     app_ctx._prune_old_data()
@@ -264,7 +264,7 @@ def test_old_analyses_are_pruned_together_with_their_details(app_ctx):
 
 
 def test_retention_boundary(app_ctx, monkeypatch):
-    monkeypatch.setattr(app_ctx, 'WEBSITE_RETENTION_DAYS', 30)
+    monkeypatch.setattr(app_ctx.config, 'WEBSITE_RETENTION_DAYS', 30)
     add_analysis(app_ctx, days_old=31)
     just_inside = add_analysis(app_ctx, days_old=29)
     app_ctx._prune_old_data()
@@ -273,7 +273,7 @@ def test_retention_boundary(app_ctx, monkeypatch):
 
 @pytest.mark.parametrize('setting', ['JOB_RETENTION_DAYS', 'REPORT_RETENTION_DAYS', 'WEBSITE_RETENTION_DAYS'])
 def test_zero_days_keeps_that_data_forever(app_ctx, monkeypatch, setting):
-    monkeypatch.setattr(app_ctx, setting, 0)
+    monkeypatch.setattr(app_ctx.config, setting, 0)
     add_job(app_ctx, days_old=3650, status='error' if setting == 'JOB_RETENTION_DAYS' else 'done')
     add_analysis(app_ctx, days_old=3650)
     removed = app_ctx._prune_old_data()
@@ -290,7 +290,7 @@ def test_pruning_with_nothing_to_do(app_ctx):
 def test_run_prune_swallows_failures(app_ctx, monkeypatch):
     def failing(now=None):
         raise RuntimeError('database locked')
-    monkeypatch.setattr(app_ctx, '_prune_old_data', failing)
+    monkeypatch.setattr(app_ctx.maintenance, '_prune_old_data', failing)
     app_ctx._run_prune()  # a failed cleanup must never take the scheduler down
 
 
@@ -357,7 +357,7 @@ def test_upgrade_survives_another_process_adding_the_column_first(app_ctx, old_d
             return [c for c in self._real.get_columns(table)
                     if c['name'] not in ('stage', 'last_status', 'last_error')]
 
-    monkeypatch.setattr(app_ctx, 'sa_inspect', StaleInspector)
+    monkeypatch.setattr(app_ctx.schema, 'sa_inspect', StaleInspector)
     app_ctx._add_missing_columns(old_database)          # must not raise "duplicate column name"
     assert {'stage'} <= columns(old_database, 'job')
 
@@ -444,7 +444,7 @@ def test_job_records_stages_while_running_and_clears_them_after(app_ctx, client,
     job_id = make_job(app_ctx, 'analyze')
     app_ctx.db.session.get(app_ctx.Job, job_id).status = 'running'
     app_ctx.db.session.commit()
-    monkeypatch.setattr(app_ctx, 'analyze_website', analyze)
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', analyze)
     monkeypatch.setattr(app_ctx.agent, 'generate_recommendations', lambda *a: [])
     app_ctx._run_analyze_job(job_id, 'https://x.test/')
 
@@ -503,7 +503,7 @@ def test_compare_prefixes_stages_with_the_site(app_ctx, monkeypatch):
         release.wait(10)
         return full_result()
 
-    monkeypatch.setattr(app_ctx, 'analyze_website', fake)
+    monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', fake)
     job_id = make_job(app_ctx)
     runner = threading.Thread(target=app_ctx._run_compare_job, args=(job_id, ['https://a.example', 'https://b.example']))
     runner.start()
