@@ -18,6 +18,11 @@ def no_alembic_version_table(app_ctx):
         conn.execute(text('DROP TABLE IF EXISTS alembic_version'))
 
 
+def head_revision(app_ctx):
+    from alembic.script import ScriptDirectory
+    return ScriptDirectory.from_config(app_ctx.migrate.get_config()).get_current_head()
+
+
 def version_rows(app_ctx):
     return app_ctx.db.session.execute(text('SELECT version_num FROM alembic_version')).all()
 
@@ -25,13 +30,13 @@ def version_rows(app_ctx):
 def test_a_database_with_no_alembic_version_table_is_stamped_at_the_baseline(app_ctx):
     assert not sa_inspect(app_ctx.db.engine).has_table('alembic_version')
     app_ctx._run_migrations()
-    assert version_rows(app_ctx) == [(app_ctx.BASELINE_REVISION,)]
+    assert version_rows(app_ctx) == [(head_revision(app_ctx),)]  # stamped at baseline, then upgraded to the newest
 
 
 def test_running_migrations_twice_is_a_safe_no_op(app_ctx):
     app_ctx._run_migrations()
     app_ctx._run_migrations()
-    assert version_rows(app_ctx) == [(app_ctx.BASELINE_REVISION,)]
+    assert version_rows(app_ctx) == [(head_revision(app_ctx),)]
 
 
 def test_a_database_already_stamped_is_not_restamped(app_ctx, monkeypatch):
@@ -45,7 +50,7 @@ def test_a_database_already_stamped_is_not_restamped(app_ctx, monkeypatch):
 def test_prepare_database_runs_migrations_too(app_ctx):
     app_ctx.prepare_database()
     assert sa_inspect(app_ctx.db.engine).has_table('alembic_version')
-    assert version_rows(app_ctx) == [(app_ctx.BASELINE_REVISION,)]
+    assert version_rows(app_ctx) == [(head_revision(app_ctx),)]
 
 
 def test_manage_db_migrate_calls_flask_migrate_with_the_message(app_ctx, monkeypatch):
@@ -54,3 +59,16 @@ def test_manage_db_migrate_calls_flask_migrate_with_the_message(app_ctx, monkeyp
     monkeypatch.setattr('flask_migrate.migrate', lambda **kw: calls.append(kw))
     assert manage.main(['db-migrate', 'add favorite_color to user']) == 0
     assert calls == [{'directory': 'migrations', 'message': 'add favorite_color to user'}]
+
+
+def test_a_database_from_before_open_sign_up_gets_its_table_from_the_migration(app_ctx):
+    """An install that already ran the baseline has no signup_request table; upgrading adds it."""
+    with app_ctx.db.engine.begin() as conn:
+        conn.execute(text('DROP TABLE signup_request'))
+    app_ctx.alembic_command.stamp(app_ctx.migrate.get_config(), app_ctx.BASELINE_REVISION)
+    app_ctx._run_migrations()
+    inspector = sa_inspect(app_ctx.db.engine)
+    assert inspector.has_table('signup_request')
+    assert {c['name'] for c in inspector.get_columns('signup_request')} == {
+        'id', 'email', 'password_hash', 'token_hash', 'created_at', 'expires_at', 'used_at'}
+

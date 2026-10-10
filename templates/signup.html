@@ -1,0 +1,24 @@
+{% extends 'auth_base.html' %}
+{% block title %}Create an account{% endblock %}
+{% block content %}
+    {% if sent %}
+      <p>If <strong>{{ email }}</strong> does not have an account yet, a link to finish creating one was just sent to it.
+      It works once, for {{ hours }} hours. No account exists until you open it.</p>
+    {% elif not available %}
+      <p>Sign-up is not available here right now. Ask an administrator for an account.</p>
+    {% else %}
+      <p>Create an account with your email and a password. We email you a link to confirm the address.</p>
+      {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+      <form method="post" action="/signup">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" value="{{ email }}" autocomplete="username" autocapitalize="off" spellcheck="false" required autofocus>
+        <label for="password">Password (at least {{ min_length }} characters)</label>
+        <input type="password" id="password" name="password" autocomplete="new-password" minlength="{{ min_length }}" required>
+        <label for="confirm">Password again</label>
+        <input type="password" id="confirm" name="confirm" autocomplete="new-password" minlength="{{ min_length }}" required>
+        <button type="submit">Create account</button>
+      </form>
+    {% endif %}
+    {% if sent and error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+    <p class="links"><a href="/login">Back to sign in</a></p>
+{% endblock %}

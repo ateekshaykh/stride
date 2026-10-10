@@ -21,6 +21,7 @@ import os
 import accounts
 import analysis
 import auth
+import config
 import limits  # noqa: F401  (wires the spend caps into agent.py and pagespeed_insights.py)
 import maintenance
 import pages
@@ -64,6 +65,25 @@ def security_warning(host=None):
             'this port can run analyses and see every report. Create an account: python manage.py create-user EMAIL')
 
 
+def signup_warnings():
+    """Problems with open sign-up that the operator should hear about: it cannot work without email, and
+    without a shared spend cap strangers' accounts can spend the OpenAI and PageSpeed budget unchecked
+    (the per-account limits only slow each account down, and accounts are free to make)."""
+    if not config.OPEN_SIGNUP:
+        return []
+    warnings = []
+    if not accounts.signup_available():
+        warnings.append('WARNING: OPEN_SIGNUP=1 but SMTP_HOST is not set, so the sign-up page cannot send '
+                        'confirmation links and sign-up is unavailable.')
+    if not (config.OPENAI_CALLS_PER_DAY or config.OPENAI_CALLS_PER_MONTH):
+        warnings.append('WARNING: OPEN_SIGNUP=1 with no OPENAI_CALLS_PER_DAY/_MONTH: anyone can register and '
+                        'spend your OpenAI budget. Set a shared cap.')
+    if not (config.PAGESPEED_CALLS_PER_DAY or config.PAGESPEED_CALLS_PER_MONTH):
+        warnings.append('WARNING: OPEN_SIGNUP=1 with no PAGESPEED_CALLS_PER_DAY/_MONTH: anyone can register and '
+                        'use up your PageSpeed quota. Set a shared cap.')
+    return warnings
+
+
 def should_start_scheduler(debug, environ=os.environ):
     """The debug reloader runs this file in a watcher process and a child process; only the
     child (marked by WERKZEUG_RUN_MAIN) should run the scheduler, or crawls happen twice."""
@@ -78,6 +98,8 @@ def main():
         print(settings['warning'])
     if security_warning(settings['host']):
         print(security_warning(settings['host']))
+    for warning in signup_warnings():
+        print(warning)
     app.debug = settings['debug']
 
     if should_start_scheduler(settings['debug']):

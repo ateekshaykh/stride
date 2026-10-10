@@ -146,8 +146,8 @@ app:
 ## Accounts
 
 Each person has their own account, and each account sees only its own analyses, history, tracked
-URLs, Compare runs and Ask AI answers. Rate limits are per account. There is no public sign-up;
-you create accounts from the command line:
+URLs, Compare runs and Ask AI answers. Rate limits are per account. By default there is no public sign-up
+(see [Open sign-up](#open-sign-up) to turn it on); you create accounts from the command line:
 
 ```bash
 python manage.py create-user alice@example.com   # asks for a password (at least 10 characters)
@@ -166,14 +166,37 @@ In Docker: `docker exec -it <container> python manage.py create-user alice@examp
 - A shared report link (`/r/<id>`) still opens read-only for anyone who has it, signed in or not.
 - Wrong passwords are limited to 10 per account and 30 per address every 15 minutes
   (`LOGIN_ATTEMPTS_PER_15_MIN`). Passwords are stored hashed, never in plain text.
-- There is no email verification and no public sign-up. "Forgot your password?" on the login page
+- "Forgot your password?" on the login page
   sends a one-time reset link, but only if `SMTP_HOST` (and the other `SMTP_*` settings in
   [.env.example](.env.example)) is configured; without it, that page says to ask an administrator,
   who can always run `set-password` regardless. A reset link works once, for `PASSWORD_RESET_MINUTES`
-  (60), and requesting a new one retires any still-unused older one. This is a deliberate limit for
-  a small team; opening the app to public self-registration is a bigger change this app does not make.
+  (60), and requesting a new one retires any still-unused older one.
   Tracked URLs used to be unique across the whole app; an existing database is migrated
   automatically so different accounts can track the same site.
+
+### Open sign-up
+
+Set `OPEN_SIGNUP=1` and anyone who reaches the site can register at `/signup` with an email and a password. It is
+**off by default**, so upgrading never opens an existing install to the world. Before turning it on:
+
+- **Email is required.** The address is confirmed by a link, so `SMTP_HOST` (and the other `SMTP_*` settings) must be
+  set; without it the sign-up page says it is unavailable and nothing is created. No account exists until the link is
+  opened: the password chosen at sign-up is held (hashed) with the pending request, the link works once for
+  `SIGNUP_CONFIRM_HOURS` (24), and a newer sign-up for the same address retires the older link. Opening the link
+  shows a button, so a mail scanner that fetches links cannot create the account. Unconfirmed requests are deleted
+  a day after they expire.
+- **Accounts are free to make, so per-account limits are not enough.** Each account has its own hourly limits
+  (`ANALYZE_LIMIT_PER_HOUR` and friends), but a person can register many accounts. Set the shared caps
+  `OPENAI_CALLS_PER_DAY`/`_MONTH` and `PAGESPEED_CALLS_PER_DAY`/`_MONTH` so total spend has a ceiling however many
+  accounts exist; the app warns at start-up when sign-up is on and they are unset.
+- **Sign-up itself is limited** to `SIGNUP_LIMIT_PER_HOUR` (5) per client address and 3 per email address per hour.
+  Behind a reverse proxy set `TRUSTED_PROXY_COUNT`, or every visitor shares the proxy's address and one budget.
+- **What it does not do:** there is no CAPTCHA, no disposable-address blocking and no way for a person to delete their
+  own account yet (an administrator runs `delete-user`). A determined person with many real email addresses can still
+  make many accounts, which is what the shared caps are for.
+- The page says the same thing whether or not an address already has an account, so it cannot be used to find out who
+  does. New accounts start empty and never take over data from the single-user days; only the first account made with
+  `manage.py create-user` does.
 
 ## Accessibility
 

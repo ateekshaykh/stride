@@ -70,3 +70,10 @@ PASSWORD_RESET_MINUTES = _env_int('PASSWORD_RESET_MINUTES', 60)
 
 FREQUENCY_DELTAS = {'daily': timedelta(days=1), 'weekly': timedelta(weeks=1)}
 SCORE_DROP_THRESHOLD = 5
+
+# Open sign-up: anyone who reaches the site can register with an email and password, once they have
+# confirmed the address by following a link we email them. Off by default, so an existing install does not
+# become open to the world by upgrading; it also needs SMTP_HOST (see mail.py), since the link is the proof.
+OPEN_SIGNUP = os.environ.get('OPEN_SIGNUP') == '1'
+SIGNUP_LIMIT_PER_HOUR = _env_int('SIGNUP_LIMIT_PER_HOUR', 5)  # per client IP; 0 turns it off
+SIGNUP_CONFIRM_HOURS = _env_int('SIGNUP_CONFIRM_HOURS', 24)  # how long a confirmation link works

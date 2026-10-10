@@ -3,14 +3,14 @@ import hashlib
 import secrets
 from datetime import timedelta
 
-from flask import Blueprint, redirect, render_template, request, session
+from flask import Blueprint, abort, redirect, render_template, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import config
 import mail
-from accounts import _auth_enabled, _current_user, _is_authenticated, _signed_in_as, normalize_email
+from accounts import _auth_enabled, _current_user, _is_authenticated, _signed_in_as, normalize_email, signup_available
 from core import app, db
-from models import PasswordReset, User, _utcnow, limiter
+from models import PasswordReset, SignupRequest, User, _utcnow, limiter
 
 auth = Blueprint('auth', __name__)
 
@@ -26,7 +26,8 @@ def _safe_next(target):
 
 
 def _login_page(error=None, status=200, target='/', email=''):
-    response = app.make_response(render_template('login.html', error=error, next=target, email=email))
+    response = app.make_response(render_template('login.html', error=error, next=target, email=email,
+                                                signup=signup_available()))
     response.status_code = status
     return response
 
@@ -206,3 +207,123 @@ def change_password():
     db.session.commit()
     _signed_in_as(user)
     return page(message='Password changed. Your other devices were signed out.')
+
+
+# ---- open sign-up: register with an email and password, then follow the link we email
+
+def _signup_page(error=None, sent=False, email='', status=200):
+    response = app.make_response(render_template('signup.html', error=error, sent=sent, email=email,
+                                                  min_length=config.MIN_PASSWORD_LENGTH,
+                                                  available=signup_available(), hours=config.SIGNUP_CONFIRM_HOURS))
+    response.status_code = status
+    return response
+
+
+def _create_signup_request(email, password):
+    """Replaces any earlier pending sign-up for this address with one carrying this password, and returns the
+    one-time token for its link (only the token's hash is stored)."""
+    SignupRequest.query.filter(SignupRequest.email == email, SignupRequest.used_at.is_(None)) \
+        .update({'used_at': _utcnow()}, synchronize_session=False)
+    token = secrets.token_urlsafe(32)
+    db.session.add(SignupRequest(email=email, password_hash=generate_password_hash(password),
+                                 token_hash=_hash_reset_token(token),
+                                 expires_at=_utcnow() + timedelta(hours=config.SIGNUP_CONFIRM_HOURS)))
+    db.session.commit()
+    return token
+
+
+def _valid_signup_request(token):
+    pending = SignupRequest.query.filter_by(token_hash=_hash_reset_token(token)).first()
+    if pending is None or pending.used_at is not None or pending.expires_at < _utcnow():
+        return None
+    return pending
+
+
+def _looks_like_an_email(email):
+    return '@' in email and ' ' not in email and len(email) <= 255
+
+
+@auth.route('/signup', methods=['GET'])
+def signup_page():
+    if not config.OPEN_SIGNUP:
+        abort(404)
+    if _is_authenticated() and _auth_enabled():
+        return redirect('/')
+    return _signup_page()
+
+
+@auth.route('/signup', methods=['POST'])
+def signup():
+    if not config.OPEN_SIGNUP:
+        abort(404)
+    email = normalize_email(request.form.get('email'))
+    password = request.form.get('password', '')
+    if not signup_available():
+        # Without email there is no way to confirm an address, and an unconfirmed account would let anyone
+        # spend the API budget under any name, so nothing is created.
+        return _signup_page('Sign-up needs email to confirm addresses and is not set up here. '
+                            'Ask an administrator.', email=email, status=503)
+    # Limited per client and per address, so this cannot be used to create accounts in bulk or to fill
+    # someone's inbox with links. (Behind a reverse proxy set TRUSTED_PROXY_COUNT, or every visitor shares
+    # the proxy's address and one budget.)
+    waits = [limiter.hit(f'signup-ip:{request.remote_addr}', config.SIGNUP_LIMIT_PER_HOUR, 3600),
+             limiter.hit(f'signup-addr:{email}', 3, 3600)]
+    retry_after = max((w for w in waits if w is not None), default=None)
+    if retry_after is not None:
+        response = _signup_page(f'Too many attempts. Try again in about {max(1, round(retry_after / 60))} minute(s).',
+                                email=email, status=429)
+        response.headers['Retry-After'] = str(retry_after)
+        return response
+    if not _looks_like_an_email(email):
+        return _signup_page('That does not look like an email address.', email=email, status=400)
+    if len(password) < config.MIN_PASSWORD_LENGTH:
+        return _signup_page(f'Use a password of at least {config.MIN_PASSWORD_LENGTH} characters.', email=email,
+                            status=400)
+    if password != request.form.get('confirm', ''):
+        return _signup_page('The two passwords do not match.', email=email, status=400)
+
+    if User.query.filter_by(email=email).first() is None:
+        token = _create_signup_request(email, password)
+        link = f"{request.url_root.rstrip('/')}/signup/confirm/{token}"
+        body = (f'Open this link to finish creating your account for {email}. It works once, and only for '
+                f'{config.SIGNUP_CONFIRM_HOURS} hours:\n\n{link}\n\nIf you did not ask for this, ignore this email; '
+                'no account is created unless the link is opened.')
+        try:
+            mail.send(email, 'Confirm your email address', body)
+        except Exception:
+            app.logger.exception('Sending a sign-up confirmation email to %s failed', email)
+    # Same response whether or not the address already has an account, so this page cannot be used to
+    # find out who does.
+    return _signup_page(sent=True, email=email)
+
+
+@auth.route('/signup/confirm/<token>', methods=['GET'])
+def signup_confirm_page(token):
+    # Opening the link only shows a button: email scanners that fetch links in advance must not be able to
+    # use up the link, or create the account, on the person's behalf.
+    if not config.OPEN_SIGNUP:
+        abort(404)
+    pending = _valid_signup_request(token)
+    return render_template('confirm.html', token=token, valid=pending is not None,
+                           email=pending.email if pending else None)
+
+
+@auth.route('/signup/confirm/<token>', methods=['POST'])
+def signup_confirm(token):
+    if not config.OPEN_SIGNUP:
+        abort(404)
+    pending = _valid_signup_request(token)
+    if pending is None:
+        return render_template('confirm.html', token=token, valid=False, email=None), 400
+    if User.query.filter_by(email=pending.email).first() is not None:
+        pending.used_at = _utcnow()
+        db.session.commit()
+        return render_template('confirm.html', token=token, valid=False, email=None), 400
+    # Never claims the data made while the app was single-user: only the first account made from the
+    # command line (manage.py create-user) takes that over.
+    user = User(email=pending.email, password_hash=pending.password_hash)
+    db.session.add(user)
+    pending.used_at = _utcnow()
+    db.session.commit()
+    _signed_in_as(user)
+    return redirect('/')

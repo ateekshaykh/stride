@@ -44,6 +44,7 @@ What is isolated, so a test run is always safe:
 | `test_stalled_jobs.py` | Failing jobs nobody is working on, and failing a process's own jobs when it is told to stop |
 | `test_backup.py` | Consistent backups (even while writing), rotation, restore, the scheduled backup, `manage.py backup` and `restore` |
 | `test_live.py` | Real sites and a real Chromium (marked `live`, run nightly): `pytest -m live` |
+| `test_signup.py` | Open sign-up: off by default, needs email, confirmation by link, nothing created until then, limits, no account enumeration, pruning, operator warnings |
 | `test_auth.py` | Accounts: login and throttling, per-account data, password changes, `manage.py`, the shared-report view, cross-site write protection, upgrading an old database |
 | `test_url_safety.py` | SSRF protection: which URLs and addresses are refused, the socket-level guard |
 | `test_rate_limit.py` | The sliding-window limiter, in memory and in the database (the same behaviour for both) |

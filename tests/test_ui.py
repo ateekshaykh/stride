@@ -797,3 +797,38 @@ def test_the_app_cannot_be_framed_by_another_page(page, base_url):
     assert framed, 'the iframe did not even attempt to load'
     assert not framed[0].query_selector('#password'), 'the login form rendered inside a foreign frame'
 
+
+
+# ---- open sign-up
+
+@pytest.fixture
+def signup_server(app_ctx, base_url, monkeypatch):
+    sent = []
+    monkeypatch.setattr(app_ctx.config, 'OPEN_SIGNUP', True)
+    monkeypatch.setenv('SMTP_HOST', 'smtp.test')
+    monkeypatch.setattr(app_ctx.mail, 'send', lambda to, subject, body, **kw: sent.append(body))
+    return type('SignupServer', (), {'url': base_url, 'sent': sent})
+
+
+def test_sign_up_pages_have_no_axe_violations(page, signup_server):
+    for scheme in ('light', 'dark'):
+        page.emulate_media(color_scheme=scheme)
+        page.goto(f'{signup_server.url}/signup')
+        assert violations(page) == []
+
+
+def test_signing_up_through_the_form_and_the_emailed_link_opens_the_app(page, signup_server):
+    page.goto(f'{signup_server.url}/login')
+    page.click('text=Create an account')
+    page.fill('#email', 'newcomer@example.com')
+    page.fill('#password', PASSWORD)
+    page.fill('#confirm', PASSWORD)
+    page.click('button[type=submit]')
+    page.wait_for_selector('text=was just sent')
+    assert violations(page) == []
+    link = signup_server.sent[0].split('\n\n')[1].strip()
+    page.goto(link)
+    assert violations(page) == []
+    page.click('button[type=submit]')
+    page.wait_for_selector('#tab-analyze')  # signed in and looking at the app
+    assert page.url.rstrip('/') == signup_server.url.rstrip('/')

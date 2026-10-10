@@ -6,8 +6,20 @@ from flask import has_request_context, request, session
 from werkzeug.security import generate_password_hash
 
 import config
+import mail
 from core import db
-from models import Check, Job, PasswordReset, Recommendation, SlowResource, TrackedUrl, User, Website, _utcnow
+from models import (
+    Check,
+    Job,
+    PasswordReset,
+    Recommendation,
+    SignupRequest,
+    SlowResource,
+    TrackedUrl,
+    User,
+    Website,
+    _utcnow,
+)
 
 
 def _current_user():
@@ -31,7 +43,13 @@ def _current_user_id():
 
 
 def _auth_enabled():
-    return config.REQUIRE_LOGIN or db.session.query(User.id).first() is not None
+    # Open sign-up means strangers can reach the app, so it is never left open to people with no account.
+    return config.REQUIRE_LOGIN or config.OPEN_SIGNUP or db.session.query(User.id).first() is not None
+
+
+def signup_available():
+    """Whether the sign-up page can work: it is switched on, and email can go out to confirm addresses."""
+    return config.OPEN_SIGNUP and mail.is_configured()
 
 
 def _is_authenticated():
@@ -102,6 +120,7 @@ def delete_user(email):
     TrackedUrl.query.filter(TrackedUrl.user_id == user.id).delete(synchronize_session=False)
     Job.query.filter(Job.user_id == user.id).delete(synchronize_session=False)
     PasswordReset.query.filter(PasswordReset.user_id == user.id).delete(synchronize_session=False)
+    SignupRequest.query.filter(SignupRequest.email == user.email).delete(synchronize_session=False)
     db.session.delete(user)
     db.session.commit()
     return analyses
