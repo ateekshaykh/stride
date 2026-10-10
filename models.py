@@ -85,6 +85,19 @@ class PasswordReset(db.Model):
     used_at = db.Column(db.DateTime)
 
 
+class SignupRequest(db.Model):
+    """A sign-up waiting for its email link to be followed. The account does not exist until then, so
+    nobody can claim an address they do not own, and the password chosen is the one the link carries.
+    Only the link's hash is stored, it works once, and only until it expires."""
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(255), nullable=False, index=True)  # stored lowercase
+    password_hash = db.Column(db.String(255), nullable=False)
+    token_hash = db.Column(db.String(64), nullable=False, unique=True)
+    created_at = db.Column(db.DateTime, default=_utcnow)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    used_at = db.Column(db.DateTime)
+
+
 class AppSetting(db.Model):
     key = db.Column(db.String(50), primary_key=True)
     value = db.Column(db.Text, nullable=False)

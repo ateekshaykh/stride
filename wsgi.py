@@ -5,7 +5,7 @@ share one database: rate limits, jobs and the crawl schedule are all kept in it,
 URL is claimed atomically so it is crawled once per period however many schedulers run."""
 import signal
 
-from app import security_warning
+from app import security_warning, signup_warnings
 from core import app
 from jobs import shutdown_now
 from maintenance import start_scheduler
@@ -25,4 +25,6 @@ if hasattr(signal, 'SIGTERM'):
 # A WSGI server is always reachable from beyond this machine, so it needs a password.
 warning = security_warning('0.0.0.0')  # noqa: S104 (a WSGI server is reachable from anywhere)
 if warning:
+    app.logger.warning(warning)
+for warning in signup_warnings():
     app.logger.warning(warning)

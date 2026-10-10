@@ -144,7 +144,7 @@ def app_ctx(appmod):
     """Clean database and fresh rate limiter for each test, inside an app context."""
     with appmod.app.app_context():
         for model in (appmod.SlowResource, appmod.Check, appmod.Recommendation,
-                      appmod.Website, appmod.Job, appmod.TrackedUrl, appmod.PasswordReset, appmod.User,
+                      appmod.Website, appmod.Job, appmod.TrackedUrl, appmod.PasswordReset, appmod.SignupRequest, appmod.User,
                       appmod.AppSetting):
             appmod.db.session.query(model).delete()
         appmod.db.session.commit()

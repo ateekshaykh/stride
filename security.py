@@ -14,7 +14,8 @@ from core import app
 # Reachable without logging in: the login page, password reset, static files, and a shared report (read-only).
 PUBLIC_ENDPOINTS = {'auth.login_page', 'auth.login', 'auth.logout', 'static', 'analysis.get_report', 'pages.report_page',
                     'pages.healthz', 'auth.forgot_password_page', 'auth.forgot_password',
-                    'auth.reset_password_page', 'auth.reset_password'}
+                    'auth.reset_password_page', 'auth.reset_password', 'auth.signup_page', 'auth.signup',
+                    'auth.signup_confirm_page', 'auth.signup_confirm'}
 
 
 @app.before_request

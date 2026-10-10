@@ -1,0 +1,15 @@
+{% extends 'auth_base.html' %}
+{% block title %}Confirm your email{% endblock %}
+{% block content %}
+    {% if not valid %}
+      <p>This link no longer works. It may already have been used, replaced by a newer one, or expired, or the
+      address may already have an account.</p>
+      <p class="links"><a href="/signup">Sign up again</a></p>
+    {% else %}
+      <p>Finish creating the account for <strong>{{ email }}</strong>.</p>
+      <form method="post" action="/signup/confirm/{{ token }}">
+        <button type="submit" autofocus>Create my account</button>
+      </form>
+    {% endif %}
+    <p class="links"><a href="/login">Back to sign in</a></p>
+{% endblock %}
