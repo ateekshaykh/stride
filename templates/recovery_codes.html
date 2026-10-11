@@ -1,0 +1,11 @@
+{% extends 'auth_base.html' %}
+{% block title %}Recovery codes{% endblock %}
+{% block content %}
+    {% if message %}<div class="notice" role="status">{{ message }}</div>{% endif %}
+    <p>Save these recovery codes somewhere safe, such as a password manager. Each works once if you lose your
+    authenticator app. <strong>They are shown only now.</strong></p>
+    <ul class="codes" aria-label="Recovery codes">
+      {% for code in codes %}<li>{{ code }}</li>{% endfor %}
+    </ul>
+    <p class="links"><a href="/account/security">I have saved them</a></p>
+{% endblock %}

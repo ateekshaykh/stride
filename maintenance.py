@@ -8,7 +8,19 @@ import backup
 import config
 from core import app, db
 from jobs import _fail_stalled_jobs
-from models import Check, Job, Recommendation, SignupRequest, SlowResource, TrackedUrl, User, Website, _utcnow, limiter
+from models import (
+    Check,
+    Job,
+    LoginSession,
+    Recommendation,
+    SignupRequest,
+    SlowResource,
+    TrackedUrl,
+    User,
+    Website,
+    _utcnow,
+    limiter,
+)
 from tracking import _run_due_scheduled_crawls
 
 
@@ -44,6 +56,9 @@ def _prune_old_data(now=None):
     for model in (TrackedUrl, Job):
         removed['jobs'] += (model.query.filter(model.user_id.isnot(None), model.user_id.notin_(existing))
                             .delete(synchronize_session=False))
+    # Sessions nobody has used for as long as a cookie lasts can never be used again.
+    idle = now - timedelta(days=config.SESSION_DAYS)
+    LoginSession.query.filter(LoginSession.last_seen_at < idle).delete(synchronize_session=False)
     # Sign-ups whose link was never opened (or was, long ago) hold only a password hash and an address.
     SignupRequest.query.filter(SignupRequest.expires_at < now - timedelta(days=1)).delete(synchronize_session=False)
     db.session.commit()

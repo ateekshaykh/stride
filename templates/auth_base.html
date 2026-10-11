@@ -149,6 +149,94 @@
       border-top: 1px solid var(--border);
     }
 
+    ul.sessions,
+    ul.codes {
+      margin: 0 0 14px;
+      padding: 0;
+      list-style: none;
+    }
+
+    ul.sessions li {
+      margin-bottom: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    ul.sessions .meta {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    ul.sessions button {
+      margin-top: 10px;
+    }
+
+    .badge {
+      margin-left: 6px;
+      padding: 2px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      border: 1px solid var(--primary);
+      border-radius: 999px;
+    }
+
+    h3 {
+      margin: 20px 0 8px;
+      font-size: 14px;
+    }
+
+    input[type=text] {
+      margin-bottom: 14px;
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      font: inherit;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    input[type=text]:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    .key,
+    ul.codes li {
+      font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+      color: var(--text);
+    }
+
+    .key {
+      padding: 10px 12px;
+      font-size: 15px;
+      letter-spacing: 0.06em;
+      overflow-wrap: break-word;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    ul.codes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    ul.codes li {
+      padding: 8px 10px;
+      font-size: 14px;
+      text-align: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
     label.check {
       display: flex;
       gap: 10px;

@@ -72,3 +72,20 @@ def test_a_database_from_before_open_sign_up_gets_its_table_from_the_migration(a
     assert {c['name'] for c in inspector.get_columns('signup_request')} == {
         'id', 'email', 'password_hash', 'token_hash', 'created_at', 'expires_at', 'used_at'}
 
+
+
+def test_a_database_from_before_two_factor_gets_its_columns_and_tables_from_the_migration(app_ctx):
+    """An install that already ran the earlier revisions has none of the sessions or two-factor storage."""
+    with app_ctx.db.engine.begin() as conn:
+        conn.execute(text('DROP TABLE login_session'))
+        conn.execute(text('DROP TABLE recovery_code'))
+        conn.execute(text('ALTER TABLE "user" DROP COLUMN totp_secret'))
+        conn.execute(text('ALTER TABLE "user" DROP COLUMN totp_last_step'))
+    app_ctx.alembic_command.stamp(app_ctx.migrate.get_config(), 'a3c1d2e4f5b6')
+    app_ctx._run_migrations()
+    inspector = sa_inspect(app_ctx.db.engine)
+    assert {'totp_secret', 'totp_last_step'} <= {c['name'] for c in inspector.get_columns('user')}
+    assert {c['name'] for c in inspector.get_columns('login_session')} == {
+        'id', 'user_id', 'token_hash', 'created_at', 'last_seen_at', 'user_agent'}
+    assert {c['name'] for c in inspector.get_columns('recovery_code')} == {'id', 'user_id', 'code_hash', 'used_at'}
+    assert version_rows(app_ctx) == [(head_revision(app_ctx),)]

@@ -8,16 +8,17 @@ The work is split by what it does:
 | `core.py` | The Flask `app` and the `db` handle |
 | `models.py` | Database tables, the rate-limit table and its limiter |
 | `schema.py` | Creating and upgrading the schema at startup |
-| `accounts.py` | Who is signed in; creating, re-passwording and deleting accounts |
+| `accounts.py`, `totp.py` | Who is signed in and their sessions; creating, re-passwording and deleting accounts; authenticator codes |
 | `security.py` | Host check, cross-site check, sign-in requirement, security headers, error responses |
 | `limits.py` | Rate limits, spend caps, the "too busy" check |
 | `jobs.py` | Running Analyze and Compare in the background; interrupted jobs |
 | `maintenance.py` | Retention, automatic backups and the scheduler |
-| `auth.py`, `pages.py`, `analysis.py`, `tracking.py` | Blueprints: the routes |
+| `auth.py`, `account_security.py`, `pages.py`, `analysis.py`, `tracking.py` | Blueprints: the routes |
 
 Run it with `python app.py`; a production server imports `wsgi.py` instead."""
 import os
 
+import account_security
 import accounts
 import analysis
 import auth
@@ -32,7 +33,7 @@ from core import app
 
 # Registering is all that is left to do here; each module has already attached its hooks and error
 # handlers to `app` by being imported.
-for blueprint in (auth.auth, pages.pages, analysis.analysis, tracking.tracking):
+for blueprint in (auth.auth, account_security.account_security, pages.pages, analysis.analysis, tracking.tracking):
     app.register_blueprint(blueprint)
 
 LOOPBACK_HOSTS = ('127.0.0.1', 'localhost', '::1')

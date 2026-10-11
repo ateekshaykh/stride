@@ -16,6 +16,10 @@
     <form method="post" action="/logout">
       <button type="submit" class="secondary">Sign out</button>
     </form>
+    <h2>Security</h2>
+    <p>See the devices that are signed in to your account and sign any of them out, and turn on two-factor sign-in
+    with an authenticator app.</p>
+    <a class="button secondary" href="/account/security">Devices and two-factor sign-in</a>
     <h2>Your data</h2>
     <p>Download everything this app holds about your account (analyses, checks, recommendations, tracked URLs and
     reports) as a JSON file.</p>
@@ -26,6 +30,10 @@
     <form method="post" action="/account/delete">
       <label for="delete-password">Your password</label>
       <input type="password" id="delete-password" name="current" autocomplete="current-password" required>
+      {% if two_factor %}
+      <label for="delete-code">Authentication code (or a recovery code)</label>
+      <input type="text" id="delete-code" name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required>
+      {% endif %}
       <label class="check"><input type="checkbox" name="confirm" value="yes" required> I understand this deletes my
       account and all its data for good.</label>
       <button type="submit" class="danger">Delete my account</button>

@@ -4,6 +4,7 @@
     python manage.py set-password alice@example.com
     python manage.py delete-user alice@example.com
     python manage.py list-users
+    python manage.py disable-2fa alice@example.com   # for someone who lost their phone and recovery codes
     python manage.py sentry-test        # sends one test event to the SENTRY_DSN in your environment
     python manage.py backup [--to DIR] [--keep N]   # a consistent snapshot of the database, while the app runs
     python manage.py restore FILE       # replaces the database with a backup; stop the app first
@@ -113,6 +114,7 @@ def main(argv=None):
         command.add_argument('--password-stdin', action='store_true', help='read the password from stdin')
     commands.add_parser('delete-user').add_argument('email')
     commands.add_parser('list-users')
+    commands.add_parser('disable-2fa').add_argument('email')
     commands.add_parser('sentry-test')
     backup_command = commands.add_parser('backup')
     backup_command.add_argument('--to', help='directory for the backup (default: BACKUP_DIR, else "backups" beside the database)')
@@ -144,6 +146,12 @@ def main(argv=None):
                     print('Not confirmed; nothing deleted.')
                     return 1
                 print(f'Deleted the account and {accounts.delete_user(args.email)} analysis record(s).')
+            elif args.command == 'disable-2fa':
+                user = User.query.filter_by(email=accounts.normalize_email(args.email)).first()
+                if not user:
+                    raise accounts.AccountError(f'No account for {args.email}.')
+                accounts.turn_off_two_factor(user)
+                print('Two-factor sign-in is off for that account; they can turn it on again from their Security page.')
             elif args.command == 'sentry-test':
                 return send_test_event()
             elif args.command == 'backup':

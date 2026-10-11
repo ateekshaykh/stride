@@ -163,6 +163,21 @@ In Docker: `docker exec -it <container> python manage.py create-user alice@examp
   page needs a login. Later accounts start empty.
 - People can change their own password from the **Account** page (their email in the header).
   Changing it signs their other devices out.
+- The **Security** page (linked from Account) lists every device that is signed in, with the browser, when it signed in and when it was
+  last active, and ends any of them or all the others at once. Each browser is its own session, kept in the database, so ending
+  one takes effect on its next request; signing out, changing the password or `manage.py set-password` ends sessions too, and a
+  session idle for `SESSION_DAYS` (30) expires. (The first start after upgrading to this version signs everyone out once, since
+  the old single-token cookies no longer exist.) The device list stores the browser's User-Agent text, not the IP address.
+- **Two-factor sign-in** (optional, per account) asks for a code from an authenticator app (Google Authenticator, Authy, 1Password, Aegis
+  and so on) after the password. Turn it on from the Security page: confirm the password, add the key to the app (there is a link
+  that opens on a phone, or type the key; there is no QR code, to avoid another dependency), and enter a code. Eight one-time
+  recovery codes are shown once and kept only as hashes. Turning it on signs out every other device. A code works once (a watched
+  code cannot be replayed), wrong codes are throttled like passwords, and the password step alone signs nobody in. A password-reset
+  link does **not** sign the person in when two-factor is on (otherwise whoever controls the inbox would skip it), and deleting
+  the account, turning two-factor off and replacing the recovery codes all ask for a code as well as the password. Someone who
+  loses both the phone and the codes can be let back in by an administrator: `python manage.py disable-2fa EMAIL`.
+  The authenticator secret is stored as plain text in the database (it has to be readable to check codes), so database backups
+  deserve the same care as the password hashes in them.
 - The same page lets people **download their data** (`/account/export`: a JSON file with their analyses, checks,
   recommendations, tracked URLs and reports, but never the password hash or session token; limited to 5 a hour) and
   **delete their account**. Deleting asks for the password and a tick box, removes the account and everything it owns
@@ -326,8 +341,8 @@ are not going away). This works the same way on SQLite and Postgres.
 | `app.py` | Starts the server and registers the blueprints (`python app.py`); `wsgi.py` is the production entry |
 | `core.py`, `config.py` | The Flask `app` and `db`; settings read from the environment (use them as `config.NAME`) |
 | `models.py`, `schema.py` | Database tables; creating and upgrading the schema at startup |
-| `auth.py`, `pages.py`, `analysis.py`, `tracking.py` | The routes, as Flask blueprints: sign-in and passwords; pages and `/healthz`; analyses, reports, Ask AI, history; tracked URLs and alerts |
-| `accounts.py`, `security.py`, `limits.py` | Who is signed in and account management; per-request checks and security headers; rate limits and spend caps |
+| `auth.py`, `account_security.py`, `pages.py`, `analysis.py`, `tracking.py` | The routes, as Flask blueprints: sign-in and passwords; devices and two-factor; pages and `/healthz`; analyses, reports, Ask AI, history; tracked URLs and alerts |
+| `accounts.py`, `totp.py`, `security.py`, `limits.py` | Who is signed in, sessions, account management; the authenticator codes; per-request checks and security headers; rate limits and spend caps |
 | `jobs.py`, `maintenance.py`, `logs.py` | Background analyses; retention, backups and the scheduler; JSON logging |
 | `performance_analyzer.py` | The analysis pipeline and the blocked-site fallback |
 | `seo_checks.py`, `geo_checks.py` | The check suites |

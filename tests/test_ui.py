@@ -864,3 +864,45 @@ def test_pages_stay_dark_when_the_system_prefers_light(page, base_url, app_ctx, 
     assert page.evaluate("getComputedStyle(document.documentElement).colorScheme") == 'dark'
     assert violations(page) == []
 
+
+
+# ---- devices and two-factor sign-in
+
+def test_security_page_has_no_axe_violations(page, locked_server):
+    page.goto(locked_server + '/login')
+    sign_in_through_the_form(page)
+    page.goto(locked_server + '/account/security')
+    assert 'This device' in page.inner_text('main')
+    assert violations(page) == []
+
+
+def test_two_factor_can_be_set_up_and_then_asked_for_at_sign_in(page, locked_server, app_ctx):
+    import totp
+    page.goto(locked_server + '/login')
+    sign_in_through_the_form(page)
+    page.goto(locked_server + '/account/security')
+    page.fill('#start-password', PASSWORD)
+    page.click('text=Set up two-factor sign-in')
+    page.wait_for_selector('#setup-key')
+    assert violations(page) == []
+    secret = page.inner_text('#setup-key').replace(' ', '')
+    page.fill('#setup-code', totp.code_now(secret))
+    page.click('text=Turn on two-factor sign-in')
+    page.wait_for_selector('.codes')
+    assert page.locator('.codes li').count() == 8 and violations(page) == []
+    recovery_code = page.inner_text('.codes li >> nth=0')
+    page.click('text=I have saved them')
+    assert 'Two-factor sign-in' in page.inner_text('main') and violations(page) == []
+
+    page.goto(locked_server + '/account')
+    page.click('text=Sign out')
+    page.wait_for_url('**/login')
+    sign_in_through_the_form(page)  # the password alone gets as far as the code page
+    page.wait_for_selector('#code')
+    assert page.url.endswith('/login/2fa') and violations(page) == []
+    page.fill('#code', 'wrong')
+    page.click('button[type=submit]')
+    assert 'not right' in page.inner_text('[role=alert]')
+    page.fill('#code', recovery_code)
+    page.click('button[type=submit]')
+    page.wait_for_selector('#tab-analyze')  # signed in

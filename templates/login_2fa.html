@@ -1,0 +1,13 @@
+{% extends 'auth_base.html' %}
+{% block title %}Two-step sign-in{% endblock %}
+{% block content %}
+    <p>Enter the code from your authenticator app. If you have lost your phone, use one of your recovery codes
+    instead (each works once).</p>
+    {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/login/2fa">
+      <label for="code">Authentication code or recovery code</label>
+      <input type="text" id="code" name="code" autocomplete="one-time-code" inputmode="text" autocapitalize="off" spellcheck="false" required autofocus>
+      <button type="submit">Verify</button>
+    </form>
+    <p class="links"><a href="/login">Start again</a></p>
+{% endblock %}

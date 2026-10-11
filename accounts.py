@@ -1,20 +1,25 @@
 """Who is signed in, and creating, re-passwording and deleting accounts (used by the sign-in pages and manage.py)."""
+import hashlib
 import hmac
 import json
 import secrets
+from datetime import timedelta
 
 from flask import has_request_context, request, session
 from werkzeug.security import generate_password_hash
 
 import config
 import mail
+import totp
 from core import db
 from models import (
     Check,
     Job,
+    LoginSession,
     PasswordReset,
     RateHit,
     Recommendation,
+    RecoveryCode,
     SignupRequest,
     SlowResource,
     TrackedUrl,
@@ -31,12 +36,29 @@ def _current_user():
     # Cached on the request (not on flask.g, which outlives a request when an app context is already open).
     if 'wpa.user' not in request.environ:
         request.environ['wpa.user'] = None
-        uid = session.get('uid')
-        if uid is not None:
-            user = db.session.get(User, uid)
-            if user and hmac.compare_digest(str(session.get('sv', '')), user.session_token):
-                request.environ['wpa.user'] = user
+        request.environ['wpa.session'] = None
+        row = db.session.get(LoginSession, session['sid']) if isinstance(session.get('sid'), int) else None
+        if row is not None and hmac.compare_digest(_hash_secret(str(session.get('sv', ''))), row.token_hash):
+            now = _utcnow()
+            if row.last_seen_at and now - row.last_seen_at > timedelta(days=config.SESSION_DAYS):
+                db.session.delete(row)  # idle for longer than a cookie lasts
+                db.session.commit()
+            else:
+                user = db.session.get(User, row.user_id)
+                if user:
+                    request.environ['wpa.user'] = user
+                    request.environ['wpa.session'] = row
+                    if not row.last_seen_at or now - row.last_seen_at > SEEN_UPDATE_INTERVAL:
+                        row.last_seen_at = now  # not on every request: that would be a write per page view
+                        db.session.commit()
     return request.environ['wpa.user']
+
+
+def current_session_id():
+    """The LoginSession of this request, or None."""
+    _current_user()
+    row = request.environ.get('wpa.session') if has_request_context() else None
+    return row.id if row else None
 
 
 def _current_user_id():
@@ -62,11 +84,102 @@ def normalize_email(email):
     return (email or '').strip().lower()
 
 
+def _hash_secret(secret):
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
+# How stale last_seen_at may get before a request refreshes it.
+SEEN_UPDATE_INTERVAL = timedelta(minutes=5)
+
+
 def _signed_in_as(user):
     session.clear()  # a fresh session, so nothing from before the login carries over
-    session['uid'] = user.id
-    session['sv'] = user.session_token
+    secret = secrets.token_hex(32)
+    row = LoginSession(user_id=user.id, token_hash=_hash_secret(secret),
+                       user_agent=(request.headers.get('User-Agent') or '')[:200] or None)
+    db.session.add(row)
+    db.session.commit()
+    session['sid'] = row.id
+    session['sv'] = secret
     session.permanent = True
+    request.environ.pop('wpa.user', None)  # the answer for this request may have been cached before the login
+
+
+def revoke_sessions(user_id, keep=None):
+    """Signs the account out of every device (except the one session `keep`, if given). Returns how many ended."""
+    query = LoginSession.query.filter(LoginSession.user_id == user_id)
+    if keep is not None:
+        query = query.filter(LoginSession.id != keep)
+    count = query.delete(synchronize_session='fetch')  # also forgets the deleted objects this session holds
+    db.session.commit()
+    return count
+
+
+def end_session(session_id, user_id):
+    """Ends one of this account's sessions (never another account's). Returns whether there was one."""
+    count = (LoginSession.query.filter(LoginSession.id == session_id, LoginSession.user_id == user_id)
+             .delete(synchronize_session='fetch'))
+    db.session.commit()
+    return count == 1
+
+
+def describe_device(user_agent):
+    """A short, human name for a browser's User-Agent string, such as 'Chrome on Windows'."""
+    ua = user_agent or ''
+    browser = next((name for marker, name in (('Edg/', 'Edge'), ('OPR/', 'Opera'), ('Firefox/', 'Firefox'),
+                                              ('Chrome/', 'Chrome'), ('Safari/', 'Safari')) if marker in ua), None)
+    system = next((name for marker, name in (('Windows', 'Windows'), ('Android', 'Android'), ('iPhone', 'iOS'),
+                                             ('iPad', 'iOS'), ('Mac OS X', 'macOS'), ('Linux', 'Linux'))
+                   if marker in ua), None)
+    if browser and system:
+        return f'{browser} on {system}'
+    return browser or system or 'Unknown device'
+
+
+# ---- two-factor sign-in (see totp.py)
+
+def two_factor_enabled(user):
+    return user.totp_secret is not None
+
+
+def verify_second_factor(user, code):
+    """Whether this is a good authenticator code or an unused recovery code for the account. A good code is
+    spent (an authenticator code cannot be replayed, a recovery code works once). Commits when it succeeds."""
+    step = totp.verify(user.totp_secret, code, user.totp_last_step) if user.totp_secret else None
+    if step is not None:
+        user.totp_last_step = step
+        db.session.commit()
+        return True
+    wanted = totp.hash_recovery_code(code)
+    if totp.normalize_recovery_code(code):
+        spare = RecoveryCode.query.filter_by(user_id=user.id, code_hash=wanted, used_at=None).first()
+        if spare is not None:
+            spare.used_at = _utcnow()
+            db.session.commit()
+            return True
+    return False
+
+
+def issue_recovery_codes(user):
+    """Replaces the account's recovery codes with a fresh set and returns the codes themselves, which are
+    shown once: only their hashes are kept."""
+    RecoveryCode.query.filter_by(user_id=user.id).delete(synchronize_session=False)
+    codes = totp.new_recovery_codes()
+    for code in codes:
+        db.session.add(RecoveryCode(user_id=user.id, code_hash=totp.hash_recovery_code(code)))
+    db.session.commit()
+    return codes
+
+
+def recovery_codes_left(user):
+    return RecoveryCode.query.filter_by(user_id=user.id, used_at=None).count()
+
+
+def turn_off_two_factor(user):
+    user.totp_secret = None
+    user.totp_last_step = None
+    RecoveryCode.query.filter_by(user_id=user.id).delete(synchronize_session=False)
+    db.session.commit()
 
 
 # ---- account management (used by manage.py; needs an app context)
@@ -104,7 +217,7 @@ def set_user_password(email, password):
     if len(password) < config.MIN_PASSWORD_LENGTH:
         raise AccountError(f'Use a password of at least {config.MIN_PASSWORD_LENGTH} characters.')
     user.password_hash = generate_password_hash(password)
-    user.session_token = secrets.token_hex(16)  # signs the account out everywhere
+    revoke_sessions(user.id)  # signs the account out everywhere
     PasswordReset.query.filter(PasswordReset.user_id == user.id, PasswordReset.used_at.is_(None)) \
         .update({'used_at': _utcnow()}, synchronize_session=False)
     db.session.commit()
@@ -135,6 +248,8 @@ def delete_account(user):
     TrackedUrl.query.filter(TrackedUrl.user_id == user.id).delete(synchronize_session=False)
     Job.query.filter(Job.user_id == user.id).delete(synchronize_session=False)
     PasswordReset.query.filter(PasswordReset.user_id == user.id).delete(synchronize_session=False)
+    LoginSession.query.filter(LoginSession.user_id == user.id).delete(synchronize_session=False)
+    RecoveryCode.query.filter(RecoveryCode.user_id == user.id).delete(synchronize_session=False)
     SignupRequest.query.filter(SignupRequest.email == user.email).delete(synchronize_session=False)
     # Rate-limit counters are keyed by account number, which a later account may reuse.
     db.session.execute(RateHit.delete().where(RateHit.c.key.like(f'%:user{user.id}')))

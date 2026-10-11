@@ -2,6 +2,7 @@
 import hashlib
 import json
 import secrets
+import time
 from datetime import timedelta
 
 from flask import Blueprint, Response, abort, redirect, render_template, request, session
@@ -15,10 +16,15 @@ from accounts import (
     _current_user,
     _is_authenticated,
     _signed_in_as,
+    current_session_id,
     delete_account,
+    end_session,
     export_account,
     normalize_email,
+    revoke_sessions,
     signup_available,
+    two_factor_enabled,
+    verify_second_factor,
     would_leave_the_app_open,
 )
 from core import app, db
@@ -48,7 +54,11 @@ def _login_page(error=None, status=200, target='/', email='', notice=None):
 def login_page():
     if _is_authenticated() and _auth_enabled():
         return redirect(_safe_next(request.args.get('next')))
-    notice = 'Your account and its data were deleted.' if request.args.get('deleted') == '1' else None
+    notice = None
+    if request.args.get('deleted') == '1':
+        notice = 'Your account and its data were deleted.'
+    elif request.args.get('reset') == '1':
+        notice = 'Password changed. Sign in with your new password.'
     return _login_page(target=_safe_next(request.args.get('next')), notice=notice)
 
 
@@ -71,13 +81,68 @@ def login():
     # An unknown email still costs one hash check, so the response time does not reveal which emails exist.
     password_ok = check_password_hash(user.password_hash if user else _DUMMY_PASSWORD_HASH, password)
     if user and password_ok:
+        if two_factor_enabled(user):
+            # The password alone is not enough: nothing is signed in until the second step is done. The
+            # (signed) cookie only says which account is waiting, and for how long.
+            session.clear()
+            session['pending_2fa'] = {'uid': user.id, 'at': time.time(), 'next': target}
+            return redirect('/login/2fa')
         _signed_in_as(user)
         return redirect(target)
     return _login_page('That email and password do not match.', 401, target, email)
 
 
+PENDING_TWO_FACTOR_SECONDS = 300  # how long after the password the code may be entered
+
+
+def _pending_two_factor():
+    """The account that gave the right password and is waiting to give its code, with its details, or (None, None)."""
+    pending = session.get('pending_2fa')
+    if not isinstance(pending, dict) or time.time() - float(pending.get('at', 0)) > PENDING_TWO_FACTOR_SECONDS:
+        return None, None
+    user = db.session.get(User, pending.get('uid'))
+    return (user, pending) if user is not None and two_factor_enabled(user) else (None, None)
+
+
+def _two_factor_page(error=None, status=200):
+    response = app.make_response(render_template('login_2fa.html', error=error))
+    response.status_code = status
+    return response
+
+
+@auth.route('/login/2fa', methods=['GET'])
+def login_2fa_page():
+    user, _pending = _pending_two_factor()
+    if user is None:
+        return redirect('/login')
+    return _two_factor_page()
+
+
+@auth.route('/login/2fa', methods=['POST'])
+def login_2fa():
+    user, pending = _pending_two_factor()
+    if user is None:
+        return redirect('/login')
+    # A six-digit code is easy to guess if tries are free, so both the account and the client are limited.
+    waits = [limiter.hit(f'totp-acct:{user.id}', config.LOGIN_ATTEMPTS_PER_15_MIN, 900),
+             limiter.hit(f'totp-ip:{request.remote_addr}', config.LOGIN_ATTEMPTS_PER_15_MIN * 3, 900)]
+    retry_after = max((w for w in waits if w is not None), default=None)
+    if retry_after is not None:
+        response = _two_factor_page(
+            f'Too many attempts. Try again in about {max(1, round(retry_after / 60))} minute(s).', 429)
+        response.headers['Retry-After'] = str(retry_after)
+        return response
+    if not verify_second_factor(user, request.form.get('code', '')):
+        return _two_factor_page('That code is not right, or it was already used.', 401)
+    _signed_in_as(user)
+    return redirect(_safe_next(pending.get('next')))
+
+
 @auth.route('/logout', methods=['POST'])
 def logout():
+    user = _current_user()
+    if user is not None:
+        end_session(current_session_id(), user.id)  # this device stops working at once, not just in the browser
     session.clear()
     return redirect('/login')
 
@@ -178,9 +243,12 @@ def reset_password(token):
         return page('The two passwords do not match.', 400)
     user = db.session.get(User, reset.user_id)
     user.password_hash = generate_password_hash(new)
-    user.session_token = secrets.token_hex(16)  # every other signed-in device is signed out
     reset.used_at = _utcnow()
     db.session.commit()
+    revoke_sessions(user.id)  # every signed-in device is signed out
+    if two_factor_enabled(user):
+        # Whoever can read this person's email must not get past the second step by resetting the password.
+        return redirect('/login?reset=1')
     _signed_in_as(user)
     return redirect('/account')
 
@@ -191,7 +259,7 @@ def account_page():
     if user is None:
         return redirect('/')  # no accounts yet (open mode); nothing to manage
     return render_template('account.html', email=user.email, message=None, error=None,
-                           min_length=config.MIN_PASSWORD_LENGTH)
+                           min_length=config.MIN_PASSWORD_LENGTH, two_factor=two_factor_enabled(user))
 
 
 @auth.route('/account/password', methods=['POST'])
@@ -202,7 +270,8 @@ def change_password():
 
     def page(error=None, message=None, status=200):
         response = app.make_response(render_template('account.html', email=user.email, message=message,
-                                                     error=error, min_length=config.MIN_PASSWORD_LENGTH))
+                                                     error=error, min_length=config.MIN_PASSWORD_LENGTH,
+                                                     two_factor=two_factor_enabled(user)))
         response.status_code = status
         return response
 
@@ -216,15 +285,16 @@ def change_password():
     if new != request.form.get('confirm', ''):
         return page('The two new passwords do not match.', status=400)
     user.password_hash = generate_password_hash(new)
-    user.session_token = secrets.token_hex(16)  # every other signed-in device is signed out
     db.session.commit()
+    revoke_sessions(user.id)  # every other signed-in device is signed out
     _signed_in_as(user)
     return page(message='Password changed. Your other devices were signed out.')
 
 
 def _account_page(user, error=None, message=None, status=200):
     response = app.make_response(render_template('account.html', email=user.email, message=message, error=error,
-                                                  min_length=config.MIN_PASSWORD_LENGTH))
+                                                  min_length=config.MIN_PASSWORD_LENGTH,
+                                                  two_factor=two_factor_enabled(user)))
     response.status_code = status
     return response
 
@@ -251,6 +321,8 @@ def delete_my_account():
         return _account_page(user, 'Too many attempts. Try again in a few minutes.', status=429)
     if not check_password_hash(user.password_hash, request.form.get('current', '')):
         return _account_page(user, 'The password is not right, so nothing was deleted.', status=401)
+    if two_factor_enabled(user) and not verify_second_factor(user, request.form.get('code', '')):
+        return _account_page(user, 'The authentication code is not right, so nothing was deleted.', status=401)
     if request.form.get('confirm') != 'yes':
         return _account_page(user, 'Tick the box to confirm that you want to delete the account.', status=400)
     if would_leave_the_app_open(user):

@@ -15,7 +15,7 @@ from core import app
 PUBLIC_ENDPOINTS = {'auth.login_page', 'auth.login', 'auth.logout', 'static', 'analysis.get_report', 'pages.report_page',
                     'pages.healthz', 'auth.forgot_password_page', 'auth.forgot_password',
                     'auth.reset_password_page', 'auth.reset_password', 'auth.signup_page', 'auth.signup',
-                    'auth.signup_confirm_page', 'auth.signup_confirm'}
+                    'auth.signup_confirm_page', 'auth.signup_confirm', 'auth.login_2fa_page', 'auth.login_2fa'}
 
 
 @app.before_request

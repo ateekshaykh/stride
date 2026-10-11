@@ -68,10 +68,31 @@ class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     email = db.Column(db.String(255), nullable=False, unique=True)  # stored lowercase
     password_hash = db.Column(db.String(255), nullable=False)
-    # Stored in the session cookie. A new value (password change) signs every other device out, and it
-    # is random so a deleted account's cookie cannot match a later account that reuses its row id.
+    # No longer used: sign-in cookies now point at a LoginSession row (one per device). Kept only so an existing
+    # database needs no table rebuild.
     session_token = db.Column(db.String(64), nullable=False, default=lambda: secrets.token_hex(16))
+    totp_secret = db.Column(db.String(64))  # base32; set once two-factor sign-in is switched on (see totp.py)
+    totp_last_step = db.Column(db.Integer)  # the last accepted 30-second step, so a code cannot be used twice
     created_at = db.Column(db.DateTime, default=_utcnow)
+
+
+class LoginSession(db.Model):
+    """One signed-in device. The cookie holds this row's id and a random secret (only its hash is stored), so a
+    session can be listed and ended on its own, and ending it takes effect at once."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    token_hash = db.Column(db.String(64), nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow)
+    last_seen_at = db.Column(db.DateTime, default=_utcnow)
+    user_agent = db.Column(db.String(200))  # what the browser called itself, to recognise the device
+
+
+class RecoveryCode(db.Model):
+    """A one-time code that stands in for the authenticator app. Only its hash is stored."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    code_hash = db.Column(db.String(64), nullable=False)
+    used_at = db.Column(db.DateTime)
 
 
 class PasswordReset(db.Model):

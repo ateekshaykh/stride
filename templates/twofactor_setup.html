@@ -1,0 +1,15 @@
+{% extends 'auth_base.html' %}
+{% block title %}Set up two-factor sign-in{% endblock %}
+{% block content %}
+    <p>Add this account to your authenticator app, then enter the six-digit code it shows.</p>
+    {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+    <p>On a phone, <a href="{{ uri }}">open it in your authenticator app</a>. Otherwise add an account by hand and
+    type this key:</p>
+    <p class="key" id="setup-key" aria-label="Setup key">{{ key }}</p>
+    <form method="post" action="/account/2fa/enable">
+      <label for="setup-code">Code from the app</label>
+      <input type="text" id="setup-code" name="code" autocomplete="one-time-code" inputmode="numeric" autocapitalize="off" spellcheck="false" required autofocus>
+      <button type="submit">Turn on two-factor sign-in</button>
+    </form>
+    <p class="links"><a href="/account/security">Cancel</a></p>
+{% endblock %}

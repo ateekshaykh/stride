@@ -40,9 +40,7 @@ def test_request_context_adds_method_and_path(appmod):
 def test_signed_in_user_id_is_included(appmod, app_ctx):
     user, _claimed = app_ctx.create_user('alice@example.com', 'correct horse battery')
     with appmod.app.test_request_context('/'):
-        from flask import session
-        session['uid'] = user.id
-        session['sv'] = user.session_token
+        app_ctx._signed_in_as(user)
         payload = json.loads(appmod._JsonLogFormatter().format(make_record()))
     assert payload['userId'] == user.id
 
