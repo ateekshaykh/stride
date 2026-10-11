@@ -1,5 +1,6 @@
 """Who is signed in, and creating, re-passwording and deleting accounts (used by the sign-in pages and manage.py)."""
 import hmac
+import json
 import secrets
 
 from flask import has_request_context, request, session
@@ -12,6 +13,7 @@ from models import (
     Check,
     Job,
     PasswordReset,
+    RateHit,
     Recommendation,
     SignupRequest,
     SlowResource,
@@ -113,6 +115,19 @@ def delete_user(email):
     user = User.query.filter_by(email=normalize_email(email)).first()
     if not user:
         raise AccountError(f'No account for {email}.')
+    return delete_account(user)
+
+
+def would_leave_the_app_open(user):
+    """Whether deleting this account would leave no account at all while nothing else requires a login, which
+    turns the app back into the open single-user one that anyone who reaches it can use."""
+    others = db.session.query(User.id).filter(User.id != user.id).first()
+    return others is None and not (config.REQUIRE_LOGIN or config.OPEN_SIGNUP)
+
+
+def delete_account(user):
+    """Removes this account and everything it owns, including the reports it shared (their links stop
+    working). Returns how many analyses were deleted."""
     owned = db.session.query(Website.id).filter(Website.user_id == user.id)
     for child in (SlowResource, Check, Recommendation):
         child.query.filter(child.website_id.in_(owned)).delete(synchronize_session=False)
@@ -121,6 +136,66 @@ def delete_user(email):
     Job.query.filter(Job.user_id == user.id).delete(synchronize_session=False)
     PasswordReset.query.filter(PasswordReset.user_id == user.id).delete(synchronize_session=False)
     SignupRequest.query.filter(SignupRequest.email == user.email).delete(synchronize_session=False)
+    # Rate-limit counters are keyed by account number, which a later account may reuse.
+    db.session.execute(RateHit.delete().where(RateHit.c.key.like(f'%:user{user.id}')))
     db.session.delete(user)
     db.session.commit()
     return analyses
+
+
+def _iso(moment):
+    return moment.isoformat() if moment else None
+
+
+def export_account(user):
+    """Everything this app holds about one account, as plain data: the account itself (never its password hash
+    or session token), every saved analysis with its checks and recommendations, tracked URLs and reports."""
+    analyses = []
+    for site in Website.query.filter_by(user_id=user.id).order_by(Website.id):
+        analyses.append({
+            'url': site.url,
+            'analyzedAt': _iso(site.created_at),
+            'loadTime': site.load_time,
+            'ttfb': site.ttfb,
+            'pageWeight': site.page_weight,
+            'totalWeight': site.total_weight,
+            'requestCount': site.request_count,
+            'cacheControl': site.cache_control,
+            'contentEncoding': site.content_encoding,
+            'etag': site.etag,
+            'lcp': site.lcp,
+            'cls': site.cls,
+            'inp': site.inp,
+            'pagespeedScore': site.pagespeed_score,
+            'pagespeedFieldLcp': site.pagespeed_field_lcp,
+            'pagespeedFieldCls': site.pagespeed_field_cls,
+            'pagespeedFieldInp': site.pagespeed_field_inp,
+            'seoScore': site.seo_score,
+            'geoScore': site.geo_score,
+            'reportId': site.report_id,
+            'slowResources': [{'url': r.url, 'loadTime': r.load_time} for r in site.slow_resources],
+            'checks': [{'category': c.category, 'id': c.check_id, 'label': c.label, 'status': c.status,
+                        'detail': c.detail} for c in site.checks],
+            'recommendations': [{'priority': r.priority, 'issue': r.issue, 'impact': r.impact, 'fix': r.fix}
+                                for r in site.recommendations],
+        })
+    tracked = [{'url': t.url, 'frequency': t.frequency, 'webhookUrl': t.webhook_url,
+                'lastRunAt': _iso(t.last_run_at), 'lastStatus': t.last_status, 'lastError': t.last_error,
+                'createdAt': _iso(t.created_at)}
+               for t in TrackedUrl.query.filter_by(user_id=user.id).order_by(TrackedUrl.id)]
+    reports = []
+    for job in Job.query.filter_by(user_id=user.id).order_by(Job.id):
+        try:
+            result = json.loads(job.result_data) if job.result_data else None
+        except ValueError:
+            result = None
+        reports.append({'reportId': job.public_id, 'type': job.job_type, 'url': job.url, 'status': job.status,
+                        'error': job.error, 'createdAt': _iso(job.created_at), 'finishedAt': _iso(job.finished_at),
+                        'result': result})
+    return {
+        'exportedAt': _iso(_utcnow()),
+        'account': {'email': user.email, 'createdAt': _iso(user.created_at)},
+        'analyses': analyses,
+        'trackedUrls': tracked,
+        'reports': reports,
+    }

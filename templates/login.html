@@ -2,6 +2,7 @@
 {% block title %}Sign in{% endblock %}
 {% block content %}
     <p>Sign in to continue.</p>
+    {% if notice %}<div class="notice" role="status">{{ notice }}</div>{% endif %}
     {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
     <form method="post" action="/login">
       <input type="hidden" name="next" value="{{ next }}">

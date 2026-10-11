@@ -832,3 +832,20 @@ def test_signing_up_through_the_form_and_the_emailed_link_opens_the_app(page, si
     page.click('button[type=submit]')
     page.wait_for_selector('#tab-analyze')  # signed in and looking at the app
     assert page.url.rstrip('/') == signup_server.url.rstrip('/')
+
+
+# ---- deleting your own account
+
+def test_deleting_the_account_through_the_form_signs_out_and_says_so(page, locked_server, app_ctx):
+    app_ctx.create_user('other@example.com', PASSWORD)  # the last account cannot be deleted
+    page.goto(locked_server + '/login')
+    sign_in_through_the_form(page)
+    page.click(f'text={EMAIL}')
+    page.wait_for_selector('#delete-password')
+    page.fill('#delete-password', PASSWORD)
+    page.check('input[type=checkbox]')
+    page.click('text=Delete my account')
+    page.wait_for_url('**/login?deleted=1')
+    assert 'were deleted' in page.inner_text('[role=status]')
+    assert violations(page) == []
+    assert [u.email for u in app_ctx.User.query] == ['other@example.com']

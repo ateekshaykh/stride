@@ -16,7 +16,7 @@ import performance_analyzer
 import url_safety
 from accounts import _current_user_id
 from core import app, db
-from jobs import _friendly_error, _persist_analysis, executor
+from jobs import AccountDeleted, _friendly_error, _persist_analysis, executor, ignoring_deleted_rows
 from models import TrackedUrl, Website, _utcnow
 from performance_analyzer import SiteBlockedError
 
@@ -94,6 +94,7 @@ def _record_crawl_outcome(tracked, status, error=None):
     db.session.commit()
 
 
+@ignoring_deleted_rows
 def _crawl_tracked_url(tracked_id):
     with app.app_context():
         tracked = db.session.get(TrackedUrl, tracked_id)
@@ -105,6 +106,9 @@ def _crawl_tracked_url(tracked_id):
         try:
             result = performance_analyzer.analyze_website(tracked.url)
             website, _recommendations = _persist_analysis(tracked.url, result, user_id=tracked.user_id)
+        except AccountDeleted:
+            db.session.rollback()
+            return
         except requests.RequestException as exc:
             db.session.rollback()
             status = 'blocked' if isinstance(exc, SiteBlockedError) else 'error'

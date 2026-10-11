@@ -1,6 +1,7 @@
 """Background analysis: running Analyze and Compare jobs, saving their results, and keeping track of
 jobs that were interrupted by a restart."""
 import contextlib
+import functools
 import json
 import logging
 import os
@@ -12,13 +13,14 @@ from urllib.parse import urlsplit
 
 import requests
 from sqlalchemy import func, or_
+from sqlalchemy.orm.exc import ObjectDeletedError, StaleDataError
 
 import agent
 import config
 import performance_analyzer
 from accounts import _current_user_id
 from core import app, db
-from models import Check, Job, Recommendation, SlowResource, Website, _utcnow
+from models import Check, Job, Recommendation, SlowResource, User, Website, _utcnow
 from performance_analyzer import SiteBlockedError
 
 executor = ThreadPoolExecutor(max_workers=2)
@@ -117,7 +119,13 @@ def _job_progress(job, prefix=''):
     return report
 
 
+class AccountDeleted(Exception):
+    """The account this work belongs to was deleted while it ran; the result is thrown away, not saved."""
+
+
 def _persist_analysis(url, result, progress=None, report_id=None, user_id=None):
+    if user_id is not None and db.session.get(User, user_id) is None:
+        raise AccountDeleted
     headers = result['headers']
     vitals = result['coreWebVitals']
     pagespeed = result['pagespeed'] or {}
@@ -176,6 +184,20 @@ def _persist_analysis(url, result, progress=None, report_id=None, user_id=None):
     return website, recommendations
 
 
+def ignoring_deleted_rows(work):
+    """Background work whose job (or tracked URL) is deleted while it runs, because its account was, stops
+    quietly: there is nobody left to tell, and the database no longer has the row to update."""
+    @functools.wraps(work)
+    def run(*args, **kwargs):
+        try:
+            return work(*args, **kwargs)
+        except (ObjectDeletedError, StaleDataError):
+            db.session.rollback()
+            app.logger.info('Dropped %s: its account was deleted while it ran', work.__name__)
+    return run
+
+
+@ignoring_deleted_rows
 def _run_analyze_job(job_id, url):
     try:
         _do_analyze_job(job_id, url)
@@ -186,9 +208,12 @@ def _run_analyze_job(job_id, url):
 def _do_analyze_job(job_id, url):
     with app.app_context():
         job = db.session.get(Job, job_id)
+        if job is None:  # its account was deleted while it waited
+            return
         job.status = 'running'
         db.session.commit()
         progress = _job_progress(job)
+        owner_id, report_id = job.user_id, job.public_id  # read now: the row is gone if the account is deleted
         try:
             result = performance_analyzer.analyze_website(url, allow_partial=True, progress=progress)
             result['url'] = url
@@ -196,10 +221,13 @@ def _do_analyze_job(job_id, url):
             # Partial results (site blocked our scanner) are shown but not stored: they
             # are not comparable to full runs and would trip score-drop alerts.
             if not result.get('partial'):
-                _website, recommendations = _persist_analysis(url, result, progress, report_id=job.public_id, user_id=job.user_id)
+                _website, recommendations = _persist_analysis(url, result, progress, report_id=report_id, user_id=owner_id)
                 result['recommendations'] = recommendations
             job.result_data = json.dumps(result, default=str)
             job.status = 'done'
+        except AccountDeleted:
+            db.session.rollback()
+            return
         except requests.RequestException as exc:
             db.session.rollback()
             job.status = 'error'
@@ -225,6 +253,7 @@ def _analyze_sites(job, urls):
 
     Only the worker threads fetch and measure; everything that touches the database (progress,
     saving results) stays on this thread, because a database session is not thread safe."""
+    owner_id = job.user_id  # read now: the row is gone if the account is deleted
     stages = {}  # url index -> what that site is doing now; written by worker threads
     stages_lock = threading.Lock()
     finished = set()
@@ -269,7 +298,7 @@ def _analyze_sites(job, urls):
                 if not outcome.get('partial'):
                     label = f'Site {index + 1} of {len(urls)} ({urlsplit(url).hostname})'
                     _website, recommendations = _persist_analysis(
-                        url, outcome, _saving_progress(label, show_progress), user_id=job.user_id)
+                        url, outcome, _saving_progress(label, show_progress), user_id=owner_id)
                     outcome['recommendations'] = recommendations
                 results[index] = {'url': url, 'result': outcome}
             show_progress()
@@ -278,6 +307,7 @@ def _analyze_sites(job, urls):
     return results
 
 
+@ignoring_deleted_rows
 def _run_compare_job(job_id, urls):
     try:
         _do_compare_job(job_id, urls)
@@ -288,6 +318,8 @@ def _run_compare_job(job_id, urls):
 def _do_compare_job(job_id, urls):
     with app.app_context():
         job = db.session.get(Job, job_id)
+        if job is None:  # its account was deleted while it waited
+            return
         job.status = 'running'
         db.session.commit()
         try:
@@ -305,6 +337,9 @@ def _do_compare_job(job_id, urls):
                 summary = agent.compare_websites([_compare_entry(r) for r in results])
             job.result_data = json.dumps({'results': results, 'summary': summary}, default=str)
             job.status = 'done'
+        except AccountDeleted:
+            db.session.rollback()
+            return
         except Exception as exc:
             app.logger.exception('Compare job %s for %s failed', job_id, urls)
             db.session.rollback()

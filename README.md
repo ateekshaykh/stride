@@ -163,6 +163,14 @@ In Docker: `docker exec -it <container> python manage.py create-user alice@examp
   page needs a login. Later accounts start empty.
 - People can change their own password from the **Account** page (their email in the header).
   Changing it signs their other devices out.
+- The same page lets people **download their data** (`/account/export`: a JSON file with their analyses, checks,
+  recommendations, tracked URLs and reports, but never the password hash or session token; limited to 5 a hour) and
+  **delete their account**. Deleting asks for the password and a tick box, removes the account and everything it owns
+  at once (shared report links stop working, rate-limit counters are cleared) and signs the person out. It is refused
+  for the only account unless `REQUIRE_LOGIN=1` or `OPEN_SIGNUP=1` is set, since deleting it would otherwise turn the
+  app back into the open single-user one. An analysis that was still running when its account was deleted is thrown
+  away rather than saved, and the daily clean-up removes anything that slipped through. Backups made earlier still
+  hold the deleted data until they rotate out (`BACKUP_KEEP`).
 - A shared report link (`/r/<id>`) still opens read-only for anyone who has it, signed in or not.
 - Wrong passwords are limited to 10 per account and 30 per address every 15 minutes
   (`LOGIN_ATTEMPTS_PER_15_MIN`). Passwords are stored hashed, never in plain text.
@@ -191,8 +199,7 @@ Set `OPEN_SIGNUP=1` and anyone who reaches the site can register at `/signup` wi
   accounts exist; the app warns at start-up when sign-up is on and they are unset.
 - **Sign-up itself is limited** to `SIGNUP_LIMIT_PER_HOUR` (5) per client address and 3 per email address per hour.
   Behind a reverse proxy set `TRUSTED_PROXY_COUNT`, or every visitor shares the proxy's address and one budget.
-- **What it does not do:** there is no CAPTCHA, no disposable-address blocking and no way for a person to delete their
-  own account yet (an administrator runs `delete-user`). A determined person with many real email addresses can still
+- **What it does not do:** there is no CAPTCHA, no disposable-address blocking. A determined person with many real email addresses can still
   make many accounts, which is what the shared caps are for.
 - The page says the same thing whether or not an address already has an account, so it cannot be used to find out who
   does. New accounts start empty and never take over data from the single-user days; only the first account made with

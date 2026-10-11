@@ -1,14 +1,26 @@
 """Sign in, sign out, forgotten and changed passwords."""
 import hashlib
+import json
 import secrets
 from datetime import timedelta
 
-from flask import Blueprint, abort, redirect, render_template, request, session
+from flask import Blueprint, Response, abort, redirect, render_template, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import config
+import limits
 import mail
-from accounts import _auth_enabled, _current_user, _is_authenticated, _signed_in_as, normalize_email, signup_available
+from accounts import (
+    _auth_enabled,
+    _current_user,
+    _is_authenticated,
+    _signed_in_as,
+    delete_account,
+    export_account,
+    normalize_email,
+    signup_available,
+    would_leave_the_app_open,
+)
 from core import app, db
 from models import PasswordReset, SignupRequest, User, _utcnow, limiter
 
@@ -25,8 +37,8 @@ def _safe_next(target):
     return '/'
 
 
-def _login_page(error=None, status=200, target='/', email=''):
-    response = app.make_response(render_template('login.html', error=error, next=target, email=email,
+def _login_page(error=None, status=200, target='/', email='', notice=None):
+    response = app.make_response(render_template('login.html', error=error, notice=notice, next=target, email=email,
                                                 signup=signup_available()))
     response.status_code = status
     return response
@@ -36,7 +48,8 @@ def _login_page(error=None, status=200, target='/', email=''):
 def login_page():
     if _is_authenticated() and _auth_enabled():
         return redirect(_safe_next(request.args.get('next')))
-    return _login_page(target=_safe_next(request.args.get('next')))
+    notice = 'Your account and its data were deleted.' if request.args.get('deleted') == '1' else None
+    return _login_page(target=_safe_next(request.args.get('next')), notice=notice)
 
 
 @auth.route('/login', methods=['POST'])
@@ -207,6 +220,46 @@ def change_password():
     db.session.commit()
     _signed_in_as(user)
     return page(message='Password changed. Your other devices were signed out.')
+
+
+def _account_page(user, error=None, message=None, status=200):
+    response = app.make_response(render_template('account.html', email=user.email, message=message, error=error,
+                                                  min_length=config.MIN_PASSWORD_LENGTH))
+    response.status_code = status
+    return response
+
+
+@auth.route('/account/export', methods=['GET'])
+def export_account_data():
+    user = _current_user()
+    if user is None:
+        return redirect('/')
+    limited = limits._rate_limited('export', 5, 1, 'data exports')  # a full export reads everything the account owns
+    if limited:
+        return limited
+    body = json.dumps(export_account(user), indent=2, default=str)
+    return Response(body, mimetype='application/json',
+                    headers={'Content-Disposition': 'attachment; filename="website-analyzer-account-data.json"'})
+
+
+@auth.route('/account/delete', methods=['POST'])
+def delete_my_account():
+    user = _current_user()
+    if user is None:
+        return redirect('/')
+    if limiter.hit(f'login-acct:{user.email}', config.LOGIN_ATTEMPTS_PER_15_MIN, 900) is not None:
+        return _account_page(user, 'Too many attempts. Try again in a few minutes.', status=429)
+    if not check_password_hash(user.password_hash, request.form.get('current', '')):
+        return _account_page(user, 'The password is not right, so nothing was deleted.', status=401)
+    if request.form.get('confirm') != 'yes':
+        return _account_page(user, 'Tick the box to confirm that you want to delete the account.', status=400)
+    if would_leave_the_app_open(user):
+        return _account_page(user, 'This is the only account, and deleting it would leave the app open to anyone '
+                                   'who can reach it. Create another account first, or set REQUIRE_LOGIN=1.',
+                             status=400)
+    delete_account(user)
+    session.clear()
+    return redirect('/login?deleted=1')
 
 
 # ---- open sign-up: register with an email and password, then follow the link we email

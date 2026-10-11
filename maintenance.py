@@ -8,7 +8,7 @@ import backup
 import config
 from core import app, db
 from jobs import _fail_stalled_jobs
-from models import Check, Job, Recommendation, SignupRequest, SlowResource, Website, _utcnow, limiter
+from models import Check, Job, Recommendation, SignupRequest, SlowResource, TrackedUrl, User, Website, _utcnow, limiter
 from tracking import _run_due_scheduled_crawls
 
 
@@ -33,6 +33,17 @@ def _prune_old_data(now=None):
         for child in (SlowResource, Check, Recommendation):
             child.query.filter(child.website_id.in_(old_ids)).delete(synchronize_session=False)
         removed['analyses'] = Website.query.filter(Website.created_at < cutoff).delete(synchronize_session=False)
+    # Work that finished just after its account was deleted (a CLI delete-user or a self-service delete while an
+    # analysis was running) belongs to nobody, and an account number can be reused, so it must not linger.
+    existing = db.session.query(User.id)
+    orphaned = Website.user_id.isnot(None) & Website.user_id.notin_(existing)
+    orphan_ids = db.session.query(Website.id).filter(orphaned)
+    for child in (SlowResource, Check, Recommendation):
+        child.query.filter(child.website_id.in_(orphan_ids)).delete(synchronize_session=False)
+    removed['analyses'] += Website.query.filter(orphaned).delete(synchronize_session=False)
+    for model in (TrackedUrl, Job):
+        removed['jobs'] += (model.query.filter(model.user_id.isnot(None), model.user_id.notin_(existing))
+                            .delete(synchronize_session=False))
     # Sign-ups whose link was never opened (or was, long ago) hold only a password hash and an address.
     SignupRequest.query.filter(SignupRequest.expires_at < now - timedelta(days=1)).delete(synchronize_session=False)
     db.session.commit()
