@@ -170,7 +170,8 @@ In Docker: `docker exec -it <container> python manage.py create-user alice@examp
   for the only account unless `REQUIRE_LOGIN=1` or `OPEN_SIGNUP=1` is set, since deleting it would otherwise turn the
   app back into the open single-user one. An analysis that was still running when its account was deleted is thrown
   away rather than saved, and the daily clean-up removes anything that slipped through. Backups made earlier still
-  hold the deleted data until they rotate out (`BACKUP_KEEP`).
+  hold the deleted data until they rotate out (`BACKUP_KEEP`). When `SMTP_HOST` is set, an email to the account's address says it was deleted, so
+  someone who did not do it themselves finds out; without it nothing is sent.
 - A shared report link (`/r/<id>`) still opens read-only for anyone who has it, signed in or not.
 - Wrong passwords are limited to 10 per account and 30 per address every 15 minutes
   (`LOGIN_ATTEMPTS_PER_15_MIN`). Passwords are stored hashed, never in plain text.

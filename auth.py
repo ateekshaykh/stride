@@ -257,9 +257,26 @@ def delete_my_account():
         return _account_page(user, 'This is the only account, and deleting it would leave the app open to anyone '
                                    'who can reach it. Create another account first, or set REQUIRE_LOGIN=1.',
                              status=400)
+    email = user.email  # the row is gone after this
     delete_account(user)
     session.clear()
+    _send_deletion_notice(email)
     return redirect('/login?deleted=1')
+
+
+def _send_deletion_notice(email):
+    """Tells the address the account was deleted, so someone who did not do it themselves (a stolen session
+    plus a guessed password) finds out. Best effort: the account is already gone, so a mail problem is only logged."""
+    if not mail.is_configured():
+        return
+    body = (f'The account for {email} was deleted, together with its analyses, reports and tracked URLs.\n\n'
+            'If that was you, there is nothing more to do. Backups made earlier can still hold the data until they '
+            'are replaced, which the administrator can tell you more about.\n\n'
+            'If it was not you, someone had your password: contact the administrator.')
+    try:
+        mail.send(email, 'Your account was deleted', body)
+    except Exception:
+        app.logger.exception('Sending the account deletion notice to %s failed', email)
 
 
 # ---- open sign-up: register with an email and password, then follow the link we email

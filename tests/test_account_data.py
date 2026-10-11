@@ -228,3 +228,48 @@ def test_pruning_removes_rows_left_behind_by_a_deleted_account_but_not_single_us
     assert [w.url for w in app_ctx.Website.query] == ['https://kept.example']
     assert app_ctx.Check.query.count() == 0 and app_ctx.Job.query.count() == 0
     assert [t.url for t in app_ctx.TrackedUrl.query] == ['https://kept.example']
+
+
+# ---- the confirmation email
+
+@pytest.fixture
+def mailbox(app_ctx, monkeypatch):
+    sent = []
+    monkeypatch.setenv('SMTP_HOST', 'smtp.test')
+    monkeypatch.setattr(app_ctx.mail, 'send', lambda to, subject, body, **kw: sent.append((to, subject, body)))
+    return sent
+
+
+def test_deleting_emails_a_confirmation_to_that_address(two_accounts, app_ctx, mailbox):
+    delete(sign_in(app_ctx))
+    assert len(mailbox) == 1
+    to, subject, body = mailbox[0]
+    assert to == 'alice@example.com' and 'deleted' in subject.lower()
+    assert 'alice@example.com' in body and 'not you' in body  # says what happened and what to do if it was not them
+
+
+def test_nothing_is_sent_when_nothing_was_deleted(two_accounts, app_ctx, mailbox):
+    client = sign_in(app_ctx)
+    delete(client, password='not my password')
+    delete(client, confirm=None)
+    assert mailbox == []
+
+
+def test_without_smtp_deleting_still_works_and_sends_nothing(two_accounts, app_ctx, monkeypatch):
+    sent = []
+    monkeypatch.setenv('SMTP_HOST', '')
+    monkeypatch.setattr(app_ctx.mail, 'send', lambda *a, **kw: sent.append(a))
+    assert delete(sign_in(app_ctx)).status_code == 302
+    assert sent == [] and app_ctx.User.query.count() == 1
+
+
+def test_a_failing_mail_server_does_not_undo_or_block_the_deletion(two_accounts, app_ctx, monkeypatch, caplog):
+    def broken(*args, **kwargs):
+        raise OSError('smtp down')
+    monkeypatch.setenv('SMTP_HOST', 'smtp.test')
+    monkeypatch.setattr(app_ctx.mail, 'send', broken)
+    response = delete(sign_in(app_ctx))
+    assert response.status_code == 302 and response.headers['Location'] == '/login?deleted=1'
+    assert [u.email for u in app_ctx.User.query] == ['bob@example.com']
+    assert 'deletion notice' in caplog.text
+
