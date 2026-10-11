@@ -811,10 +811,8 @@ def signup_server(app_ctx, base_url, monkeypatch):
 
 
 def test_sign_up_pages_have_no_axe_violations(page, signup_server):
-    for scheme in ('light', 'dark'):
-        page.emulate_media(color_scheme=scheme)
-        page.goto(f'{signup_server.url}/signup')
-        assert violations(page) == []
+    page.goto(f'{signup_server.url}/signup')
+    assert violations(page) == []
 
 
 def test_signing_up_through_the_form_and_the_emailed_link_opens_the_app(page, signup_server):
@@ -849,3 +847,20 @@ def test_deleting_the_account_through_the_form_signs_out_and_says_so(page, locke
     assert 'were deleted' in page.inner_text('[role=status]')
     assert violations(page) == []
     assert [u.email for u in app_ctx.User.query] == ['other@example.com']
+
+
+# ---- dark only
+
+@pytest.mark.parametrize('path', ['/', '/login'])
+def test_pages_stay_dark_when_the_system_prefers_light(page, base_url, app_ctx, path):
+    """There is no light theme on screen (only for print), so a light system setting must not change the pages."""
+    app_ctx.create_user(EMAIL, PASSWORD)
+    page.emulate_media(color_scheme='light')
+    page.goto(base_url + path)
+    page.wait_for_load_state()
+    red, green, blue = page.evaluate(
+        r"getComputedStyle(document.body).backgroundColor.match(/\d+/g).slice(0, 3).map(Number)")
+    assert red + green + blue < 150, f'{path} has a light background: rgb({red}, {green}, {blue})'
+    assert page.evaluate("getComputedStyle(document.documentElement).colorScheme") == 'dark'
+    assert violations(page) == []
+

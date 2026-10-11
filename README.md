@@ -207,7 +207,7 @@ Set `OPEN_SIGNUP=1` and anyone who reaches the site can register at `/signup` wi
 
 ## Accessibility
 
-The page is checked with axe-core (WCAG 2.x A/AA, light and dark) on every tab and result state, and tested
+The page is checked with axe-core (WCAG 2.x A/AA) on every tab and result state, and tested
 for keyboard use and for what assistive technology is told: a live region announces when an analysis or
 comparison starts and finishes (with the scores), focus moves to the results heading, errors are alerts,
 scores and charts have text alternatives, and repeated buttons name the URL they act on. This was checked
