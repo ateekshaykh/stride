@@ -1,6 +1,6 @@
 # Playwright's image ships Chromium and its system libraries; keep its version in step with
 # the playwright pin in requirements.txt.
-FROM mcr.microsoft.com/playwright/python:v1.63.0-noble
+FROM mcr.microsoft.com/playwright/python:v1.64.1-noble
 
 WORKDIR /app
 COPY requirements.txt .
