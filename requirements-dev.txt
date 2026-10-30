@@ -5,4 +5,4 @@ axe-playwright-python>=0.1.8
 pypdf>=6.19.0
 ruff>=0.16.10
 mypy>=2.4.0
-types-requests>=2.32
+types-requests>=2.33.0.20261006
