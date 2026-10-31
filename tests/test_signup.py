@@ -189,7 +189,7 @@ def test_a_failing_mail_server_does_not_change_the_answer(client, app_ctx, signu
 def test_the_app_is_never_open_to_people_without_an_account_while_sign_up_is_on(client, app_ctx, signup):
     assert app_ctx.User.query.count() == 0
     assert client.get('/tracked').status_code == 401
-    assert client.get('/').status_code == 302
+    assert b'id="myForm"' not in client.get('/').data  # the landing page, not the analyzer
     assert client.post('/analyze', json={'param_name': 'https://example.com'}).status_code == 401
 
 

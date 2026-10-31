@@ -61,15 +61,16 @@ def test_open_mode_has_no_account_page(client):
 
 def test_require_login_closes_the_app_even_before_any_account_exists(client, app_ctx, monkeypatch):
     monkeypatch.setattr(app_ctx.config, 'REQUIRE_LOGIN', True)
-    assert client.get('/').status_code == 302
+    assert b'id="myForm"' not in client.get('/').data  # the landing page, not the analyzer
     assert client.get('/tracked').status_code == 401
 
 
 # ---- the gate
 
-def test_the_home_page_redirects_to_the_login_page(locked):
+def test_the_home_page_shows_the_landing_page_not_the_analyzer(locked):
     response = locked.get('/')
-    assert response.status_code == 302 and response.headers['Location'].endswith('/login')
+    assert response.status_code == 200
+    assert b'href="/login"' in response.data and b'id="myForm"' not in response.data
 
 
 @pytest.mark.parametrize('method,path', [
@@ -562,3 +563,38 @@ def test_manage_reports_mismatched_passwords_and_unknown_accounts(app_ctx, monke
     assert run_manage(monkeypatch, 'set-password', 'ghost@example.com', passwords=[PASSWORD, PASSWORD]) == 1
     assert 'No account' in capsys.readouterr().err
     assert app_ctx.User.query.count() == 0
+
+
+# ---- the landing page
+
+def test_the_landing_page_is_for_everyone_who_is_not_signed_in(locked):
+    page = locked.get('/')
+    assert page.status_code == 200 and b'<h1>' in page.data
+    assert b'href="/signup"' not in page.data  # sign-up is off, so no link to it
+    assert b'created by its administrator' in page.data
+
+
+def test_the_landing_page_offers_sign_up_only_when_it_works(client, app_ctx, monkeypatch):
+    monkeypatch.setattr(app_ctx.config, 'OPEN_SIGNUP', True)
+    monkeypatch.setenv('SMTP_HOST', '')
+    assert b'href="/signup"' not in client.get('/').data  # no email, so sign-up cannot work
+    monkeypatch.setenv('SMTP_HOST', 'smtp.test')
+    page = client.get('/').data
+    assert b'href="/signup"' in page and b'created by its administrator' not in page
+
+
+def test_signed_in_people_get_the_analyzer_at_the_home_address(locked):
+    assert locked.post('/login', data={'email': 'alice@example.com', 'password': PASSWORD}).status_code == 302
+    page = locked.get('/')
+    assert b'id="myForm"' in page.data and b'<h1>Website Performance Analyzer' not in page.data.replace(b'<h1><svg', b'')
+
+
+def test_open_single_user_mode_still_opens_straight_into_the_analyzer(client):
+    assert b'id="myForm"' in client.get('/').data
+
+
+def test_the_landing_page_makes_no_requests_the_csp_would_block(locked):
+    response = locked.get('/')
+    page = response.get_data(as_text=True)
+    assert '<script' not in page and 'http://' not in page and 'https://' not in page
+    assert "script-src 'self'" in response.headers['Content-Security-Policy']

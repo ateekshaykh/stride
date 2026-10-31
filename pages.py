@@ -2,7 +2,7 @@
 from flask import Blueprint, jsonify, render_template
 from sqlalchemy import text
 
-from accounts import _auth_enabled, _current_user, _is_authenticated
+from accounts import _auth_enabled, _current_user, _is_authenticated, signup_available
 from core import app, db
 
 pages = Blueprint('pages', __name__)
@@ -26,7 +26,11 @@ def healthz():
 
 @pages.route('/', methods=['GET'])
 def home():
-    return render_template('index.html', **_page_context(viewer=False))
+    # The analyzer for anyone signed in (and for the open single-user mode, where nobody needs to be);
+    # everyone else gets the landing page, which leads to signing in or, when it is on, signing up.
+    if _is_authenticated():
+        return render_template('index.html', **_page_context(viewer=False))
+    return render_template('landing.html', signup=signup_available())
 
 
 @pages.route('/r/<public_id>', methods=['GET'])

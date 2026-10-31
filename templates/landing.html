@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#1c1917">
+  <title>Website Performance Analyzer: speed, SEO and AI-search readiness</title>
+  <meta name="description" content="Audit any web page for performance, Core Web Vitals, SEO and AI-search (GEO/AEO) readiness, and get a prioritized list of fixes. Compare sites, track them on a schedule and get alerted when a score drops.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Website Performance Analyzer">
+  <meta property="og:description" content="Performance, Core Web Vitals, SEO and AI-search readiness for any web page, with prioritized fixes.">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <style>
+    :root {
+      --bg: #1c1917;
+      --surface: #292524;
+      --ink: #0c0a09;
+      --border: #44403c;
+      --text: #f5f5f4;
+      --text-muted: #a8a29e;
+      --primary: #1453e5;
+      --primary-hover: #0f45c4;
+      --link: #8fb3ff;
+      --good: #4ade80;
+      --warn: #facc15;
+      --poor: #f87171;
+      --radius: 14px;
+      color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      line-height: 1.55;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    a { color: var(--link); }
+
+    a:focus-visible, button:focus-visible {
+      outline: 2px solid #6c9bff;
+      outline-offset: 3px;
+      border-radius: 6px;
+    }
+
+    .skip {
+      position: absolute;
+      left: 16px;
+      top: -48px;
+      padding: 10px 14px;
+      font-weight: 600;
+      color: #fff;
+      background: var(--primary);
+      border-radius: 8px;
+    }
+
+    .skip:focus { top: 12px; z-index: 10; }
+
+    .wrap {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* ---- header */
+    .site-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 0;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    .brand img { width: 28px; height: 28px; }
+
+    .site-nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .site-nav a {
+      padding: 10px 12px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-decoration: none;
+      border-radius: 8px;
+    }
+
+    .site-nav a:hover { color: var(--text); }
+
+    .site-nav a.nav-cta {
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    /* ---- buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      padding: 0 24px;
+      font: inherit;
+      font-weight: 700;
+      color: #fff;
+      text-decoration: none;
+      background: var(--primary);
+      border: 1px solid transparent;
+      border-radius: 10px;
+    }
+
+    .btn:hover { background: var(--primary-hover); }
+
+    .btn.secondary {
+      color: var(--text);
+      background: transparent;
+      border-color: var(--border);
+    }
+
+    .btn.secondary:hover { background: var(--surface); }
+
+    /* ---- hero */
+    .hero {
+      padding: 56px 0 72px;
+      background: radial-gradient(60% 70% at 78% 30%, rgba(108, 155, 255, 0.14), transparent 70%);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 56px;
+      align-items: center;
+    }
+
+    .eyebrow {
+      margin: 0 0 14px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--link);
+    }
+
+    h1 {
+      margin: 0 0 18px;
+      font-size: clamp(32px, 5vw, 52px);
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+    }
+
+    .lead {
+      margin: 0 0 28px;
+      max-width: 34em;
+      font-size: 18px;
+      color: var(--text-muted);
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .fineprint {
+      margin: 16px 0 0;
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    /* ---- example report card */
+    .report {
+      padding: 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    .report-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      font-size: 14px;
+    }
+
+    .report-head strong { font-size: 15px; }
+
+    .tag {
+      padding: 3px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+    }
+
+    .scores {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 0 0 20px;
+      padding: 0;
+      list-style: none;
+    }
+
+    .score {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 8px;
+      font-size: 13px;
+      color: var(--text-muted);
+      background: var(--ink);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .ring {
+      display: grid;
+      place-items: center;
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      background: conic-gradient(var(--c) calc(var(--v) * 1%), #44403c 0);
+    }
+
+    .ring span {
+      display: grid;
+      place-items: center;
+      width: 52px;
+      height: 52px;
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--text);
+      background: var(--ink);
+      border-radius: 50%;
+    }
+
+    .checks {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      font-size: 14px;
+    }
+
+    .checks li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .checks .status {
+      margin-left: auto;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .dot {
+      flex: none;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    .pass .dot { background: var(--good); }
+    .pass .status { color: var(--good); }
+    .warn .dot { background: var(--warn); }
+    .warn .status { color: var(--warn); }
+    .fail .dot { background: var(--poor); }
+    .fail .status { color: var(--poor); }
+
+    /* ---- sections */
+    section { padding: 72px 0; }
+
+    .alt { background: #211e1c; border-block: 1px solid var(--border); }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: clamp(26px, 3.4vw, 36px);
+      line-height: 1.15;
+      letter-spacing: -0.01em;
+    }
+
+    .section-lead {
+      margin: 0 0 36px;
+      max-width: 40em;
+      font-size: 17px;
+      color: var(--text-muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .card {
+      padding: 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    .card svg {
+      width: 28px;
+      height: 28px;
+      margin-bottom: 12px;
+      color: #6c9bff;
+    }
+
+    h3 {
+      margin: 0 0 8px;
+      font-size: 17px;
+    }
+
+    .card p, .step p {
+      margin: 0;
+      font-size: 15px;
+      color: var(--text-muted);
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      counter-reset: step;
+    }
+
+    .step {
+      position: relative;
+      padding: 22px 22px 22px 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      counter-increment: step;
+    }
+
+    .step::before {
+      content: counter(step);
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      margin-bottom: 14px;
+      font-weight: 800;
+      color: #fff;
+      background: var(--primary);
+      border-radius: 50%;
+    }
+
+    .honest {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    .honest ul {
+      margin: 0;
+      padding-left: 20px;
+      font-size: 15px;
+      color: var(--text-muted);
+    }
+
+    .honest li { margin-bottom: 8px; }
+
+    .final {
+      text-align: center;
+      padding: 80px 0;
+    }
+
+    .final .lead { margin-inline: auto; }
+
+    .final .cta-row { justify-content: center; }
+
+    /* ---- footer */
+    .site-footer {
+      padding: 28px 0 40px;
+      font-size: 14px;
+      color: var(--text-muted);
+      border-top: 1px solid var(--border);
+    }
+
+    .footer-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .footer-row nav { display: flex; gap: 18px; }
+
+    /* ---- narrow screens */
+    @media (max-width: 860px) {
+      .hero { padding: 36px 0 48px; }
+      .hero-grid { grid-template-columns: 1fr; gap: 36px; }
+      .grid, .steps, .honest { grid-template-columns: 1fr; }
+      section { padding: 52px 0; }
+      .wrap { padding: 0 16px; }
+    }
+
+    @media (max-width: 480px) {
+      .site-nav a:not(.nav-cta) { display: none; }
+      .cta-row .btn { flex: 1 1 100%; }
+      .scores { gap: 8px; }
+      .ring { width: 58px; height: 58px; }
+      .ring span { width: 44px; height: 44px; font-size: 17px; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+
+  <header class="wrap site-header">
+    <a class="brand" href="/"><img src="{{ url_for('static', filename='favicon.svg') }}" alt="" width="28" height="28">Website Performance Analyzer</a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a class="nav-cta" href="/login">Sign in</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <div class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="eyebrow">Speed · SEO · AI-search readiness</p>
+          <h1>Know how your website performs, ranks and shows up in AI search</h1>
+          <p class="lead">Enter a URL. In a minute or two you get Core Web Vitals, a PageSpeed score, SEO and AI-search checks, and a prioritized list of what to fix first.</p>
+          <div class="cta-row">
+            {% if signup %}
+            <a class="btn" href="/signup">Create an account</a>
+            <a class="btn secondary" href="/login">Sign in</a>
+            {% else %}
+            <a class="btn" href="/login">Sign in</a>
+            {% endif %}
+          </div>
+          {% if not signup %}<p class="fineprint">Accounts for this site are created by its administrator.</p>{% endif %}
+        </div>
+
+        <div class="report" role="group" aria-labelledby="example-title">
+          <div class="report-head">
+            <strong id="example-title">Example report</strong>
+            <span class="tag">Sample data, not a real site</span>
+          </div>
+          <ul class="scores" aria-label="Example scores">
+            <li class="score"><div class="ring" style="--v: 82; --c: #6c9bff"><span>82</span></div>SEO</li>
+            <li class="score"><div class="ring" style="--v: 64; --c: #2dd4bf"><span>64</span></div>AI-search</li>
+            <li class="score"><div class="ring" style="--v: 91; --c: #f472b6"><span>91</span></div>PageSpeed</li>
+          </ul>
+          <ul class="checks" aria-label="Example checks">
+            <li class="pass"><span class="dot" aria-hidden="true"></span>Title tag<span class="status">Pass</span></li>
+            <li class="warn"><span class="dot" aria-hidden="true"></span>Meta description<span class="status">Warn</span></li>
+            <li class="pass"><span class="dot" aria-hidden="true"></span>Mobile viewport<span class="status">Pass</span></li>
+            <li class="fail"><span class="dot" aria-hidden="true"></span>AI crawler access<span class="status">Fail</span></li>
+            <li class="warn"><span class="dot" aria-hidden="true"></span>Structured data<span class="status">Warn</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <section id="features" class="alt" aria-labelledby="features-title">
+      <div class="wrap">
+        <h2 id="features-title">Everything in one report</h2>
+        <p class="section-lead">One analysis covers how fast the page loads, how well it is built for search engines, and how ready it is for AI answers.</p>
+        <ul class="grid">
+          <li class="card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
+            <h3>Real-browser performance</h3>
+            <p>Loads the page in headless Chromium and measures load time, time to first byte, page weight, requests, the slowest resources and the Core Web Vitals (LCP, CLS and an estimate of INP).</p>
+          </li>
+          <li class="card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <h3>Google PageSpeed score</h3>
+            <p>Adds Google's PageSpeed Insights score, plus real-user field data wherever Google has it for the page.</p>
+          </li>
+          <li class="card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <h3>SEO checks</h3>
+            <p>Title, meta description, canonical tag, heading hierarchy, image alt text, mobile viewport, robots.txt, sitemap, HTTPS and link health, each marked pass, warn or fail.</p>
+          </li>
+          <li class="card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l2.1 5.4L20 9.5l-4.3 3.9L17 19l-5-3-5 3 1.3-5.6L4 9.5l5.9-1.1z"/></svg>
+            <h3>AI-search readiness</h3>
+            <p>Checks whether AI crawlers can reach the page and whether it has llms.txt, structured data, direct-answer content and a Q&amp;A structure.</p>
+          </li>
+          <li class="card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>
+            <h3>Prioritized fixes</h3>
+            <p>AI-written recommendations, ordered by importance and based only on the checks that failed or warned, so nothing is invented and nothing that passed is flagged.</p>
+          </li>
+          <li class="card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/></svg>
+            <h3>Compare sites</h3>
+            <p>Put two to four sites side by side and get a short written summary of who is ahead and what the others would need to fix.</p>
+          </li>
+          <li class="card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>
+            <h3>Track and get alerted</h3>
+            <p>Re-check URLs daily or weekly, see each one's score history, and get a webhook alert when a score drops or a check regresses.</p>
+          </li>
+          <li class="card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <h3>Ask your own data</h3>
+            <p>Ask questions in plain language and get answers drawn from your stored analyses, not from guesswork.</p>
+          </li>
+          <li class="card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg>
+            <h3>Share and print</h3>
+            <p>Send a read-only link to any report, download it as JSON, or print it to PDF with a layout made for paper.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <h2 id="how-title">How it works</h2>
+        <p class="section-lead">No code to add to your site and nothing to install. The page is analyzed from the outside, like a visitor or a crawler would see it.</p>
+        <ol class="steps">
+          <li class="step"><h3>Enter a URL</h3><p>Any public web page. Addresses on private networks are refused.</p></li>
+          <li class="step"><h3>We measure it</h3><p>A real browser loads the page while the SEO and AI-search checks run alongside. A full run takes one to two minutes.</p></li>
+          <li class="step"><h3>Fix what matters first</h3><p>Read the scores and checks, then work down the prioritized list. Track the URL to see whether your changes helped.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="alt" aria-labelledby="honest-title">
+      <div class="wrap">
+        <h2 id="honest-title">What to expect</h2>
+        <p class="section-lead">The report is built to be trusted, so here is what it can and cannot do.</p>
+        <div class="honest">
+          <div class="card">
+            <h3>Your data stays yours</h3>
+            <ul>
+              <li>Your analyses, history and tracked URLs are visible only to your account.</li>
+              <li>A report is shared only when you send its link, and shared links expire.</li>
+              <li>Download everything we hold, or delete your account, whenever you like.</li>
+              <li>Two-factor sign-in is available.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Honest about the limits</h3>
+            <ul>
+              <li>Some sites block automated scanners. We tell you when that happens and show what Google PageSpeed can see instead; those partial results are not saved to your history.</li>
+              <li>INP is estimated from a simulated click, because real INP needs a real visitor.</li>
+              <li>Lab measurements vary a little between runs.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="final" aria-labelledby="final-title">
+      <div class="wrap">
+        <h2 id="final-title">See where your site stands</h2>
+        <p class="lead">Run your first analysis and know what to fix before the next visitor, search engine or AI assistant arrives.</p>
+        <div class="cta-row">
+          {% if signup %}
+          <a class="btn" href="/signup">Create an account</a>
+          <a class="btn secondary" href="/login">Sign in</a>
+          {% else %}
+          <a class="btn" href="/login">Sign in</a>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <span>Website Performance Analyzer</span>
+      <nav aria-label="Account">
+        <a href="/login">Sign in</a>
+        {% if signup %}<a href="/signup">Create an account</a>{% endif %}
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

@@ -56,7 +56,9 @@ echo "$headers" | grep -qi "script-src 'self'" || fail "the Content-Security-Pol
 
 echo "-- closed until an account exists"
 [ "$(status "http://127.0.0.1:$PORT/tracked")" = 401 ] || fail "/tracked should need a login"
-[ "$(status "http://127.0.0.1:$PORT/")" = 302 ] || fail "/ should redirect to the login page"
+[ "$(status "http://127.0.0.1:$PORT/")" = 200 ] || fail "/ should show the landing page"
+curl -s "http://127.0.0.1:$PORT/" | grep -q 'id="myForm"' && fail "/ must not show the analyzer to someone who is not signed in"
+curl -s "http://127.0.0.1:$PORT/" | grep -q 'href="/login"' || fail "the landing page should link to the login page"
 
 echo "-- bundled Chromium launches as the container user"
 docker exec "$NAME" python -c "

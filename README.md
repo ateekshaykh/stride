@@ -27,6 +27,10 @@ data retention, the host and port, and whether private-network addresses may be 
 
 ## Using it
 
+Visitors who are not signed in see a landing page at `/` (what the app does, an example report, what to expect, and
+buttons to sign in or, when sign-up is on, create an account). Signed-in people get the analyzer at the same address,
+and so does the local single-user mode with no accounts. Shared report links (`/r/<id>`) are unaffected.
+
 - **Analyze:** a URL gives scores, Core Web Vitals, SEO and GEO checks, slow resources and
   recommendations. A full run takes one to two minutes.
 - **Compare:** two to four sites side by side, with an AI summary. Sites are analyzed two at a time
@@ -352,6 +356,6 @@ are not going away). This works the same way on SQLite and Postgres.
 | `url_safety.py`, `rate_limit.py` | SSRF protection and abuse limits |
 | `mail.py` | Sends password-reset email, if `SMTP_HOST` is configured |
 | `migrations/` | Alembic migrations for the schema; see [Schema changes](#schema-changes) below |
-| `templates/` | The pages: `index.html` (the app, with its styles), `login.html`, `account.html`, `forgot.html`, `reset.html` |
+| `templates/` | The pages: `index.html` (the app, with its styles), `landing.html` (what visitors who are not signed in see at `/`), and the small sign-in pages: `login.html`, `signup.html`, `account.html`, `security.html` and friends |
 | `static/js/*.js` | The page's behaviour as ES modules: `main.js` is the entry point; `core.js` (tabs, sign-in redirect), `util.js`, `markdown.js`, `charts.js`, `results.js` (score rings, checks, recommendations), `reports.js` (polling, share toolbar, print), `analyze.js`, `chat.js`, `compare.js`, `dashboard.js` (tracked URLs and history), `shared.js` (opening a `/r/<id>` link) |
 | `manage.py`, `wsgi.py` | Account and migration commands, and the production entry point |

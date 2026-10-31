@@ -482,7 +482,8 @@ def test_login_page_has_no_axe_violations_in_dark_mode(page, locked_server):
 
 def test_wrong_password_shows_an_alert_and_the_right_one_opens_the_app(page, locked_server):
     page.goto(locked_server)
-    assert page.url.endswith('/login')
+    page.click('.nav-cta')  # the landing page's Sign in button
+    page.wait_for_url('**/login')
     sign_in_through_the_form(page, 'wrong')
     assert 'do not match' in page.inner_text('[role=alert]')
     assert page.input_value('#email') == EMAIL  # the email is kept so only the password is retyped
@@ -906,3 +907,47 @@ def test_two_factor_can_be_set_up_and_then_asked_for_at_sign_in(page, locked_ser
     page.fill('#code', recovery_code)
     page.click('button[type=submit]')
     page.wait_for_selector('#tab-analyze')  # signed in
+
+
+# ---- the landing page
+
+def test_landing_page_has_no_axe_violations(page, locked_server):
+    page.goto(locked_server)
+    assert page.locator('h1').count() == 1 and not page.is_visible('#myForm')
+    assert violations(page) == []
+
+
+@pytest.mark.parametrize('width', [320, 390, 768, 1280])
+def test_landing_page_does_not_scroll_sideways_at_any_width(page, locked_server, width):
+    page.set_viewport_size({'width': width, 'height': 800})
+    page.goto(locked_server)
+    assert not has_horizontal_scroll(page)
+
+
+def test_landing_page_buttons_lead_to_sign_in_and_sign_up(page, locked_server, app_ctx, monkeypatch):
+    monkeypatch.setattr(app_ctx.config, 'OPEN_SIGNUP', True)
+    monkeypatch.setenv('SMTP_HOST', 'smtp.test')
+    page.goto(locked_server)
+    page.click('.hero .btn >> text=Create an account')
+    page.wait_for_url('**/signup')
+    page.go_back()
+    page.click('.hero .btn.secondary')
+    page.wait_for_url('**/login')
+
+
+def test_landing_page_is_keyboard_friendly(page, locked_server):
+    page.goto(locked_server)
+    page.keyboard.press('Tab')
+    assert page.evaluate("document.activeElement.className") == 'skip'
+    page.keyboard.press('Enter')
+    assert page.evaluate("location.hash") == '#main'
+
+
+def test_signing_in_from_the_landing_page_lands_in_the_analyzer(page, locked_server):
+    page.goto(locked_server)
+    page.click('.hero .btn')
+    page.wait_for_url('**/login')
+    sign_in_through_the_form(page)
+    page.wait_for_selector('#tab-analyze')
+    assert page.url.rstrip('/') == locked_server.rstrip('/')
+
