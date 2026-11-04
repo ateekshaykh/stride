@@ -5,7 +5,7 @@ requests==2.34.2
 beautifulsoup4==4.15.0
 playwright==1.64.1
 python-dotenv==1.2.4
-openai==3.35.1
+openai==3.42.0
 apscheduler==3.11.3
 waitress==3.0.2
-sentry-sdk==2.72.0
+sentry-sdk==2.73.0
