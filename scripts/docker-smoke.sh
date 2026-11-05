@@ -50,15 +50,19 @@ done
 echo "-- the security headers are on real responses"
 headers=$(curl -s -D - -o /dev/null "http://127.0.0.1:$PORT/login")
 for h in "Content-Security-Policy:" "X-Frame-Options: DENY" "X-Content-Type-Options: nosniff"; do
-  echo "$headers" | grep -qi "^$h" || fail "missing header: $h"
+  grep -qi "^$h" <<<"$headers" || fail "missing header: $h"
 done
-echo "$headers" | grep -qi "script-src 'self'" || fail "the Content-Security-Policy does not restrict scripts"
+grep -qi "script-src 'self'" <<<"$headers" || fail "the Content-Security-Policy does not restrict scripts"
 
 echo "-- closed until an account exists"
 [ "$(status "http://127.0.0.1:$PORT/tracked")" = 401 ] || fail "/tracked should need a login"
 [ "$(status "http://127.0.0.1:$PORT/")" = 200 ] || fail "/ should show the landing page"
-curl -s "http://127.0.0.1:$PORT/" | grep -q 'id="myForm"' && fail "/ must not show the analyzer to someone who is not signed in"
-curl -s "http://127.0.0.1:$PORT/" | grep -q 'href="/login"' || fail "the landing page should link to the login page"
+# The page is read into a variable first. `curl | grep -q` is not safe under pipefail: grep -q exits at its first
+# match, curl then fails to write the rest of the page (exit 23), and the pipeline reports a failure even though
+# the text was found. Whether that happens depends on timing, so it passed or failed at random.
+landing=$(curl -s "http://127.0.0.1:$PORT/")
+grep -q 'id="myForm"' <<<"$landing" && fail "/ must not show the analyzer to someone who is not signed in"
+grep -q 'href="/login"' <<<"$landing" || fail "the landing page should link to the login page"
 
 echo "-- bundled Chromium launches as the container user"
 docker exec "$NAME" python -c "
@@ -81,7 +85,8 @@ echo "-- a restart keeps the data, the account and the session"
 docker restart "$NAME" >/dev/null
 wait_until_up
 [ "$(status -b "$JAR" "http://127.0.0.1:$PORT/tracked")" = 200 ] || fail "the session did not survive a restart"
-curl -s -b "$JAR" "http://127.0.0.1:$PORT/tracked" | grep -q '"url":"https://example.com"' || fail "tracked URL was lost"
+tracked=$(curl -s -b "$JAR" "http://127.0.0.1:$PORT/tracked")
+grep -q '"url":"https://example.com"' <<<"$tracked" || fail "tracked URL was lost"
 
 echo "-- the daily backup ran at startup, and a manual one works"
 for _ in $(seq 1 30); do
@@ -89,7 +94,8 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 [ "$(docker exec "$NAME" sh -c 'ls /data/backups | wc -l')" -ge 1 ] || fail "no automatic backup appeared in /data/backups"
-MSYS_NO_PATHCONV=1 docker exec "$NAME" python manage.py backup --to /data/manual | grep -q "Backed up to /data/manual/analysis-" || fail "manage.py backup failed"
+backup_output=$(MSYS_NO_PATHCONV=1 docker exec "$NAME" python manage.py backup --to /data/manual) || fail "manage.py backup failed"
+grep -q "Backed up to /data/manual/analysis-" <<<"$backup_output" || fail "manage.py backup did not report a backup"
 docker exec -i "$NAME" python - <<'PY' || fail "the backup is not a readable copy of the data"
 import glob, sqlite3
 path = sorted(glob.glob('/data/manual/analysis-*.db'))[-1]
