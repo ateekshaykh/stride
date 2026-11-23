@@ -31,6 +31,11 @@ Visitors who are not signed in see a landing page at `/` (what the app does, an 
 buttons to sign in or, when sign-up is on, create an account). Signed-in people get the analyzer at the same address,
 and so does the local single-user mode with no accounts. Shared report links (`/r/<id>`) are unaffected.
 
+The landing page is self-contained, which the app's strict Content-Security-Policy requires: fonts, styles and the one script come from
+`/static`, nothing from other sites. Its report is a replica of the analyzer filled with sample data, and the page says so; the check counts
+it states (20, ten of them SEO and ten AI-search) and the check names it shows are tested against the code, so they cannot drift. It follows
+the system's reduced-motion setting, and reads in full with scripts off.
+
 - **Analyze:** a URL gives scores, Core Web Vitals, SEO and GEO checks, slow resources and
   recommendations. A full run takes one to two minutes.
 - **Compare:** two to four sites side by side, with an AI summary. Sites are analyzed two at a time
@@ -357,5 +362,6 @@ are not going away). This works the same way on SQLite and Postgres.
 | `mail.py` | Sends password-reset email, if `SMTP_HOST` is configured |
 | `migrations/` | Alembic migrations for the schema; see [Schema changes](#schema-changes) below |
 | `templates/` | The pages: `index.html` (the app, with its styles), `landing.html` (what visitors who are not signed in see at `/`), and the small sign-in pages: `login.html`, `signup.html`, `account.html`, `security.html` and friends |
+| `static/css/landing.css`, `static/js/landing.js`, `static/js/landing-boot.js`, `static/fonts/` | The landing page's stylesheet (plain modern CSS: layers, nesting, container queries, scroll-driven animation; no build step), its small script (plays the sample report and adds the hover light; the page is complete without it) and the fonts it serves itself: Instrument Serif, Geist and Geist Mono, under the SIL Open Font License (texts alongside) |
 | `static/js/*.js` | The page's behaviour as ES modules: `main.js` is the entry point; `core.js` (tabs, sign-in redirect), `util.js`, `markdown.js`, `charts.js`, `results.js` (score rings, checks, recommendations), `reports.js` (polling, share toolbar, print), `analyze.js`, `chat.js`, `compare.js`, `dashboard.js` (tracked URLs and history), `shared.js` (opening a `/r/<id>` link) |
 | `manage.py`, `wsgi.py` | Account and migration commands, and the production entry point |
