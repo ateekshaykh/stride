@@ -70,13 +70,29 @@ def test_parallelism_never_exceeds_the_number_of_sites(app_ctx, monkeypatch):
     assert probe.peak == 2
 
 
-def test_running_in_parallel_is_faster_than_one_by_one(app_ctx, monkeypatch):
-    started = time.time()
-    run(app_ctx, monkeypatch, Probe(delay=0.3), parallelism=1)
-    one_by_one = time.time() - started
-    started = time.time()
-    run(app_ctx, monkeypatch, Probe(delay=0.3), parallelism=4)
-    assert time.time() - started < one_by_one * 0.6
+def test_four_sites_really_are_analyzed_at_the_same_time(app_ctx, monkeypatch):
+    """No stopwatch (a timing comparison failed at random on busy CI machines): every analysis waits for the other
+    three, so the job can only finish if all four run together."""
+    barrier = threading.Barrier(4, timeout=15)
+
+    def analyze(url, allow_partial=False, progress=None):
+        barrier.wait()  # raises BrokenBarrierError, so the job fails, if the others never arrive
+        return full_result()
+
+    job = run(app_ctx, monkeypatch, analyze, parallelism=4)
+    assert job.status == 'done' and barrier.n_waiting == 0
+
+
+def test_one_at_a_time_never_overlaps_so_the_barrier_would_break(app_ctx, monkeypatch):
+    """The counterpart: with parallelism 1 the same barrier cannot be met, which is what the test above rules out."""
+    barrier = threading.Barrier(2, timeout=0.3)
+
+    def analyze(url, allow_partial=False, progress=None):
+        barrier.wait()
+        return full_result()
+
+    job = run(app_ctx, monkeypatch, analyze, urls=SITES[:2], parallelism=1)
+    assert job.status == 'error'
 
 
 def test_results_keep_the_order_the_urls_were_given_in(app_ctx, monkeypatch):
