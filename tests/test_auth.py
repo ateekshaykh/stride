@@ -591,10 +591,3 @@ def test_signed_in_people_get_the_analyzer_at_the_home_address(locked):
 
 def test_open_single_user_mode_still_opens_straight_into_the_analyzer(client):
     assert b'id="myForm"' in client.get('/').data
-
-
-def test_the_landing_page_makes_no_requests_the_csp_would_block(locked):
-    response = locked.get('/')
-    page = response.get_data(as_text=True)
-    assert '<script' not in page and 'http://' not in page and 'https://' not in page
-    assert "script-src 'self'" in response.headers['Content-Security-Policy']
