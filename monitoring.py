@@ -13,6 +13,24 @@ import url_safety
 
 REDACTED_REQUEST_FIELDS = ('cookies', 'headers', 'data', 'query_string', 'env')
 
+# What the SDK may collect on its own: none of the optional categories. (This replaces `send_default_pii=False`
+# and `include_local_variables=False`, which sentry-sdk 2.74 deprecates; with those the SDK still gathered
+# headers and cookies in a filtered mode that scrub_event then had to strip. Here they are off from the start.)
+# The exception, its stack trace with source lines, and the route are always sent; the account number is set
+# by hand in tag_user().
+DATA_COLLECTION = {
+    'user_info': False,
+    'cookies': {'mode': 'off'},
+    'http_headers': {'request': {'mode': 'off'}},
+    'http_bodies': [],
+    'url_query_params': {'mode': 'off'},
+    'graphql': {'document': False, 'variables': False},
+    'gen_ai': {'inputs': False, 'outputs': False},
+    'database_query_data': False,
+    'queues': False,
+    'stack_frame_variables': False,
+}
+
 
 def scrub_event(event, hint=None):
     """Drops everything about the request that could carry a secret, keeping only the method and path."""
@@ -71,10 +89,9 @@ def init_monitoring(environ=os.environ, transport=None):
         environment=environ.get('SENTRY_ENVIRONMENT', 'production'),
         release=environ.get('APP_VERSION') or None,
         traces_sample_rate=sample_rate,
-        send_default_pii=False,
         debug=environ.get('SENTRY_DEBUG') == '1',  # the SDK's own log: shows why a delivery failed
-        include_local_variables=False,
         max_request_body_size='never',
+        data_collection=DATA_COLLECTION,
         before_send=scrub_event,
         # app.logger.exception(...) calls, which is how background jobs and the crawl schedule report
         # failures, become Sentry events; lower-level logging only leaves breadcrumbs.
