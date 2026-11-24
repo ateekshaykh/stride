@@ -154,6 +154,29 @@ def test_the_signed_in_account_is_identified_by_number_only(app_ctx, collector, 
 
 # ---- the scrubber on its own
 
+def test_the_sdk_is_told_to_collect_none_of_the_optional_data(collector):
+    """Cookies, headers, query strings, bodies, user details and local variables are switched off at the source,
+    not only scrubbed afterwards."""
+    options = sentry_sdk.get_client().options
+    collected = options['data_collection']
+    assert collected['provided_by_user'] is True
+    assert collected['user_info'] is False and collected['stack_frame_variables'] is False
+    assert collected['cookies']['mode'] == 'off' and collected['url_query_params']['mode'] == 'off'
+    assert collected['http_headers']['request']['mode'] == 'off' and collected['http_bodies'] == []
+    assert collected['database_query_data'] is False and collected['queues'] is False
+    assert collected['gen_ai'] == {'inputs': False, 'outputs': False}
+    assert options['send_default_pii'] is None  # the deprecated option is not used
+
+
+def test_starting_monitoring_raises_no_deprecation_warning():
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', DeprecationWarning)
+        assert monitoring.init_monitoring({'SENTRY_DSN': DSN}, transport=Collector()) is True
+    sentry_sdk.get_client().close()
+    sentry_sdk.init(dsn=None)
+
+
 def test_scrub_event_keeps_the_route_and_drops_the_rest():
     event = {
         'request': {'method': 'POST', 'url': 'https://app.example/history?url=secret', 'cookies': {'s': 1},

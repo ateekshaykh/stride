@@ -3,9 +3,9 @@ flask_sqlalchemy==3.1.1
 flask-migrate==4.1.0
 requests==2.34.2
 beautifulsoup4==4.15.0
-playwright==1.64.1
+playwright==1.65.2
 python-dotenv==1.2.4
-openai==3.42.0
+openai==3.46.0
 apscheduler==3.11.3
 waitress==3.0.2
-sentry-sdk==2.73.0
+sentry-sdk==2.74.0
