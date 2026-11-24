@@ -1029,6 +1029,20 @@ def test_landing_uses_the_serif_and_sans_fonts_it_ships(page, locked_server):
     assert heading.startswith('"Instrument Serif"') and body.startswith('Geist')
 
 
+def test_landing_uses_the_serif_only_for_the_hero_and_the_closing_headline(page, locked_server):
+    """The page opens and closes in the serif; section headings, card titles, step titles and the FAQ are bold Geist."""
+    page.goto(locked_server)
+    serif = page.evaluate("""() => [...document.querySelectorAll('header *, main *, footer *')]
+        .filter(el => getComputedStyle(el).fontFamily.startsWith('"Instrument Serif"'))
+        .map(el => el.closest('h1') ? 'h1' : el.closest('.final h2') ? 'closing h2' : el.tagName + '.' + el.className)""")
+    assert set(serif) == {'h1', 'closing h2'}, set(serif)
+    for selector in ('#features-title', '.cell h3', '.step h3', '.faq summary'):
+        style = page.evaluate(
+            "selector => { const s = getComputedStyle(document.querySelector(selector)); return [s.fontFamily, s.fontWeight]; }",
+            selector)
+        assert style[0].startswith('Geist') and int(style[1]) >= 600, (selector, style)
+
+
 def test_landing_faq_opens_and_closes(page, locked_server):
     page.goto(locked_server)
     first = page.locator('.faq details').first

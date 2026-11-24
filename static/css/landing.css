@@ -140,10 +140,11 @@
   }
 
   h2 {
-    font-family: var(--serif);
-    font-size: clamp(36px, 5.2vw, 64px);
-    line-height: 1.04;
-    letter-spacing: -0.015em;
+    font-family: var(--sans);
+    font-size: clamp(30px, 4.4vw, 52px);
+    font-weight: 700;
+    line-height: 1.08;
+    letter-spacing: -0.035em;
   }
 
   .section-lead { margin-top: 18px; font-size: 19px; color: var(--muted); }
@@ -643,7 +644,7 @@
     &:hover { border-color: var(--line-strong); }
     &:hover::after { opacity: 1; }
 
-    h3 { font-family: var(--serif); font-size: 29px; line-height: 1.1; letter-spacing: -0.01em; }
+    h3 { font-family: var(--sans); font-size: 21px; font-weight: 650; line-height: 1.2; letter-spacing: -0.02em; }
     p { margin-top: 10px; font-size: 15.5px; color: var(--muted); }
 
     .visual { margin-top: auto; padding-top: 22px; }
@@ -855,15 +856,16 @@
       width: 44px;
       height: 44px;
       margin: 0 auto 22px;
-      font-family: var(--serif);
-      font-size: 24px;
+      font-family: var(--sans);
+      font-size: 18px;
+      font-weight: 700;
       color: #fff;
       background: linear-gradient(135deg, #2a5af0, #5b46f2);
       border-radius: 50%;
       box-shadow: 0 0 0 8px #000, 0 0 30px rgb(80 100 255 / 0.5);
     }
 
-    h3 { font-family: var(--serif); font-size: 30px; line-height: 1.1; }
+    h3 { font-family: var(--sans); font-size: 22px; font-weight: 650; line-height: 1.2; letter-spacing: -0.02em; }
     p { max-width: 20rem; margin: 10px auto 0; font-size: 16px; color: var(--muted); }
   }
 
@@ -887,9 +889,11 @@
       justify-content: space-between;
       gap: 24px;
       padding: 22px 4px;
-      font-family: var(--serif);
-      font-size: clamp(22px, 2.6vw, 28px);
-      line-height: 1.2;
+      font-family: var(--sans);
+      font-size: clamp(17px, 2vw, 20px);
+      font-weight: 600;
+      line-height: 1.35;
+      letter-spacing: -0.01em;
       list-style: none;
       border-radius: 8px;
 
@@ -931,7 +935,8 @@
       filter: blur(30px);
     }
 
-    h2 { font-size: clamp(42px, 7vw, 88px); max-width: 14ch; margin-inline: auto; }
+    /* The one heading besides the hero that uses the serif, so the page opens and closes in the same voice. */
+    h2 { font-family: var(--serif); font-size: clamp(46px, 7.6vw, 96px); font-weight: 400; line-height: 1; letter-spacing: -0.025em; max-width: 13ch; margin-inline: auto; }
     .lead { margin-top: 22px; }
   }
 
