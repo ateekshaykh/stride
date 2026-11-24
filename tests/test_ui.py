@@ -951,3 +951,126 @@ def test_signing_in_from_the_landing_page_lands_in_the_analyzer(page, locked_ser
     page.wait_for_selector('#tab-analyze')
     assert page.url.rstrip('/') == locked_server.rstrip('/')
 
+
+
+# ---- the landing page: the demo, fonts, and the paths without scripts or motion
+
+def wait_demo(page, state, timeout=25000):
+    page.wait_for_function("state => document.querySelector('.demo-window').dataset.demo === state", arg=state,
+                           timeout=timeout)
+
+
+def show_demo(page):
+    page.evaluate("document.querySelector('.demo-window').scrollIntoView({block: 'center'})")
+
+
+def test_landing_demo_plays_through_to_the_finished_report(page, locked_server):
+    page.goto(locked_server)
+    show_demo(page)
+    wait_demo(page, 'running')
+    assert page.inner_text('#demo-url') == 'https://example.com' and page.is_visible('.stage')
+    assert not page.is_visible('.results .check')  # still a skeleton while it works
+    wait_demo(page, 'done')
+    page.wait_for_function("() => document.querySelector('.score-card b').textContent === '82'")
+    assert page.is_visible('.results .check') and not page.is_visible('.stage')
+    page.wait_for_timeout(1500)  # the ring's stroke finishes animating
+    offset = page.evaluate(
+        r"parseFloat(getComputedStyle(document.querySelector('.ring .value')).strokeDashoffset.match(/[\d.]+/)[0])")
+    assert abs(offset - 18) < 1  # 100 - 82: the ring is filled to the score
+
+
+def test_landing_demo_has_no_axe_violations_while_it_runs_and_once_finished(page, locked_server):
+    page.goto(locked_server)
+    show_demo(page)
+    wait_demo(page, 'running')
+    assert violations(page) == []
+    wait_demo(page, 'done')
+    page.wait_for_timeout(1800)
+    assert violations(page) == []
+
+
+def test_landing_demo_can_be_replayed(page, locked_server):
+    page.goto(locked_server)
+    show_demo(page)
+    wait_demo(page, 'done')
+    page.click('.replay')
+    wait_demo(page, 'typing')
+    wait_demo(page, 'done')
+    assert page.inner_text('#demo-url') == 'https://example.com'
+
+
+def test_landing_demo_is_a_complete_report_without_scripts(browser, locked_server):
+    context = browser.new_context(java_script_enabled=False)
+    page = context.new_page()
+    page.goto(locked_server)
+    assert page.is_visible('.results') and page.is_visible('.results .check.fail')
+    assert page.inner_text('.score-card b') == '82' and 'LCP' in page.inner_text('.vitals')
+    assert 'js' not in (page.get_attribute('html', 'class') or '')
+    context.close()
+
+
+def test_landing_shows_the_finished_report_at_once_when_motion_is_reduced(browser, locked_server):
+    context = browser.new_context(reduced_motion='reduce')
+    page = context.new_page()
+    page.goto(locked_server)
+    wait_demo(page, 'done', timeout=3000)  # no typing, no waiting
+    assert page.is_visible('.results .check')
+    assert page.evaluate("getComputedStyle(document.querySelector('.demo-window'), '::before').animationName") == 'none'
+    assert violations(page) == []
+    context.close()
+
+
+def test_landing_uses_the_serif_and_sans_fonts_it_ships(page, locked_server):
+    page.goto(locked_server)
+    page.wait_for_function("() => document.fonts.check('1em \"Instrument Serif\"') && document.fonts.check('1em Geist')")
+    assert page.evaluate("document.fonts.check('italic 1em \"Instrument Serif\"')")
+    heading = page.evaluate("getComputedStyle(document.querySelector('h1')).fontFamily")
+    body = page.evaluate("getComputedStyle(document.body).fontFamily")
+    assert heading.startswith('"Instrument Serif"') and body.startswith('Geist')
+
+
+def test_landing_uses_the_serif_only_for_the_hero_and_the_closing_headline(page, locked_server):
+    """The page opens and closes in the serif; section headings, card titles, step titles and the FAQ are bold Geist."""
+    page.goto(locked_server)
+    serif = page.evaluate("""() => [...document.querySelectorAll('header *, main *, footer *')]
+        .filter(el => getComputedStyle(el).fontFamily.startsWith('"Instrument Serif"'))
+        .map(el => el.closest('h1') ? 'h1' : el.closest('.final h2') ? 'closing h2' : el.tagName + '.' + el.className)""")
+    assert set(serif) == {'h1', 'closing h2'}, set(serif)
+    for selector in ('#features-title', '.cell h3', '.step h3', '.faq summary'):
+        style = page.evaluate(
+            "selector => { const s = getComputedStyle(document.querySelector(selector)); return [s.fontFamily, s.fontWeight]; }",
+            selector)
+        assert style[0].startswith('Geist') and int(style[1]) >= 600, (selector, style)
+
+
+def test_landing_faq_opens_and_closes(page, locked_server):
+    page.goto(locked_server)
+    first = page.locator('.faq details').first
+    first.scroll_into_view_if_needed()
+    first.locator('summary').click()
+    assert first.get_attribute('open') is not None
+    first.locator('.answer').wait_for(state='visible')  # it opens with a short animation
+    first.locator('summary').click()
+    page.wait_for_function("() => !document.querySelector('.faq details').open")
+
+
+def test_landing_header_gains_a_border_once_the_page_scrolls(page, locked_server):
+    page.goto(locked_server)
+    assert 'is-stuck' not in page.get_attribute('.site-header', 'class')
+    page.mouse.wheel(0, 600)
+    page.wait_for_function("() => document.querySelector('.site-header').classList.contains('is-stuck')")
+
+
+def test_landing_cards_follow_the_pointer(page, locked_server):
+    page.goto(locked_server)
+    cell = page.locator('.bento .cell').first
+    cell.scroll_into_view_if_needed()
+    cell.hover(position={'x': 40, 'y': 30})
+    page.wait_for_function("() => document.querySelector('.bento .cell').style.getPropertyValue('--mx') !== ''")
+
+
+def test_landing_header_stays_on_one_line_on_a_phone(page, locked_server):
+    page.set_viewport_size({'width': 390, 'height': 800})
+    page.goto(locked_server)
+    box = page.locator('.nav-cta').bounding_box()
+    assert box['height'] < 56 and box['width'] > 60  # "Sign in" on a single line
