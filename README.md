@@ -32,7 +32,7 @@ buttons to sign in or, when sign-up is on, create an account). Signed-in people 
 and so does the local single-user mode with no accounts. Shared report links (`/r/<id>`) are unaffected.
 
 The landing page is self-contained, which the app's strict Content-Security-Policy requires: fonts, styles and the one script come from
-`/static`, nothing from other sites. Its report is a replica of the analyzer filled with sample data, and the page says so; the check counts
+`/static`, nothing from other sites. Its animated report is a replica of the analyzer filled with sample data, and below the features sits a screenshot of the real app (also sample data, labelled as such; `static/img/product-screenshot.png`). Run `python scripts/capture_landing_screenshot.py` to retake it after the analyzer's look changes. The page says so; the check counts
 it states (20, ten of them SEO and ten AI-search) and the check names it shows are tested against the code, so they cannot drift. It follows
 the system's reduced-motion setting, and reads in full with scripts off.
 

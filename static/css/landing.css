@@ -661,6 +661,11 @@
 
   .tag-note { display: inline-block; margin-top: 14px; font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.04em; color: var(--muted); }
 
+  /* the screenshot of the real app */
+  .shot { max-width: 1040px; margin: 0 auto; }
+  .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: 16px; }
+  .shot figcaption { margin-top: 14px; text-align: center; font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.04em; color: var(--muted); }
+
   .gauges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 
   .gauge {

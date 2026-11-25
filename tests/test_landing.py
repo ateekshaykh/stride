@@ -142,3 +142,12 @@ def test_with_an_openai_key_the_page_shows_the_ai_features(client, app_ctx, monk
     html = client.get('/').get_data(as_text=True)
     for phrase in ('AI-written recommendations', 'Ask your own data', 'Ask AI', 'written summary', 'class="panel reco"'):
         assert phrase in html, phrase
+
+
+def test_the_product_screenshot_is_served_and_labelled_as_sample_data(client, landing):
+    html = landing.get_data(as_text=True)
+    assert 'img/product-screenshot.png' in html
+    assert 'sample data for example.com' in html and 'No real site was analyzed' in html
+    image = client.get('/static/img/product-screenshot.png')
+    assert image.status_code == 200 and image.data[:8] == b'\x89PNG\r\n\x1a\n' and len(image.data) > 10_000
+    assert re.search(r'<img [^>]*\balt="[^"]{20,}"', html)
