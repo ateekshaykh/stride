@@ -46,7 +46,8 @@ if (demo) {
     'Running SEO and AI-readiness checks, including link health',
     'Waiting for Google PageSpeed Insights',
     'Writing recommendations',
-  ];
+  // the page leaves the recommendation panel out when the server has no AI key, and then so does the demo
+  ].filter((message) => message !== 'Writing recommendations' || demo.querySelector('.reco'));
   let run = 0;
 
   const setState = (state) => { demo.dataset.demo = state; };

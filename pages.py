@@ -2,6 +2,7 @@
 from flask import Blueprint, jsonify, render_template
 from sqlalchemy import text
 
+import agent
 from accounts import _auth_enabled, _current_user, _is_authenticated, signup_available
 from core import app, db
 
@@ -30,7 +31,8 @@ def home():
     # everyone else gets the landing page, which leads to signing in or, when it is on, signing up.
     if _is_authenticated():
         return render_template('index.html', **_page_context(viewer=False))
-    return render_template('landing.html', signup=signup_available())
+    # The recommendations, comparison summaries and Ask AI need an OPENAI_API_KEY; the page only promises them when set.
+    return render_template('landing.html', signup=signup_available(), ai=agent.is_configured())
 
 
 @pages.route('/r/<public_id>', methods=['GET'])

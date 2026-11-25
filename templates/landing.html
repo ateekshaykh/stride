@@ -6,10 +6,10 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <title>Website Performance Analyzer: speed, SEO and AI-search readiness</title>
-  <meta name="description" content="Audit any web page for performance, Core Web Vitals, SEO and AI-search (GEO/AEO) readiness, and get a prioritized list of fixes. Compare sites, track them on a schedule and get alerted when a score drops.">
+  <meta name="description" content="Audit any web page for performance, Core Web Vitals, SEO and AI-search (GEO/AEO) readiness{% if ai %}, and get a prioritized list of fixes{% endif %}. Compare sites, track them on a schedule and get alerted when a score drops.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Website Performance Analyzer">
-  <meta property="og:description" content="Performance, Core Web Vitals, SEO and AI-search readiness for any web page, with prioritized fixes.">
+  <meta property="og:description" content="Performance, Core Web Vitals, SEO and AI-search readiness for any web page{% if ai %}, with prioritized fixes{% endif %}.">
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', filename='fonts/instrument-serif-latin-400-normal.woff2') }}">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', filename='fonts/geist-latin-wght-normal.woff2') }}">
@@ -40,7 +40,7 @@
       <div class="wrap hero-inner">
         <a class="pill" href="#features"><span class="dot" aria-hidden="true"></span>20 checks for speed, SEO and AI search<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         <h1>Know how your website performs, ranks and <em>shows up in AI search</em></h1>
-        <p class="lead">Enter a URL. In a minute or two you get Core Web Vitals, a PageSpeed score, SEO and AI-search checks, and a prioritized list of what to fix first.</p>
+        <p class="lead">Enter a URL. In a minute or two you get Core Web Vitals, a PageSpeed score, SEO and AI-search checks{% if ai %}, and a prioritized list of what to fix first{% else %}, each with the detail behind it{% endif %}.</p>
         <div class="cta-row">
           {% if signup %}
           <a class="btn" href="/signup">Create an account</a>
@@ -68,7 +68,7 @@
             <span class="tag">Sample data, not a real site</span>
           </div>
           <div class="demo-body">
-            <div class="demo-tabs" aria-hidden="true"><span class="on">Analyze</span><span>Ask AI</span><span>Compare</span><span>Dashboard</span></div>
+            <div class="demo-tabs" aria-hidden="true"><span class="on">Analyze</span>{% if ai %}<span>Ask AI</span>{% endif %}<span>Compare</span><span>Dashboard</span></div>
             <div aria-hidden="true">
               <div class="fake-label">Enter a URL to analyze</div>
               <div class="fake-field">
@@ -105,6 +105,7 @@
                 </div>
               </div>
 
+              {% if ai %}
               <div class="panel reco" style="--i: 6">
                 <span class="n" aria-hidden="true">1</span>
                 <div>
@@ -113,6 +114,7 @@
                   <p><b>Fix:</b> Allow the AI crawlers you want, such as GPTBot, ClaudeBot and PerplexityBot, in robots.txt.</p>
                 </div>
               </div>
+              {% endif %}
             </div>
             <p style="margin-top: 18px; text-align: right;"><button type="button" class="replay">Replay the demo</button></p>
           </div>
@@ -126,10 +128,10 @@
         <div class="section-head reveal">
           <span class="eyebrow">What you get</span>
           <h2 id="features-title">Everything in one report, from how fast it loads to whether AI can read it</h2>
-          <p class="section-lead">One analysis covers speed, search-engine basics and AI-search readiness, then turns what it found into an ordered to-do list.</p>
+          <p class="section-lead">One analysis covers speed, search-engine basics and AI-search readiness, {% if ai %}then turns what it found into an ordered to-do list.{% else %}with the detail behind every result.{% endif %}</p>
         </div>
 
-        <div class="bento">
+        <div class="bento{% if not ai %} dense{% endif %}">
           <article class="cell span-7 reveal">
             <h3>Real-browser performance</h3>
             <p>The page is loaded in headless Chromium, so you get what a visitor's browser sees: load time, time to first byte, page weight, requests, the slowest resources, and the Core Web Vitals.</p>
@@ -179,6 +181,7 @@
             <span class="tag-note">Example only.</span>
           </article>
 
+          {% if ai %}
           <article class="cell span-4 reveal">
             <h3>Prioritized fixes</h3>
             <p>AI-written recommendations, ordered by importance and based only on the checks that failed or warned.</p>
@@ -188,19 +191,21 @@
               <div class="reco-card"><span class="p">3</span><b>Shorten the meta description</b><span>Keep it under 160 characters</span></div>
             </div>
           </article>
+          {% endif %}
 
-          <article class="cell span-4 reveal">
+          <article class="cell {% if ai %}span-4{% else %}span-8{% endif %} reveal">
             <h3>Compare sites</h3>
-            <p>Two to four sites side by side, with a short written summary of who is ahead and what the rest should fix.</p>
+            <p>Two to four sites side by side{% if ai %}, with a short written summary of who is ahead and what the rest should fix{% endif %}.</p>
             <div class="visual bars" aria-label="Example SEO scores">
               <div class="bar-row"><span>Site A</span><span class="track"><i style="--w: 82%"></i></span><b>82</b></div>
               <div class="bar-row"><span>Site B</span><span class="track"><i style="--w: 74%; --fill: linear-gradient(90deg, #2dd4bf, #5eead4)"></i></span><b>74</b></div>
               <div class="bar-row"><span>Site C</span><span class="track"><i style="--w: 58%; --fill: linear-gradient(90deg, #f472b6, #fb9ccb)"></i></span><b>58</b></div>
             </div>
-            <p class="summary"><b>Site A leads</b> on SEO and AI-search readiness. Site C should start with crawler access and structured data.</p>
+            {% if ai %}<p class="summary"><b>Site A leads</b> on SEO and AI-search readiness. Site C should start with crawler access and structured data.</p>{% endif %}
             <span class="tag-note">Example comparison.</span>
           </article>
 
+          {% if ai %}
           <article class="cell span-4 reveal">
             <h3>Ask your own data</h3>
             <p>Plain-language questions, answered from your stored analyses, not from guesswork.</p>
@@ -212,8 +217,9 @@
             </div>
             <span class="tag-note">Example conversation.</span>
           </article>
+          {% endif %}
 
-          <article class="cell span-8 reveal">
+          <article class="cell {% if ai %}span-8{% else %}span-12{% endif %} reveal">
             <h3>Track it, and get alerted when it slips</h3>
             <p>Re-check URLs daily or weekly and keep each one's score history. A webhook alert goes out when a score drops or a check regresses from pass.</p>
             <div class="visual split">
@@ -269,13 +275,13 @@
       <div class="wrap">
         <div class="section-head center reveal">
           <span class="eyebrow">How it works</span>
-          <h2 id="how-title">From URL to a to-do list in about two minutes</h2>
+          <h2 id="how-title">From URL to {% if ai %}a to-do list{% else %}a full report{% endif %} in about two minutes</h2>
           <p class="section-lead">Nothing to add to your site and nothing to install. The page is analyzed from the outside, the way a visitor or a crawler sees it.</p>
         </div>
         <ol class="steps">
           <li class="step reveal"><h3>Enter a URL</h3><p>Any public web page. Addresses on private networks are refused.</p></li>
           <li class="step reveal"><h3>We measure it</h3><p>A real browser loads the page while the SEO and AI-search checks run alongside.</p></li>
-          <li class="step reveal"><h3>Fix what matters first</h3><p>Work down the prioritized list, then track the URL to see whether your changes helped.</p></li>
+          <li class="step reveal"><h3>Fix what matters first</h3><p>Work down {% if ai %}the prioritized list{% else %}the failed and warned checks{% endif %}, then track the URL to see whether your changes helped.</p></li>
         </ol>
       </div>
     </section>

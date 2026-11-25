@@ -122,3 +122,23 @@ def test_the_page_makes_no_unmeasured_performance_claims(landing):
     html = landing.get_data(as_text=True).lower()
     for phrase in ('trusted by', 'customers', 'testimonial', '% faster', 'x faster', 'rated', 'stars'):
         assert phrase not in html, phrase
+
+
+# ---- the AI features are only promised when the server can deliver them
+
+AI_PHRASES = ('AI-written recommendations', 'Prioritized fixes', 'Ask your own data', 'Ask AI',
+              'written summary', 'prioritized list', 'Writing recommendations', 'class="panel reco"')
+
+
+def test_without_an_openai_key_the_page_does_not_promise_ai_features(landing):
+    html = landing.get_data(as_text=True)
+    for phrase in AI_PHRASES:
+        assert phrase not in html, phrase
+
+
+def test_with_an_openai_key_the_page_shows_the_ai_features(client, app_ctx, monkeypatch):
+    app_ctx.create_user('alice@example.com', PASSWORD)
+    monkeypatch.setenv('OPENAI_API_KEY', 'sk-test')
+    html = client.get('/').get_data(as_text=True)
+    for phrase in ('AI-written recommendations', 'Ask your own data', 'Ask AI', 'written summary', 'class="panel reco"'):
+        assert phrase in html, phrase

@@ -87,6 +87,11 @@ def _spend_allowed() -> bool:
     return spend_ok is None or spend_ok()
 
 
+def is_configured() -> bool:
+    """Whether an OPENAI_API_KEY is set, so recommendations, comparison summaries and Ask AI can work."""
+    return bool(os.environ.get('OPENAI_API_KEY'))
+
+
 def _get_client() -> OpenAI | None:
     global _client, _client_checked
     if not _client_checked:
