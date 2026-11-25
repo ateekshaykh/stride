@@ -362,3 +362,46 @@ def test_a_full_backup_and_restore_through_the_command_line(tmp_path):
     users = manage_run('list-users').stdout
     assert 'alice@example.com' in users and 'bob@example.com' not in users   # bob was added after the backup
     assert [p for p in tmp_path.iterdir() if 'before-restore' in p.name]      # and the undo copy exists
+
+
+# ---- deleted accounts stay deleted after a restore
+
+def test_restoring_an_older_backup_removes_accounts_deleted_since(tmp_path):
+    database = tmp_path / 'app.db'
+    env = {**os.environ, 'DATABASE_URL': f'sqlite:///{database.as_posix()}', 'APP_SECRET_KEY': 'k'}
+    root = Path(__file__).resolve().parent.parent
+
+    def manage_run(*args, stdin=None):
+        return subprocess.run([sys.executable, 'manage.py', *args], cwd=root, env=env, input=stdin,
+                              capture_output=True, text=True, timeout=120)
+
+    for email in ('alice@example.com', 'bob@example.com'):
+        assert manage_run('create-user', email, '--password-stdin', stdin='a long enough password\n').returncode == 0
+    assert manage_run('backup', '--to', str(tmp_path / 'b')).returncode == 0   # both accounts are in this backup
+    assert manage_run('delete-user', 'bob@example.com', stdin='bob@example.com\n').returncode == 0
+    assert (tmp_path / 'app.db.erasures').is_file()
+    assert 'bob@example.com' not in (tmp_path / 'app.db.erasures').read_text()  # only a hash is kept
+
+    [snapshot] = backup.list_backups(tmp_path / 'b')
+    restored = manage_run('restore', str(snapshot), '--yes')
+    assert restored.returncode == 0, restored.stderr
+    assert 'Removed 1 account' in restored.stdout
+    users = manage_run('list-users').stdout
+    assert 'alice@example.com' in users and 'bob@example.com' not in users
+
+
+def test_an_account_made_again_after_its_deletion_is_not_erased(tmp_path):
+    log = tmp_path / 'x.erasures'
+    deleted = datetime(2026, 10, 1)
+    backup.record_erasure(log, 'Bob@Example.com', deleted)
+    erasures = backup.read_erasures(log)
+    assert backup.was_erased(erasures, 'bob@example.com', deleted - timedelta(days=5))
+    assert not backup.was_erased(erasures, 'bob@example.com', deleted + timedelta(days=5))
+    assert not backup.was_erased(erasures, 'carol@example.com', None)
+
+
+def test_a_damaged_erasure_log_line_is_skipped(tmp_path):
+    log = tmp_path / 'x.erasures'
+    backup.record_erasure(log, 'bob@example.com', NOW)
+    log.write_text('garbage\n' + log.read_text())
+    assert len(backup.read_erasures(log)) == 1

@@ -92,6 +92,9 @@ fully annotated; the rest of the code is not, so checking it would mostly report
   replaces next to it as `<name>.before-restore-<time>` (so a restore can be undone), removes the old `-wal` and
   `-shm` files, and asks you to type `restore` first (`--yes` skips that). Start the app again; it upgrades an
   older backup by itself. Only SQLite is covered; for Postgres use `pg_dump`.
+  Deleted accounts do not come back: each deletion is noted (a hash of the address and the time, nothing else) in
+  `<database>.erasures` beside the database, and a restore removes those accounts again. Keep that file when you move
+  the database. The backup files themselves are not edited, so they still hold the data until they rotate out.
 - **Jobs and restarts.** If the server restarts while an analysis runs, the work is lost, but the report no
   longer says "running" for ever. When the server is stopped (a deploy, `docker stop`) it marks the jobs it was
   running as interrupted at once, and a check every five minutes (and at startup) fails any job that has shown
@@ -194,7 +197,7 @@ In Docker: `docker exec -it <container> python manage.py create-user alice@examp
   for the only account unless `REQUIRE_LOGIN=1` or `OPEN_SIGNUP=1` is set, since deleting it would otherwise turn the
   app back into the open single-user one. An analysis that was still running when its account was deleted is thrown
   away rather than saved, and the daily clean-up removes anything that slipped through. Backups made earlier still
-  hold the deleted data until they rotate out (`BACKUP_KEEP`). When `SMTP_HOST` is set, an email to the account's address says it was deleted, so
+  hold the deleted data until they rotate out (`BACKUP_KEEP`), though restoring one removes the account again. When `SMTP_HOST` is set, an email to the account's address says it was deleted, so
   someone who did not do it themselves finds out; without it nothing is sent.
 - A shared report link (`/r/<id>`) still opens read-only for anyone who has it, signed in or not.
 - Wrong passwords are limited to 10 per account and 30 per address every 15 minutes

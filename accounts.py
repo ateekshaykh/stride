@@ -8,6 +8,7 @@ from datetime import timedelta
 from flask import has_request_context, request, session
 from werkzeug.security import generate_password_hash
 
+import backup
 import config
 import mail
 import totp
@@ -238,9 +239,11 @@ def would_leave_the_app_open(user):
     return others is None and not (config.REQUIRE_LOGIN or config.OPEN_SIGNUP)
 
 
-def delete_account(user):
+def delete_account(user, record=True):
     """Removes this account and everything it owns, including the reports it shared (their links stop
-    working). Returns how many analyses were deleted."""
+    working). Returns how many analyses were deleted. The deletion is noted in a log beside the database
+    (see backup.py) so that restoring an older backup can remove the account again."""
+    email = user.email
     owned = db.session.query(Website.id).filter(Website.user_id == user.id)
     for child in (SlowResource, Check, Recommendation):
         child.query.filter(child.website_id.in_(owned)).delete(synchronize_session=False)
@@ -255,7 +258,24 @@ def delete_account(user):
     db.session.execute(RateHit.delete().where(RateHit.c.key.like(f'%:user{user.id}')))
     db.session.delete(user)
     db.session.commit()
+    log = backup.erasure_log_path(db.engine) if record else None
+    if log:
+        try:
+            backup.record_erasure(log, email, _utcnow())
+        except OSError:
+            pass  # the account is gone either way; a log that cannot be written only weakens the restore safeguard
     return analyses
+
+
+def reapply_erasures(log):
+    """After a restore: deletes every account the log says was deleted since it was created. Returns how many."""
+    erasures = backup.read_erasures(log)
+    removed = 0
+    for user in User.query.all():
+        if backup.was_erased(erasures, user.email, user.created_at):
+            delete_account(user, record=False)
+            removed += 1
+    return removed
 
 
 def _iso(moment):

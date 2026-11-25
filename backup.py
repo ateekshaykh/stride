@@ -6,6 +6,8 @@ consistent snapshot while the app keeps working. A backup holds everything: acco
 hashes, every analysis and report, and the key that signs sign-in sessions. Treat the files as secrets.
 """
 import contextlib
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -30,6 +32,50 @@ def database_path(engine):
     if not name or name == ':memory:':
         raise BackupError('The database is in memory, so there is nothing on disk to back up.')
     return Path(name)
+
+
+def erasure_log_path(engine):
+    """Where deleted accounts are noted: a file beside the database, so a restore does not roll it back.
+    None when the database has no file (Postgres, in memory)."""
+    try:
+        path = database_path(engine)
+    except BackupError:
+        return None
+    return path.with_name(f'{path.name}.erasures')
+
+
+def _email_hash(email):
+    return hashlib.sha256(email.strip().lower().encode()).hexdigest()
+
+
+def record_erasure(log, email, when):
+    """Appends one deleted account to the log: a hash of its address and when it was deleted, nothing else."""
+    log = Path(log)
+    with log.open('a', encoding='utf-8') as handle:
+        handle.write(json.dumps({'h': _email_hash(email), 'at': when.isoformat()}) + '\n')
+    _private(log)
+
+
+def read_erasures(log):
+    """The log as {email hash: latest deletion time}. A missing or damaged line is skipped."""
+    log, found = Path(log), {}
+    if not log.is_file():
+        return found
+    for line in log.read_text(encoding='utf-8').splitlines():
+        try:
+            entry = json.loads(line)
+            when = datetime.fromisoformat(entry['at']).replace(tzinfo=None)
+            found[entry['h']] = max(when, found.get(entry['h'], when))
+        except (ValueError, KeyError, TypeError):
+            continue
+    return found
+
+
+def was_erased(erasures, email, created_at):
+    """Whether this address was deleted after the account was created. An account made afterwards, by someone
+    signing up again with the same address, is not an erased one."""
+    deleted_at = erasures.get(_email_hash(email))
+    return deleted_at is not None and (created_at is None or created_at.replace(tzinfo=None) <= deleted_at)
 
 
 def verify_database(path):

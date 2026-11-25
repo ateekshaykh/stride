@@ -69,6 +69,12 @@ def restore(args):
         print(f'Error: {exc}', file=sys.stderr)
         return 1
     print(f'Restored {target} from {args.file}.')
+    log = backup.erasure_log_path(db.engine)
+    if log and log.is_file():
+        schema.prepare_database()  # the backup may predate the current tables
+        removed = accounts.reapply_erasures(log)
+        if removed:
+            print(f'Removed {removed} account(s) that were deleted after this backup was taken.')
     if safety:
         print(f'The database it replaced is kept as {safety} (delete it once you are happy).')
     print('Start the app again; it upgrades the database if the backup is from an older version.')
