@@ -8,6 +8,7 @@
     python manage.py sentry-test        # sends one test event to the SENTRY_DSN in your environment
     python manage.py backup [--to DIR] [--keep N]   # a consistent snapshot of the database, while the app runs
     python manage.py restore FILE       # replaces the database with a backup; stop the app first
+    python manage.py apply-erasures     # after restoring by other means (pg_restore): removes accounts deleted since
     python manage.py db-migrate "add favorite_color to user"   # after changing a model, write the migration
 
 Passwords are asked for with a hidden prompt (not as an argument, which would end up in your shell
@@ -21,6 +22,7 @@ import sys
 import accounts
 import app  # noqa: F401  (loads every module, so all the tables and hooks exist)
 import backup
+import config
 import monitoring
 import schema
 from core import app as flask_app
@@ -69,7 +71,7 @@ def restore(args):
         print(f'Error: {exc}', file=sys.stderr)
         return 1
     print(f'Restored {target} from {args.file}.')
-    log = backup.erasure_log_path(db.engine)
+    log = backup.erasure_log_path(db.engine, config.ERASURE_LOG)
     if log and log.is_file():
         schema.prepare_database()  # the backup may predate the current tables
         removed = accounts.reapply_erasures(log)
@@ -78,6 +80,20 @@ def restore(args):
     if safety:
         print(f'The database it replaced is kept as {safety} (delete it once you are happy).')
     print('Start the app again; it upgrades the database if the backup is from an older version.')
+    return 0
+
+
+def apply_erasures():
+    """Removes the accounts deleted since a database was restored by other means (pg_restore, a copied file).
+    `manage.py restore` does this by itself for SQLite."""
+    log = backup.erasure_log_path(db.engine, config.ERASURE_LOG)
+    if not log:
+        print('Error: there is no erasure log for this database. Set ERASURE_LOG to the file the app writes.', file=sys.stderr)
+        return 1
+    if not log.is_file():
+        print(f'Nothing to apply: {log} does not exist.')
+        return 0
+    print(f'Removed {accounts.reapply_erasures(log)} account(s) that were deleted after this database was backed up.')
     return 0
 
 
@@ -122,6 +138,7 @@ def main(argv=None):
     commands.add_parser('list-users')
     commands.add_parser('disable-2fa').add_argument('email')
     commands.add_parser('sentry-test')
+    commands.add_parser('apply-erasures')
     backup_command = commands.add_parser('backup')
     backup_command.add_argument('--to', help='directory for the backup (default: BACKUP_DIR, else "backups" beside the database)')
     backup_command.add_argument('--keep', type=int, help='afterwards, keep only this many backups in that directory')
@@ -160,6 +177,8 @@ def main(argv=None):
                 print('Two-factor sign-in is off for that account; they can turn it on again from their Security page.')
             elif args.command == 'sentry-test':
                 return send_test_event()
+            elif args.command == 'apply-erasures':
+                return apply_erasures()
             elif args.command == 'backup':
                 return make_backup(args)
             elif args.command == 'db-migrate':

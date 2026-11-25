@@ -34,14 +34,77 @@ def database_path(engine):
     return Path(name)
 
 
-def erasure_log_path(engine):
-    """Where deleted accounts are noted: a file beside the database, so a restore does not roll it back.
-    None when the database has no file (Postgres, in memory)."""
+def erasure_log_path(engine, configured=''):
+    """Where deleted accounts are noted. `configured` (ERASURE_LOG) wins; otherwise a file beside the SQLite
+    database, so a restore does not roll it back. None when neither exists (Postgres without ERASURE_LOG, or an
+    in-memory database)."""
+    if configured:
+        return Path(configured)
     try:
         path = database_path(engine)
     except BackupError:
         return None
     return path.with_name(f'{path.name}.erasures')
+
+
+# What an account owns, as (table, column, parent): rows of `table` whose `column` is the account's id, or, with
+# a parent, the id of one of the account's rows in that parent table. The tables of an older backup may lack some.
+_OWNED = (('slow_resource', 'website_id', 'website'), ('check', 'website_id', 'website'),
+          ('recommendation', 'website_id', 'website'), ('website', 'user_id', None), ('tracked_url', 'user_id', None),
+          ('job', 'user_id', None), ('password_reset', 'user_id', None), ('login_session', 'user_id', None),
+          ('recovery_code', 'user_id', None))
+
+
+def scrub_account(path, email):
+    """Removes one account and everything it owns from the SQLite file at `path`, then compacts the file so the
+    deleted pages are not left behind. Returns True if the account was in it."""
+    with contextlib.closing(sqlite3.connect(path, timeout=30)) as db:
+        tables = {row[0]: {col[1] for col in db.execute(f'PRAGMA table_info("{row[0]}")')}
+                  for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        if 'user' not in tables:
+            return False
+        found = db.execute('SELECT id FROM "user" WHERE email = ?', (email.strip().lower(),)).fetchone()
+        if not found:
+            return False
+        uid = found[0]
+        db.execute('PRAGMA secure_delete = ON')
+        for table, column, parent in _OWNED:
+            if table not in tables or column not in tables[table]:
+                continue
+            if parent is None:
+                db.execute(f'DELETE FROM "{table}" WHERE "{column}" = ?', (uid,))  # noqa: S608  (names come from _OWNED)
+            elif parent in tables and 'user_id' in tables[parent]:
+                db.execute(f'DELETE FROM "{table}" WHERE "{column}" IN (SELECT id FROM "{parent}" WHERE user_id = ?)', (uid,))  # noqa: S608
+        if 'signup_request' in tables:
+            db.execute('DELETE FROM signup_request WHERE email = ?', (email.strip().lower(),))
+        if 'rate_hit' in tables:
+            db.execute('DELETE FROM rate_hit WHERE key LIKE ?', (f'%:user{uid}',))
+        db.execute('DELETE FROM "user" WHERE id = ?', (uid,))
+        db.commit()
+        db.execute('VACUUM')
+    return True
+
+
+def copies_of_the_database(database, backup_dir=''):
+    """Files that hold a copy of the live database: the automatic backups in `backup_dir` and the
+    `<name>.before-restore-<time>` safety copies a restore leaves beside it."""
+    found = list(list_backups(backup_dir)) if backup_dir else []
+    if database:
+        database = Path(database)
+        found += sorted(database.parent.glob(f'{database.name}.before-restore-*')) if database.parent.is_dir() else []
+    return found
+
+
+def scrub_copies(email, database, backup_dir=''):
+    """Removes a deleted account from every backup and safety copy. Returns (how many were scrubbed, the files
+    that could not be, with the reason), so a caller can say plainly what is left."""
+    scrubbed, failed = 0, []
+    for path in copies_of_the_database(database, backup_dir):
+        try:
+            scrubbed += scrub_account(path, email)
+        except (sqlite3.Error, OSError) as exc:
+            failed.append((path, str(exc)))
+    return scrubbed, failed
 
 
 def _email_hash(email):

@@ -12,7 +12,7 @@ import backup
 import config
 import mail
 import totp
-from core import db
+from core import app, db
 from models import (
     Check,
     Job,
@@ -258,13 +258,33 @@ def delete_account(user, record=True):
     db.session.execute(RateHit.delete().where(RateHit.c.key.like(f'%:user{user.id}')))
     db.session.delete(user)
     db.session.commit()
-    log = backup.erasure_log_path(db.engine) if record else None
+    if record:
+        _forget_in_copies(email)
+    return analyses
+
+
+def _forget_in_copies(email):
+    """Notes the deletion in the erasure log and removes the account from the existing backups and restore safety
+    copies. Neither can undo the deletion, so a failure is logged for the operator rather than raised."""
+    log = backup.erasure_log_path(db.engine, config.ERASURE_LOG)
     if log:
         try:
             backup.record_erasure(log, email, _utcnow())
         except OSError:
-            pass  # the account is gone either way; a log that cannot be written only weakens the restore safeguard
-    return analyses
+            app.logger.exception('Could not write the erasure log %s: restoring an older backup could bring a deleted '
+                                 'account back', log)
+    else:
+        app.logger.warning('No erasure log for this database (set ERASURE_LOG): restoring an older backup could bring '
+                           'a deleted account back')
+    try:
+        database = backup.database_path(db.engine)
+    except backup.BackupError:
+        database = None  # only SQLite files can be scrubbed; other databases are backed up with their own tools
+    scrubbed, failed = backup.scrub_copies(email, database, config.BACKUP_DIR)
+    for path, reason in failed:
+        app.logger.error('Could not remove a deleted account from the backup %s (%s): it still holds that data', path, reason)
+    if scrubbed:
+        app.logger.info('Removed a deleted account from %d backup file(s)', scrubbed)
 
 
 def reapply_erasures(log):

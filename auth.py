@@ -342,8 +342,8 @@ def _send_deletion_notice(email):
     if not mail.is_configured():
         return
     body = (f'The account for {email} was deleted, together with its analyses, reports and tracked URLs.\n\n'
-            'If that was you, there is nothing more to do. Backups made earlier can still hold the data until they '
-            'are replaced, which the administrator can tell you more about.\n\n'
+            'If that was you, there is nothing more to do. Backups the app keeps are cleaned of it too; copies the administrator '
+            'stored elsewhere may still hold it, and they can tell you more about that.\n\n'
             'If it was not you, someone had your password: contact the administrator.')
     try:
         mail.send(email, 'Your account was deleted', body)

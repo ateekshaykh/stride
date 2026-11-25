@@ -25,6 +25,7 @@ ANALYSIS_CACHE_MINUTES = _env_int('ANALYSIS_CACHE_MINUTES', 10)  # reuse a finis
 JOB_STALL_MINUTES = _env_int('JOB_STALL_MINUTES', 15)  # a running job silent for this long is given up on
 JOB_QUEUE_MINUTES = _env_int('JOB_QUEUE_MINUTES', 30)  # a job still waiting for a worker after this long is too
 BACKUP_DIR = os.environ.get('BACKUP_DIR', '').strip()  # set it to have the database backed up automatically
+ERASURE_LOG = os.environ.get('ERASURE_LOG', '').strip()  # where deleted accounts are noted; default: beside the SQLite file
 BACKUP_KEEP = _env_int('BACKUP_KEEP', 7)  # how many automatic backups to keep
 BACKUP_MIN_AGE_HOURS = 20  # a new automatic backup is made when the newest is older than this
 COMPARE_PARALLELISM = _env_int('COMPARE_PARALLELISM', 2)  # sites a Compare analyzes at once (each may open a Chromium)

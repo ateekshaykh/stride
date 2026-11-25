@@ -405,3 +405,111 @@ def test_a_damaged_erasure_log_line_is_skipped(tmp_path):
     backup.record_erasure(log, 'bob@example.com', NOW)
     log.write_text('garbage\n' + log.read_text())
     assert len(backup.read_erasures(log)) == 1
+
+
+# ---- deleting an account also removes it from existing backups
+
+def seed_accounts(app_ctx):
+    """Two accounts, each with an analysis, so a scrub can be told apart from wiping everything."""
+    for email in ('alice@example.com', 'bob@example.com'):
+        user = app_ctx.create_user(email, 'correct horse battery')[0]
+        site = app_ctx.Website(url=f'https://{email.split("@")[0]}-secret.example', user_id=user.id, load_time=1.0, ttfb=0.1,
+                               page_weight=1, total_weight=1, request_count=1)
+        app_ctx.db.session.add(site)
+    app_ctx.db.session.commit()
+
+
+def raw(path, sql):
+    db = sqlite3.connect(path)
+    try:
+        return db.execute(sql).fetchall()
+    finally:
+        db.close()
+
+
+def test_deleting_an_account_scrubs_it_from_the_existing_backups(app_ctx, tmp_path, monkeypatch):
+    seed_accounts(app_ctx)
+    directory = tmp_path / 'b'
+    monkeypatch.setattr(app_ctx.config, 'BACKUP_DIR', str(directory))
+    snapshot = backup.create_backup(app_database(app_ctx), directory, now=NOW)
+    assert raw(snapshot, 'SELECT count(*) FROM "user"') == [(2,)]
+
+    app_ctx.delete_user('bob@example.com')
+
+    assert raw(snapshot, 'SELECT email FROM "user"') == [('alice@example.com',)]
+    assert raw(snapshot, 'SELECT url FROM website') == [('https://alice-secret.example',)]
+    assert b'bob@example.com' not in snapshot.read_bytes() and b'bob-secret' not in snapshot.read_bytes()
+    assert raw(snapshot, 'PRAGMA integrity_check') == [('ok',)]
+
+
+def test_the_safety_copy_a_restore_leaves_is_scrubbed_too(app_ctx, tmp_path):
+    seed_accounts(app_ctx)
+    live = app_database(app_ctx)
+    safety = live.with_name(f'{live.name}.before-restore-20261008-130000')
+    backup._snapshot(live, safety)
+    try:
+        app_ctx.delete_user('alice@example.com')
+        assert raw(safety, 'SELECT email FROM "user"') == [('bob@example.com',)]
+    finally:
+        safety.unlink(missing_ok=True)
+
+
+def test_scrubbing_skips_a_backup_without_the_account_or_the_tables(tmp_path):
+    other = tmp_path / 'other.db'
+    make_database(other, wal=False)  # the little website/job database used above: no user table at all
+    assert backup.scrub_account(other, 'bob@example.com') is False
+    assert urls_in(other) == ['https://site0.example', 'https://site1.example', 'https://site2.example']
+
+
+def test_a_backup_that_cannot_be_scrubbed_is_reported_not_hidden(app_ctx, tmp_path, monkeypatch, caplog):
+    seed_accounts(app_ctx)
+    directory = tmp_path / 'b'
+    monkeypatch.setattr(app_ctx.config, 'BACKUP_DIR', str(directory))
+    snapshot = backup.create_backup(app_database(app_ctx), directory, now=NOW)
+    monkeypatch.setattr(backup, 'scrub_account', lambda path, email: (_ for _ in ()).throw(sqlite3.OperationalError('locked')))
+    with caplog.at_level('ERROR'):
+        app_ctx.delete_user('bob@example.com')
+    assert str(snapshot) in caplog.text and 'still holds that data' in caplog.text
+    assert not app_ctx.User.query.filter_by(email='bob@example.com').first()   # the deletion itself went ahead
+
+
+# ---- the erasure log: a failed write is reported, and its place can be chosen
+
+def test_an_erasure_log_that_cannot_be_written_is_logged(app_ctx, tmp_path, monkeypatch, caplog):
+    seed_accounts(app_ctx)
+    monkeypatch.setattr(app_ctx.config, 'ERASURE_LOG', str(tmp_path / 'no-such-folder' / 'x.erasures'))
+    with caplog.at_level('ERROR'):
+        app_ctx.delete_user('bob@example.com')
+    assert 'Could not write the erasure log' in caplog.text
+    assert not app_ctx.User.query.filter_by(email='bob@example.com').first()
+
+
+def test_without_a_place_for_the_log_the_operator_is_warned(app_ctx, monkeypatch, caplog):
+    seed_accounts(app_ctx)
+    monkeypatch.setattr(backup, 'erasure_log_path', lambda engine, configured='': None)
+    with caplog.at_level('WARNING'):
+        app_ctx.delete_user('bob@example.com')
+    assert 'No erasure log' in caplog.text and 'ERASURE_LOG' in caplog.text
+
+
+def test_erasure_log_path_prefers_the_configured_file_and_needs_a_file_database(app_ctx):
+    assert backup.erasure_log_path(app_ctx.db.engine, '/data/x.erasures') == Path('/data/x.erasures')
+    assert backup.erasure_log_path(app_ctx.db.engine).name.endswith('.erasures')
+    assert backup.erasure_log_path(create_engine('sqlite://')) is None
+    assert backup.erasure_log_path(create_engine('postgresql://u:p@localhost/db')) is None
+
+
+def test_apply_erasures_removes_accounts_after_a_restore_by_other_means(app_ctx, tmp_path, monkeypatch, capsys):
+    seed_accounts(app_ctx)
+    log = tmp_path / 'chosen.erasures'
+    monkeypatch.setattr(app_ctx.config, 'ERASURE_LOG', str(log))
+    backup.record_erasure(log, 'bob@example.com', datetime(2999, 1, 1))
+    assert run(['apply-erasures'], monkeypatch) == 0
+    assert 'Removed 1 account' in capsys.readouterr().out
+    assert [u.email for u in app_ctx.User.query.all()] == ['alice@example.com']
+
+
+def test_apply_erasures_says_so_when_there_is_no_log(app_ctx, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(app_ctx.config, 'ERASURE_LOG', str(tmp_path / 'absent.erasures'))
+    assert run(['apply-erasures'], monkeypatch) == 0
+    assert 'Nothing to apply' in capsys.readouterr().out
