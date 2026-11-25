@@ -6,6 +6,7 @@ import sys
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine
@@ -496,7 +497,9 @@ def test_erasure_log_path_prefers_the_configured_file_and_needs_a_file_database(
     assert backup.erasure_log_path(app_ctx.db.engine, '/data/x.erasures') == Path('/data/x.erasures')
     assert backup.erasure_log_path(app_ctx.db.engine).name.endswith('.erasures')
     assert backup.erasure_log_path(create_engine('sqlite://')) is None
-    assert backup.erasure_log_path(create_engine('postgresql://u:p@localhost/db')) is None
+    postgres = SimpleNamespace(dialect=SimpleNamespace(name='postgresql'), url=SimpleNamespace(database='db'))  # no driver needed
+    assert backup.erasure_log_path(postgres) is None
+    assert backup.erasure_log_path(postgres, '/data/x.erasures') == Path('/data/x.erasures')
 
 
 def test_apply_erasures_removes_accounts_after_a_restore_by_other_means(app_ctx, tmp_path, monkeypatch, capsys):
