@@ -241,3 +241,34 @@ def test_the_operator_is_warned_about_missing_email_and_spend_caps(app_ctx, monk
     monkeypatch.setattr(app_ctx.config, 'OPENAI_CALLS_PER_DAY', 100)
     monkeypatch.setattr(app_ctx.config, 'PAGESPEED_CALLS_PER_MONTH', 1000)
     assert app_ctx.app_py.signup_warnings() == []
+
+
+# ---- throwaway-mail addresses
+
+@pytest.mark.parametrize('email', ['x@mailinator.com', 'X@Mailinator.COM', 'x@inbox.mailinator.com', 'x@yopmail.com'])
+def test_sign_up_refuses_throwaway_mail_domains(client, app_ctx, signup, email):
+    response = register(client, email)
+    assert response.status_code == 400 and b'permanent email address' in response.data
+    assert signup == [] and accounts(app_ctx) == []
+
+
+def test_ordinary_addresses_and_lookalike_domains_are_not_refused(client, app_ctx, signup):
+    for email in ('bob@example.com', 'bob@notmailinator.com', 'bob@mailinator.com.example.org'):
+        assert register(client, email).status_code == 200, email
+    assert len(signup) == 3
+
+
+def test_the_operator_can_add_domains_and_allow_listed_ones(client, app_ctx, signup, monkeypatch):
+    monkeypatch.setattr(app_ctx.config, 'DISPOSABLE_DOMAINS_EXTRA', 'Burn.example, @spam.test')
+    monkeypatch.setattr(app_ctx.config, 'ALLOWED_EMAIL_DOMAINS', 'yopmail.com')
+    assert register(client, 'a@burn.example').status_code == 400
+    assert register(client, 'a@sub.spam.test').status_code == 400
+    assert register(client, 'a@yopmail.com').status_code == 200  # allowed even though it is on the built-in list
+    assert len(signup) == 1
+
+
+def test_a_refused_address_does_not_reveal_whether_it_has_an_account(client, app_ctx, signup):
+    register(client, 'bob@example.com')
+    first = register(client, 'x@mailinator.com')
+    second = register(client, 'y@mailinator.com')
+    assert first.status_code == second.status_code == 400

@@ -78,3 +78,6 @@ SCORE_DROP_THRESHOLD = 5
 OPEN_SIGNUP = os.environ.get('OPEN_SIGNUP') == '1'
 SIGNUP_LIMIT_PER_HOUR = _env_int('SIGNUP_LIMIT_PER_HOUR', 5)  # per client IP; 0 turns it off
 SIGNUP_CONFIRM_HOURS = _env_int('SIGNUP_CONFIRM_HOURS', 24)  # how long a confirmation link works
+# Sign-up refuses addresses at throwaway-mail domains (see disposable.py). Comma-separated lists of domains:
+DISPOSABLE_DOMAINS_EXTRA = os.environ.get('DISPOSABLE_DOMAINS_EXTRA', '')  # more domains to refuse
+ALLOWED_EMAIL_DOMAINS = os.environ.get('ALLOWED_EMAIL_DOMAINS', '')  # domains to accept even if listed or refused above

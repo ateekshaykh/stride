@@ -232,8 +232,13 @@ Set `OPEN_SIGNUP=1` and anyone who reaches the site can register at `/signup` wi
   accounts exist; the app warns at start-up when sign-up is on and they are unset.
 - **Sign-up itself is limited** to `SIGNUP_LIMIT_PER_HOUR` (5) per client address and 3 per email address per hour.
   Behind a reverse proxy set `TRUSTED_PROXY_COUNT`, or every visitor shares the proxy's address and one budget.
-- **What it does not do:** there is no CAPTCHA, no disposable-address blocking. A determined person with many real email addresses can still
-  make many accounts, which is what the shared caps are for.
+- **Throwaway addresses are refused.** Sign-up rejects addresses at well-known temporary-mail services (a built-in list in
+  `disposable.py`, subdomains included). The list cannot be complete: add domains you see abusing the site to
+  `DISPOSABLE_DOMAINS_EXTRA`, and let a wrongly refused one through with `ALLOWED_EMAIL_DOMAINS`.
+- **What it does not do:** there is no CAPTCHA (it would need a third-party script, which the strict Content-Security-Policy
+  forbids until you choose to allow one). A determined person with many real email addresses can still make many
+  accounts, which is what the shared caps are for. Before opening sign-up, set both spend caps and, behind a proxy,
+  `TRUSTED_PROXY_COUNT`; the app warns at start-up about the caps.
 - The page says the same thing whether or not an address already has an account, so it cannot be used to find out who
   does. New accounts start empty and never take over data from the single-user days; only the first account made with
   `manage.py create-user` does.

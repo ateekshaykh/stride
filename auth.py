@@ -9,6 +9,7 @@ from flask import Blueprint, Response, abort, redirect, render_template, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import config
+import disposable
 import limits
 import mail
 from accounts import (
@@ -418,6 +419,9 @@ def signup():
         return response
     if not _looks_like_an_email(email):
         return _signup_page('That does not look like an email address.', email=email, status=400)
+    if disposable.is_disposable(email):
+        return _signup_page('Please use a permanent email address: temporary-mail services cannot be used to sign up.',
+                            email=email, status=400)
     if len(password) < config.MIN_PASSWORD_LENGTH:
         return _signup_page(f'Use a password of at least {config.MIN_PASSWORD_LENGTH} characters.', email=email,
                             status=400)
