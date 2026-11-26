@@ -7,7 +7,6 @@ import secrets
 import sqlite3
 from datetime import timedelta
 
-from dotenv import load_dotenv
 from flask import Flask
 from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
@@ -15,9 +14,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-load_dotenv()  # before config reads the environment
-
-import config  # noqa: E402
+import config  # noqa: E402  (reads .env itself, before anything else here looks at the environment)
 import logs  # noqa: E402
 
 app = Flask(__name__)

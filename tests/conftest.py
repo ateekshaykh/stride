@@ -15,6 +15,7 @@ import pytest
 
 _tmp_dir = tempfile.mkdtemp(prefix='wpa_tests_')
 atexit.register(shutil.rmtree, _tmp_dir, ignore_errors=True)
+os.environ['SKIP_DOTENV'] = '1'  # a developer's .env must not change what the tests see
 os.environ['DATABASE_URL'] = 'sqlite:///' + os.path.join(_tmp_dir, 'test.db').replace('\\', '/')
 # Empty values win over a developer's .env (load_dotenv never overrides existing variables),
 # so no test can call OpenAI or PageSpeed by accident.

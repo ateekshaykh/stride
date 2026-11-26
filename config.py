@@ -3,6 +3,14 @@
 import os
 from datetime import timedelta
 
+from dotenv import load_dotenv
+
+# Read .env here, not only in core.py: whichever module imports config first decides when the environment is read,
+# and a settings file loaded after that is silently ignored. Variables already set (the real environment, a test's
+# own values) always win. SKIP_DOTENV=1 turns it off, which the tests use so a developer's .env cannot change them.
+if os.environ.get('SKIP_DOTENV') != '1':
+    load_dotenv()
+
 
 def _env_int(name, default):
     try:
