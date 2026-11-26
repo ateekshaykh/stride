@@ -91,6 +91,51 @@ const CHECK_STATUS_META = {
 };
 const CHECK_STATUS_ORDER = ['fail', 'warn', 'pass'];
 
+// A fix generated from the page itself (meta tags, JSON-LD, robots.txt, ...): shown collapsed, as text only, with a
+// button that copies it.
+function buildFixSnippet(snippet) {
+  const details = document.createElement('details');
+  details.className = 'fix-snippet';
+  const summary = document.createElement('summary');
+  summary.textContent = `Copy-ready fix: ${snippet.title}`;
+  details.appendChild(summary);
+
+  if (snippet.where) {
+    const where = document.createElement('p');
+    where.className = 'fix-where';
+    where.textContent = snippet.where;
+    details.appendChild(where);
+  }
+  const pre = document.createElement('pre');
+  pre.className = 'fix-code';
+  pre.tabIndex = 0;
+  const code = document.createElement('code');
+  code.textContent = snippet.code;  // text, never markup: the content came from the analyzed page
+  pre.appendChild(code);
+  details.appendChild(pre);
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'toolbar-btn fix-copy';
+  button.textContent = 'Copy';
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(snippet.code);
+      button.textContent = 'Copied';
+    } catch (error) {
+      const range = document.createRange();  // no clipboard access: select it so Ctrl+C works
+      range.selectNodeContents(code);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      button.textContent = 'Press Ctrl+C';
+    }
+    setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+  });
+  details.appendChild(button);
+  return details;
+}
+
 function buildCheckCard(check) {
   const card = document.createElement('div');
   card.className = `check-card check-card-${check.status}`;
@@ -112,6 +157,10 @@ function buildCheckCard(check) {
 
   body.appendChild(label);
   body.appendChild(detail);
+  if (check.snippet && check.snippet.code) {
+    body.appendChild(buildFixSnippet(check.snippet));
+    card.classList.add('check-card-has-fix');
+  }
   card.appendChild(iconEl);
   card.appendChild(body);
   return card;

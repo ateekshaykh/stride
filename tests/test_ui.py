@@ -1099,3 +1099,48 @@ def test_legal_pages_have_no_axe_violations(page, locked_server, path):
 def test_the_sign_up_form_still_has_no_axe_violations_with_the_terms_checkbox(page, signup_server):
     page.goto(f'{signup_server.url}/signup')
     assert violations(page) == []
+
+
+# ---- copy-ready fixes
+
+SNIPPET_RESULT = {
+    **FULL_RESULT,
+    'seo': {'score': 50, 'checks': [
+        {'id': 'meta_description', 'status': 'fail', 'label': 'Meta description', 'detail': 'Missing meta description.',
+         'snippet': {'title': 'A meta description', 'where': 'Inside <head>', 'language': 'html',
+                     'code': '<meta name="description" content="<img src=x onerror=window.__pwned=true>">'}},
+        check('pass', 'Canonical'),
+    ]},
+}
+
+
+def test_a_failed_check_shows_its_copy_ready_fix_as_plain_text(page):
+    run_analysis(page, SNIPPET_RESULT)
+    details = page.locator('details.fix-snippet')
+    assert details.count() == 1
+    assert 'Copy-ready fix: A meta description' in details.locator('summary').inner_text()
+    details.locator('summary').click()
+    assert details.locator('.fix-code').inner_text() == SNIPPET_RESULT['seo']['checks'][0]['snippet']['code']
+    assert details.locator('.fix-code img').count() == 0      # shown as text, never parsed as markup
+    assert page.evaluate('window.__pwned') is None
+    assert 'Inside <head>' in details.locator('.fix-where').inner_text()
+
+
+def test_the_copy_button_puts_the_snippet_on_the_clipboard(page):
+    page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+    run_analysis(page, SNIPPET_RESULT)
+    page.locator('details.fix-snippet summary').click()
+    page.click('.fix-copy')
+    page.wait_for_function("() => document.querySelector('.fix-copy').textContent !== 'Copy'")
+    assert page.evaluate('navigator.clipboard.readText()') == SNIPPET_RESULT['seo']['checks'][0]['snippet']['code']
+
+
+def test_a_result_with_a_fix_has_no_axe_violations(page):
+    run_analysis(page, SNIPPET_RESULT)
+    page.locator('details.fix-snippet summary').click()
+    assert violations(page) == []
+
+
+def test_checks_that_passed_or_have_no_fix_show_no_copy_section(page):
+    run_analysis(page)
+    assert page.locator('details.fix-snippet').count() == 0

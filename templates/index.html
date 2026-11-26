@@ -1045,6 +1045,61 @@
       word-break: break-word;
     }
 
+    .fix-snippet {
+      margin-top: 8px;
+    }
+
+    /* A card with a fix takes the whole row, so the code has room. */
+    .check-card-has-fix {
+      grid-column: 1 / -1;
+    }
+
+    /* Undo the check-group summary look (a coloured bar and arrow) that this nested summary would inherit. */
+    .check-group .fix-snippet summary {
+      display: list-item;
+      list-style: revert;
+      padding: 2px 0;
+      border-left: 0;
+      border-radius: 0;
+      background: none;
+      color: var(--primary-strong);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .check-group .fix-snippet summary::before {
+      content: none;
+    }
+
+    .check-group .fix-snippet summary::-webkit-details-marker {
+      display: revert;
+    }
+
+    .fix-code code {
+      padding: 0;
+      background: none;
+    }
+
+    .fix-where {
+      margin: 8px 0 4px;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .fix-code {
+      margin: 4px 0 8px;
+      padding: 12px;
+      max-height: 320px;
+      overflow: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
     .recommendations {
       margin-top: 20px;
       padding-top: 16px;

@@ -6,6 +6,7 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
+import fixes
 import url_safety  # noqa: F401  (installs the connection guard before any fetch)
 from browser_metrics import BrowserNotInstalledError, measure_core_web_vitals
 from geo_checks import run_geo_checks
@@ -196,6 +197,7 @@ def _analyze_directly(url, progress=None):
     _report(progress, 'Running SEO and AI-readiness checks, including link health')
     seo = run_seo_checks(soup, response.url)
     geo = run_geo_checks(soup, response.url, response.headers, core_web_vitals['renderedWordCount'])
+    fixes.attach_snippets(seo['checks'] + geo['checks'], soup, response.url)  # copy-ready fixes for what failed
     if not pagespeed_future.done():
         _report(progress, 'Waiting for Google PageSpeed Insights')
     pagespeed = pagespeed_future.result()

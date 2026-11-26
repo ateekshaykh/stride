@@ -58,6 +58,7 @@ What is isolated, so a test run is always safe:
 | `test_pagespeed.py` | When Lighthouse data can be trusted; SEO audit mapping |
 | `test_seo_checks.py`, `test_seo_links.py` | Every classic SEO check and link health |
 | `test_geo_checks.py` | Every GEO/AEO check |
+| `test_fixes.py` | The copy-ready fixes: what each failed check gets, that nothing is offered for passes, that page text is escaped, and that real check ids still map to a fix |
 | `test_agent.py` | Recommendations, comparison and the tool-calling chat loop |
 | `test_app_helpers.py` | The agent's data tools, regression detection, alerts, scheduling |
 | `test_api.py` | Endpoints, validation, limits, background jobs, scheduled crawls |

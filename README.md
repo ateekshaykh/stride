@@ -38,6 +38,12 @@ the system's reduced-motion setting, and reads in full with scripts off.
 
 - **Analyze:** a URL gives scores, Core Web Vitals, SEO and GEO checks, slow resources and
   recommendations. A full run takes one to two minutes.
+- **Copy-ready fixes:** a check that fails or warns can come with the actual fix to paste in, shown collapsed under it with a
+  Copy button: the `<title>`, meta description, canonical and viewport tags, a `robots.txt` (or just the lines that let the
+  blocked AI crawlers in), a starter `sitemap.xml` and `llms.txt`, and JSON-LD (an `Organization`, plus an `Article` when
+  the page is one). They are built by plain code from the page's own title, headings, description and links, with no AI and
+  no extra cost, and everything from the page is escaped for where it will be pasted. They are starting points: read them
+  before you publish. They are stored with the report like the rest of the result (`fixes.py`).
 - **Compare:** two to four sites side by side, with an AI summary. Sites are analyzed two at a time
   (`COMPARE_PARALLELISM`; three sites took about 45 s instead of 71 s in one test). Browsers running
   side by side compete for CPU, which can nudge lab timings such as LCP, so set it to 1 if you want the
