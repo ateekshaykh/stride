@@ -44,6 +44,7 @@ What is isolated, so a test run is always safe:
 | `test_stalled_jobs.py` | Failing jobs nobody is working on, and failing a process's own jobs when it is told to stop |
 | `test_backup.py` | Consistent backups (even while writing), rotation, restore, the scheduled backup, `manage.py backup` and `restore` |
 | `test_live.py` | Real sites and a real Chromium (marked `live`, run nightly): `pytest -m live` |
+| `test_legal.py` | The privacy policy and terms are public, name only the services in use, take the retention periods and operator from the configuration, and are linked from the landing, sign-in and sign-up pages |
 | `test_landing.py` | The landing page is self-contained (no inline scripts, nothing from other sites), every file it uses is served, its check counts and names match the code, and it makes no invented claims |
 | `test_account_security.py` | Signed-in devices (list, end one or all, expiry, cookie secrets) and two-factor sign-in (RFC code vectors, setup, replay, throttling, recovery codes, reset and delete interplay) |
 | `test_account_data.py` | Downloading your data (only yours, no secrets, limited) and deleting your account (password, last-account guard, everything removed, running work dropped, orphan clean-up) |

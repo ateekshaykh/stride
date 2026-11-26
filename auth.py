@@ -419,6 +419,9 @@ def signup():
         return response
     if not _looks_like_an_email(email):
         return _signup_page('That does not look like an email address.', email=email, status=400)
+    if request.form.get('agree') != '1':
+        return _signup_page('Please agree to the terms of service and the privacy policy to create an account.',
+                            email=email, status=400)
     if disposable.is_disposable(email):
         return _signup_page('Please use a permanent email address: temporary-mail services cannot be used to sign up.',
                             email=email, status=400)

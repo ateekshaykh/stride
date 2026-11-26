@@ -226,6 +226,12 @@ Set `OPEN_SIGNUP=1` and anyone who reaches the site can register at `/signup` wi
   `SIGNUP_CONFIRM_HOURS` (24), and a newer sign-up for the same address retires the older link. Opening the link
   shows a button, so a mail scanner that fetches links cannot create the account. Unconfirmed requests are deleted
   a day after they expire.
+- **Legal pages.** `/privacy` and `/terms` are public and linked from the landing page, the sign-in page and the sign-up
+  form, which needs a tick box agreeing to both. The texts are written from what the app does and fill in the retention
+  periods and which outside services are in use (OpenAI, PageSpeed, error monitoring, email) from the live configuration.
+  Set `LEGAL_OPERATOR_NAME` and `LEGAL_CONTACT_EMAIL` so they say who runs the site (the app warns at start-up if
+  sign-up is on and they are missing). They are a plain-language starting point, not legal advice: have them reviewed for
+  your country and use, and change `LEGAL_UPDATED` in `legal.py` whenever the wording changes.
 - **Accounts are free to make, so per-account limits are not enough.** Each account has its own hourly limits
   (`ANALYZE_LIMIT_PER_HOUR` and friends), but a person can register many accounts. Set the shared caps
   `OPENAI_CALLS_PER_DAY`/`_MONTH` and `PAGESPEED_CALLS_PER_DAY`/`_MONTH` so total spend has a ceiling however many

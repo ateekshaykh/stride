@@ -23,6 +23,7 @@ import accounts
 import analysis
 import auth
 import config
+import legal
 import limits  # noqa: F401  (wires the spend caps into agent.py and pagespeed_insights.py)
 import maintenance
 import pages
@@ -33,7 +34,8 @@ from core import app
 
 # Registering is all that is left to do here; each module has already attached its hooks and error
 # handlers to `app` by being imported.
-for blueprint in (auth.auth, account_security.account_security, pages.pages, analysis.analysis, tracking.tracking):
+for blueprint in (auth.auth, account_security.account_security, pages.pages, analysis.analysis, tracking.tracking,
+                  legal.legal):
     app.register_blueprint(blueprint)
 
 LOOPBACK_HOSTS = ('127.0.0.1', 'localhost', '::1')
@@ -76,6 +78,9 @@ def signup_warnings():
     if not accounts.signup_available():
         warnings.append('WARNING: OPEN_SIGNUP=1 but SMTP_HOST is not set, so the sign-up page cannot send '
                         'confirmation links and sign-up is unavailable.')
+    if not (config.LEGAL_OPERATOR_NAME and config.LEGAL_CONTACT_EMAIL):
+        warnings.append('WARNING: OPEN_SIGNUP=1 with no LEGAL_OPERATOR_NAME/LEGAL_CONTACT_EMAIL: the privacy policy and '
+                        'terms cannot say who runs the site or how to reach them. Set both.')
     if not (config.OPENAI_CALLS_PER_DAY or config.OPENAI_CALLS_PER_MONTH):
         warnings.append('WARNING: OPEN_SIGNUP=1 with no OPENAI_CALLS_PER_DAY/_MONTH: anyone can register and '
                         'spend your OpenAI budget. Set a shared cap.')

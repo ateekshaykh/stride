@@ -16,7 +16,7 @@ PUBLIC_ENDPOINTS = {'auth.login_page', 'auth.login', 'auth.logout', 'static', 'a
                     'pages.healthz', 'auth.forgot_password_page', 'auth.forgot_password',
                     'auth.reset_password_page', 'auth.reset_password', 'auth.signup_page', 'auth.signup',
                     'auth.signup_confirm_page', 'auth.signup_confirm', 'auth.login_2fa_page', 'auth.login_2fa',
-                    'pages.home'}
+                    'pages.home', 'legal.privacy', 'legal.terms'}
 
 
 @app.before_request

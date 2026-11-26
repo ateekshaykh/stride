@@ -17,9 +17,11 @@ def signup(app_ctx, monkeypatch):
     return sent
 
 
-def register(client, email='bob@example.com', password=PASSWORD, confirm=None):
-    return client.post('/signup', data={'email': email, 'password': password,
-                                        'confirm': password if confirm is None else confirm})
+def register(client, email='bob@example.com', password=PASSWORD, confirm=None, agree=True):
+    data = {'email': email, 'password': password, 'confirm': password if confirm is None else confirm}
+    if agree:
+        data['agree'] = '1'
+    return client.post('/signup', data=data)
 
 
 def token_from(message):
@@ -236,8 +238,10 @@ def test_the_operator_is_warned_about_missing_email_and_spend_caps(app_ctx, monk
     monkeypatch.setattr(app_ctx.config, 'OPEN_SIGNUP', True)
     monkeypatch.setenv('SMTP_HOST', '')
     text = ' '.join(app_ctx.app_py.signup_warnings())
-    assert 'SMTP_HOST' in text and 'OPENAI_CALLS' in text and 'PAGESPEED_CALLS' in text
+    assert 'SMTP_HOST' in text and 'OPENAI_CALLS' in text and 'PAGESPEED_CALLS' in text and 'LEGAL_OPERATOR_NAME' in text
     monkeypatch.setenv('SMTP_HOST', 'smtp.test')
+    monkeypatch.setattr(app_ctx.config, 'LEGAL_OPERATOR_NAME', 'Acme')
+    monkeypatch.setattr(app_ctx.config, 'LEGAL_CONTACT_EMAIL', 'a@acme.example')
     monkeypatch.setattr(app_ctx.config, 'OPENAI_CALLS_PER_DAY', 100)
     monkeypatch.setattr(app_ctx.config, 'PAGESPEED_CALLS_PER_MONTH', 1000)
     assert app_ctx.app_py.signup_warnings() == []
@@ -272,3 +276,17 @@ def test_a_refused_address_does_not_reveal_whether_it_has_an_account(client, app
     first = register(client, 'x@mailinator.com')
     second = register(client, 'y@mailinator.com')
     assert first.status_code == second.status_code == 400
+
+
+# ---- agreeing to the terms
+
+def test_sign_up_needs_the_terms_to_be_agreed_to(client, app_ctx, signup):
+    response = register(client, agree=False)
+    assert response.status_code == 400 and b'agree to the terms' in response.data
+    assert signup == [] and accounts(app_ctx) == []
+
+
+def test_the_sign_up_form_links_the_terms_and_privacy_policy_and_has_the_checkbox(client, app_ctx, signup):
+    html = client.get('/signup').get_data(as_text=True)
+    assert 'name="agree"' in html and 'required' in html.split('name="agree"')[1].split('>')[0]
+    assert 'href="/terms"' in html and 'href="/privacy"' in html

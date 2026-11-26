@@ -1,0 +1,78 @@
+{% extends 'legal_base.html' %}
+{% block title %}Privacy policy{% endblock %}
+{% block heading %}Privacy policy{% endblock %}
+{% block content %}
+    <p>This explains what Website Performance Analyzer stores about you, who else receives any of it, how long it is kept and
+    what you can do about it. The service is run by {{ operator }}{% if contact %}; you can reach them at
+    <a href="mailto:{{ contact }}">{{ contact }}</a>{% endif %}.</p>
+
+    <h2>What we store</h2>
+    <ul>
+      <li><strong>Your account:</strong> your email address and a hash of your password (never the password itself). If you turn on
+      two-factor sign-in, the authenticator secret and hashed recovery codes.</li>
+      <li><strong>Your analyses:</strong> the web addresses you analyze and the full result for each: timings, scores, checks
+      and recommendations. Addresses you ask the service to track, with their score history and any alert webhook address you add.</li>
+      <li><strong>Reports you share:</strong> a report has a random link. Anyone who has the link can open that one report
+      without signing in{% if report_days %}; the link stops working after {{ report_days }} days{% endif %}.</li>
+      <li><strong>Your sign-ins:</strong> a list of signed-in devices, each with the browser name your browser reports (not
+      your IP address), so you can see and end them from your Security page.</li>
+      <li><strong>Technical records:</strong> like any web server, the service handles your IP address to answer you and
+      to limit how fast anyone can send requests. Short-lived counters of recent requests are kept for that. Server logs
+      may also record requests, including IP addresses, for as long as the host keeps them.</li>
+    </ul>
+
+    <h2>Cookies and your browser</h2>
+    <p>One cookie keeps you signed in. It is needed for the service to work, lasts up to {{ session_days }} days and is not used for
+    tracking or advertising. There are no analytics or advertising cookies and no third-party trackers on these pages. Your
+    browser also remembers your recently analyzed addresses on your own device; that never leaves it.</p>
+
+    <h2>Who else receives data</h2>
+    <p>Analyzing a page means this service visits it from its own server with a headless browser, so the site you enter
+    sees a visit from this service, not from you. Beyond that:</p>
+    <ul>
+      {% if uses_openai %}<li><strong>OpenAI</strong> receives the address you analyzed, the check results and, for the
+      &ldquo;Ask AI&rdquo; tab, your question and relevant parts of your stored analyses, to write recommendations,
+      comparison summaries and answers. See OpenAI&rsquo;s own privacy policy for how it handles that data.</li>{% endif %}
+      {% if uses_pagespeed %}<li><strong>Google PageSpeed Insights</strong> receives the address you analyzed, to return its score
+      and field data.</li>{% endif %}
+      {% if sends_email %}<li>The <strong>email provider</strong> used by this service delivers messages to you: sign-up
+      confirmations, password resets and account notices.</li>{% endif %}
+      {% if uses_monitoring %}<li>An <strong>error-monitoring service</strong> receives a record when something breaks. It is set up not to
+      include cookies, request contents, IP addresses or email addresses, only the error and the account&rsquo;s number.</li>{% endif %}
+      {% if not (uses_openai or uses_pagespeed or sends_email or uses_monitoring) %}<li>No outside service receives your data.</li>{% endif %}
+      <li>We do not sell your data and do not share it for advertising.</li>
+    </ul>
+    <p>Some of these services are run from other countries, so your data may be processed outside the one you live in.</p>
+
+    <h2>How long we keep it</h2>
+    <ul>
+      <li>Finished reports: {% if report_days %}{{ report_days }} days{% else %}until you delete them or your account{% endif %}.</li>
+      <li>Analysis history: {% if history_days %}{{ history_days }} days{% else %}until you delete it or your account{% endif %}.</li>
+      <li>Failed or stuck jobs: a few days.</li>
+      <li>Your account and everything it owns: until you delete the account.</li>
+      {% if backup_keep %}<li>Backups: the service keeps a rolling set of the latest {{ backup_keep }}; deleting your account also removes it from them.</li>{% endif %}
+    </ul>
+
+    <h2>Your choices</h2>
+    <ul>
+      <li><strong>Download your data</strong> from your Account page: a file with your analyses, checks, recommendations,
+      tracked addresses and reports.</li>
+      <li><strong>Delete your account</strong> from the same page. It removes the account and everything it owns at once, shared
+      report links stop working{% if backup_keep %}, and copies in the service&rsquo;s backups are removed too{% endif %}.
+      Copies the operator keeps elsewhere may remain for a short while.</li>
+      <li>Depending on where you live you may have further rights, such as correcting, restricting or objecting to the use of your
+      data, or complaining to a data-protection authority.{% if contact %} Write to <a href="mailto:{{ contact }}">{{ contact }}</a>
+      and we will answer.{% endif %}</li>
+    </ul>
+
+    <h2>Security</h2>
+    <p>Passwords are stored hashed. Pages are served with a strict content policy, and two-factor sign-in is available. No system
+    is perfectly secure; if something goes wrong that affects your data, we will tell the affected people.</p>
+
+    <h2>Children</h2>
+    <p>The service is not meant for children under 16, and we do not knowingly collect their data.</p>
+
+    <h2>Changes</h2>
+    <p>If this policy changes, the date at the top changes{% if sends_email %}, and we will email account holders about changes that
+    matter{% endif %}. The latest version is always on this page.</p>
+{% endblock %}

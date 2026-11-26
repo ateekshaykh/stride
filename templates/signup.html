@@ -16,9 +16,10 @@
         <input type="password" id="password" name="password" autocomplete="new-password" minlength="{{ min_length }}" required>
         <label for="confirm">Password again</label>
         <input type="password" id="confirm" name="confirm" autocomplete="new-password" minlength="{{ min_length }}" required>
+        <label class="check"><input type="checkbox" name="agree" value="1" required> <span>I agree to the <a href="/terms" target="_blank" rel="noopener">terms of service</a> and have read the <a href="/privacy" target="_blank" rel="noopener">privacy policy</a>.</span></label>
         <button type="submit">Create account</button>
       </form>
     {% endif %}
     {% if sent and error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
-    <p class="links"><a href="/login">Back to sign in</a></p>
+    <p class="links"><a href="/login">Back to sign in</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
 {% endblock %}

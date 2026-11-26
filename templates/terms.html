@@ -1,0 +1,64 @@
+{% extends 'legal_base.html' %}
+{% block title %}Terms of service{% endblock %}
+{% block heading %}Terms of service{% endblock %}
+{% block content %}
+    <p>These terms apply when you use Website Performance Analyzer, run by {{ operator }}{% if contact %}
+    (<a href="mailto:{{ contact }}">{{ contact }}</a>){% endif %}. By creating an account or using the service you agree to them
+    and to the <a href="/privacy">privacy policy</a>. If you do not agree, please do not use it.</p>
+
+    <h2>What the service does</h2>
+    <p>It loads a web page you enter, measures how it performs and checks it for SEO and AI-search readiness, and reports the
+    results{% if uses_openai %}, with recommendations and summaries written by an AI model{% endif %}.
+    It also lets you track addresses over time and share reports by link.</p>
+
+    <h2>Your account</h2>
+    <ul>
+      <li>Give a real email address you can read, and keep your password and any recovery codes safe. You are responsible for what
+      happens under your account.</li>
+      <li>One person, one account. Do not create accounts to get around limits, and do not use temporary-mail addresses.</li>
+      <li>You can delete your account at any time from your Account page.</li>
+    </ul>
+
+    <h2>What you may analyze</h2>
+    <ul>
+      <li>Only analyze pages you own, or that you have permission to test, or that are public and that you are allowed to visit.
+      The service visits them from its own server, so you are responsible for the addresses you submit.</li>
+      <li>Do not point it at private networks, other people&rsquo;s internal systems or anything you are not entitled to access.</li>
+      <li>Do not use it to attack, overload or probe a site, to collect personal data, or to break any law or any other
+      site&rsquo;s terms. Requests are rate-limited and may be refused.</li>
+      <li>Do not try to bypass the limits, the sign-in or the security of the service, or interfere with other people&rsquo;s use of it.</li>
+    </ul>
+
+    <h2>Your content and shared reports</h2>
+    <p>The results of your analyses belong to you. You allow the service to store and process them to run it for you
+    {% if uses_openai %}(including sending them to the AI provider named in the privacy policy){% endif %}.
+    A shared report can be opened by anyone with its link until it expires or you delete it, so do not share a link
+    with people who should not see that report.</p>
+
+    <h2>Results are estimates</h2>
+    <p>Scores, timings and recommendations are measurements and suggestions from one automated visit, not guarantees.
+    They can differ from other tools or from what your visitors see, and the AI-written parts can be wrong. Check anything
+    important before you act on it. The service does not measure whether AI assistants cite your site today.</p>
+
+    <h2>Availability and changes</h2>
+    <p>The service is provided as it is. It may change, have downtime or limits, or be withdrawn, and data kept past
+    the retention periods in the privacy policy is not guaranteed. Keep your own copy of anything you need: you can download
+    your data from your Account page.</p>
+
+    <h2>Ending access</h2>
+    <p>We may suspend or close an account that breaks these terms or puts the service or other people at risk, and we will try
+    to say why where we can. You may stop using the service at any time.</p>
+
+    <h2>Liability</h2>
+    <p>To the extent the law allows, the service comes with no warranties, and {{ operator }} is not liable for indirect or
+    consequential loss, lost profits or lost data arising from its use. Nothing here limits liability that cannot be limited
+    by law, such as for death or personal injury caused by negligence, or for fraud.</p>
+
+    <h2>Changes to these terms</h2>
+    <p>We may update these terms; the date at the top shows the latest version. Continuing to use the service after a change
+    means you accept it.</p>
+
+    <h2>Contact</h2>
+    <p>{% if contact %}Questions about these terms: <a href="mailto:{{ contact }}">{{ contact }}</a>.{% else %}Questions about these terms
+    go to the operator of this site.{% endif %}</p>
+{% endblock %}

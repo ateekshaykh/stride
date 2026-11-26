@@ -833,6 +833,7 @@ def test_signing_up_through_the_form_and_the_emailed_link_opens_the_app(page, si
     page.fill('#email', 'newcomer@example.com')
     page.fill('#password', PASSWORD)
     page.fill('#confirm', PASSWORD)
+    page.check('input[name=agree]')
     page.click('button[type=submit]')
     page.wait_for_selector('text=was just sent')
     assert violations(page) == []
@@ -1085,3 +1086,16 @@ def test_landing_header_stays_on_one_line_on_a_phone(page, locked_server):
     page.goto(locked_server)
     box = page.locator('.nav-cta').bounding_box()
     assert box['height'] < 56 and box['width'] > 60  # "Sign in" on a single line
+
+
+# ---- the legal pages
+
+@pytest.mark.parametrize('path', ['/privacy', '/terms'])
+def test_legal_pages_have_no_axe_violations(page, locked_server, path):
+    page.goto(f'{locked_server}{path}')
+    assert violations(page) == []
+
+
+def test_the_sign_up_form_still_has_no_axe_violations_with_the_terms_checkbox(page, signup_server):
+    page.goto(f'{signup_server.url}/signup')
+    assert violations(page) == []

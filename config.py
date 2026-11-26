@@ -89,3 +89,6 @@ SIGNUP_CONFIRM_HOURS = _env_int('SIGNUP_CONFIRM_HOURS', 24)  # how long a confir
 # Sign-up refuses addresses at throwaway-mail domains (see disposable.py). Comma-separated lists of domains:
 DISPOSABLE_DOMAINS_EXTRA = os.environ.get('DISPOSABLE_DOMAINS_EXTRA', '')  # more domains to refuse
 ALLOWED_EMAIL_DOMAINS = os.environ.get('ALLOWED_EMAIL_DOMAINS', '')  # domains to accept even if listed or refused above
+# Who runs the site, for the privacy policy and terms (/privacy, /terms). Set both before opening sign-up.
+LEGAL_OPERATOR_NAME = os.environ.get('LEGAL_OPERATOR_NAME', '').strip()
+LEGAL_CONTACT_EMAIL = os.environ.get('LEGAL_CONTACT_EMAIL', '').strip()
