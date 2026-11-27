@@ -626,7 +626,9 @@ def test_tracked_list_buttons_say_which_url_they_act_on(page):
     page.click('#tab-dashboard')
     page.wait_for_selector('text=tracked.example')
     names = page.evaluate("[...document.querySelectorAll('#trackedList button')].map(b => b.getAttribute('aria-label'))")
-    assert names == ['Run https://tracked.example now', 'Stop tracking https://tracked.example']
+    assert names == ['Run now: https://tracked.example', 'Untrack https://tracked.example']
+    visible = page.evaluate("[...document.querySelectorAll('#trackedList .tracked-actions button')].map(b => b.textContent.trim())")
+    assert all(label.startswith(text) for label, text in zip(names, visible, strict=True))   # the name contains what is on the button
 
 
 def test_the_conversation_is_a_live_log(page):

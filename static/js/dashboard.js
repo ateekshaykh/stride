@@ -101,7 +101,7 @@ async function loadTrackedUrls() {
       const runNowBtn = document.createElement('button');
       runNowBtn.type = 'button';
       runNowBtn.innerHTML = `${icon('play')}Run now`;
-      runNowBtn.setAttribute('aria-label', `Run ${t.url} now`);
+      runNowBtn.setAttribute('aria-label', `Run now: ${t.url}`);  // starts with the visible text, so voice control can say it
       runNowBtn.addEventListener('click', async () => {
         const resetButton = () => {
           runNowBtn.disabled = false;
@@ -136,7 +136,7 @@ async function loadTrackedUrls() {
       untrackBtn.type = 'button';
       untrackBtn.className = 'btn-danger-ghost';
       untrackBtn.innerHTML = `${icon('trash')}Untrack`;
-      untrackBtn.setAttribute('aria-label', `Stop tracking ${t.url}`);
+      untrackBtn.setAttribute('aria-label', `Untrack ${t.url}`);  // starts with the visible text, so voice control can say it
       untrackBtn.addEventListener('click', async () => {
         await fetch(`/tracked/${t.id}`, { method: 'DELETE' });
         loadTrackedUrls();
