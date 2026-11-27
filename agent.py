@@ -20,9 +20,15 @@ you were given — never invent an issue the data doesn't support, and never rec
 fixing something that already passed.
 
 Respond ONLY with JSON in this exact shape:
-{"recommendations": [{"priority": 1, "issue": "...", "impact": "...", "fix": "..."}]}
-Order by priority (1 = most important). Return at most 8 items. If everything passed,
-return an empty list."""
+{"recommendations": [{"priority": 1, "issue": "...", "impact": "...", "fix": "...",
+ "impactLevel": "high", "effort": "low", "evidence": ["title"]}]}
+- impactLevel: how much fixing it would help, "high", "medium" or "low".
+- effort: how much work the fix takes, "low" (a few minutes or one line), "medium" or "high".
+- evidence: the "id" of each failed or warned check that this recommendation rests on, or, for
+  a performance problem, one of: ttfb, loadTime, pageWeight, totalWeight, requestCount, lcp,
+  cls, inp, pagespeed. Use only ids that appear in the data you were given.
+Put high-impact, low-effort fixes first (1 = do this first). Return at most 8 items. If
+everything passed, return an empty list."""
 
 COMPARE_SYSTEM_PROMPT = """You are a website performance and SEO/GEO/AEO advisor. You are
 given summary metrics for two or more websites that were just analyzed. Write a short
@@ -103,6 +109,69 @@ def _get_client() -> OpenAI | None:
     return _client
 
 
+IMPACT_RANK = {'high': 3, 'medium': 2, 'low': 1}
+EFFORT_RANK = {'low': 1, 'medium': 2, 'high': 3}
+METRIC_EVIDENCE = {
+    'ttfb': 'Time to first byte', 'loadTime': 'Load time', 'pageWeight': 'Page weight', 'totalWeight': 'Total weight',
+    'requestCount': 'Requests made', 'lcp': 'Largest Contentful Paint', 'cls': 'Cumulative Layout Shift',
+    'inp': 'Interaction to Next Paint', 'pagespeed': 'PageSpeed score',
+}
+MAX_EVIDENCE = 5
+
+
+def _evidence_catalogue(analysis: dict[str, Any]) -> dict[str, str]:
+    """Everything a recommendation may cite: the checks that failed or warned, and the performance measurements."""
+    catalogue = dict(METRIC_EVIDENCE)
+    for group in ('seo', 'geo'):
+        for check in (analysis.get(group) or {}).get('checks') or []:
+            if isinstance(check, dict) and check.get('status') != 'pass' and check.get('id'):
+                catalogue[str(check['id'])] = str(check.get('label') or check['id'])
+    return catalogue
+
+
+def normalize_recommendations(recommendations: list[Any], analysis: dict[str, Any]) -> list[Any]:
+    """Checks what the model said against the data and puts the quick wins first.
+
+    `evidence` keeps only ids the analysis really has (a made-up one is dropped) and becomes [{id, label}] so the page can
+    name them. `impactLevel` and `effort` must be one of high/medium/low or they are dropped. When any recommendation
+    carries both, the list is ranked by impact divided by effort, so a high-impact, low-effort fix comes before a
+    high-impact, high-effort one, ties keep the model's order, and the priorities are renumbered 1, 2, 3...
+    A list with none of these fields comes back as it was."""
+    catalogue = _evidence_catalogue(analysis)
+    cleaned: list[Any] = []
+    for rec in recommendations:
+        if not isinstance(rec, dict):
+            cleaned.append(rec)
+            continue
+        rec = dict(rec)
+        for key, ranks in (('impactLevel', IMPACT_RANK), ('effort', EFFORT_RANK)):
+            value = str(rec.get(key, '')).strip().lower()
+            if value in ranks:
+                rec[key] = value
+            else:
+                rec.pop(key, None)
+        raw = rec.pop('evidence', None)
+        ids = [i for i in (raw if isinstance(raw, list) else []) if isinstance(i, str) and i in catalogue]
+        ids = list(dict.fromkeys(ids))[:MAX_EVIDENCE]
+        if ids:
+            rec['evidence'] = [{'id': i, 'label': catalogue[i]} for i in ids]
+        cleaned.append(rec)
+
+    if not any(isinstance(r, dict) and 'impactLevel' in r and 'effort' in r for r in cleaned):
+        return cleaned
+
+    def worth(rec: Any) -> float:
+        if not isinstance(rec, dict):
+            return 0.0
+        return IMPACT_RANK.get(rec.get('impactLevel', 'medium'), 2) / EFFORT_RANK.get(rec.get('effort', 'medium'), 2)
+
+    ranked = sorted(enumerate(cleaned), key=lambda pair: (-worth(pair[1]), pair[0]))
+    ordered = [rec for _, rec in ranked]
+    for number, rec in enumerate((r for r in ordered if isinstance(r, dict)), start=1):
+        rec['priority'] = number
+    return ordered
+
+
 def generate_recommendations(url: str, analysis: dict[str, Any]) -> list[Any] | None:
     client = _get_client()
     if client is None or not _spend_allowed():
@@ -142,7 +211,9 @@ def generate_recommendations(url: str, analysis: dict[str, Any]) -> list[Any] | 
         return None
 
     recommendations = data.get('recommendations')
-    return recommendations if isinstance(recommendations, list) else []
+    if not isinstance(recommendations, list):
+        return []
+    return normalize_recommendations(recommendations, analysis)
 
 
 def compare_websites(summaries: list[dict[str, Any]]) -> str | None:

@@ -203,6 +203,41 @@ export function renderCheckSection(title, group) {
   return section;
 }
 
+const LEVEL_WORDS = { high: 'High', medium: 'Medium', low: 'Low' };
+
+// "Impact: High · Effort: Low", and a Quick win tag when it is worth a lot for little work. Nothing is shown for a
+// recommendation that carries no levels (an older report).
+function recommendationTags(rec) {
+  const impact = LEVEL_WORDS[rec.impactLevel];
+  const effort = LEVEL_WORDS[rec.effort];
+  if (!impact && !effort) return null;
+  const row = document.createElement('p');
+  row.className = 'rec-tags';
+  const add = (text, className = '') => {
+    const tag = document.createElement('span');
+    tag.className = `rec-tag ${className}`.trim();
+    tag.textContent = text;
+    row.appendChild(tag);
+  };
+  if (impact) add(`Impact: ${impact}`);
+  if (effort) add(`Effort: ${effort}`);
+  if (rec.effort === 'low' && (rec.impactLevel === 'high' || rec.impactLevel === 'medium')) add('Quick win', 'rec-tag-win');
+  return row;
+}
+
+// The measured findings the recommendation rests on, named in plain text.
+function recommendationEvidence(rec) {
+  if (!Array.isArray(rec.evidence) || rec.evidence.length === 0) return null;
+  const line = document.createElement('p');
+  line.className = 'rec-evidence';
+  const label = document.createElement('span');
+  label.className = 'rec-evidence-label';
+  label.textContent = 'Based on';
+  line.appendChild(label);
+  line.appendChild(document.createTextNode(` ${rec.evidence.map(item => String(item.label || item.id)).join(', ')}`));
+  return line;
+}
+
 export function renderRecommendations(recommendations) {
   const section = document.createElement('div');
   section.className = 'recommendations';
@@ -236,6 +271,11 @@ export function renderRecommendations(recommendations) {
         <p class="rec-issue">${escapeHtml(rec.issue || '')}</p>
         <p class="rec-impact">${escapeHtml(rec.impact || '')}</p>
         <p class="fix"><span class="fix-label">Fix</span><span class="sr-only">: </span>${escapeHtml(rec.fix || '')}</p>`;
+
+      const tags = recommendationTags(rec);
+      if (tags) body.insertBefore(tags, body.firstChild.nextSibling);
+      const evidence = recommendationEvidence(rec);
+      if (evidence) body.appendChild(evidence);
 
       item.appendChild(badge);
       item.appendChild(body);
