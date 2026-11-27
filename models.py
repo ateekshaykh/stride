@@ -154,6 +154,16 @@ class TrackedUrl(db.Model):
     __table_args__ = (db.UniqueConstraint('user_id', 'url', name='uq_tracked_user_url'),)
 
 
+class DigestSetting(db.Model):
+    """How one account wants its summary of tracked URLs delivered (see digest.py). One row per account."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, unique=True)
+    frequency = db.Column(db.String(10), nullable=False, default='off')  # 'off' | 'daily' | 'weekly'
+    by_email = db.Column(db.Boolean, nullable=False, default=False)  # to the account's own address
+    webhook_url = db.Column(db.String(500))  # a Slack or Discord incoming webhook
+    last_sent_at = db.Column(db.DateTime)  # also set when the digest is switched on, so the first one is a period later
+
+
 # Hits are kept in the database so every process (and a restart) shares one budget.
 RateHit = rate_hit_table(db.metadata)
 limiter = DbRateLimiter(RateHit, lambda: db.engine)

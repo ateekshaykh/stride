@@ -29,6 +29,7 @@ from accounts import (
     would_leave_the_app_open,
 )
 from core import app, db
+from digest import view_for as digest_view
 from models import PasswordReset, SignupRequest, User, _utcnow, limiter
 
 auth = Blueprint('auth', __name__)
@@ -259,8 +260,7 @@ def account_page():
     user = _current_user()
     if user is None:
         return redirect('/')  # no accounts yet (open mode); nothing to manage
-    return render_template('account.html', email=user.email, message=None, error=None,
-                           min_length=config.MIN_PASSWORD_LENGTH, two_factor=two_factor_enabled(user))
+    return _account_page(user)
 
 
 @auth.route('/account/password', methods=['POST'])
@@ -270,11 +270,7 @@ def change_password():
         return redirect('/')
 
     def page(error=None, message=None, status=200):
-        response = app.make_response(render_template('account.html', email=user.email, message=message,
-                                                     error=error, min_length=config.MIN_PASSWORD_LENGTH,
-                                                     two_factor=two_factor_enabled(user)))
-        response.status_code = status
-        return response
+        return _account_page(user, error=error, message=message, status=status)
 
     if limiter.hit(f'login-acct:{user.email}', config.LOGIN_ATTEMPTS_PER_15_MIN, 900) is not None:
         return page('Too many attempts. Try again in a few minutes.', status=429)
@@ -295,7 +291,7 @@ def change_password():
 def _account_page(user, error=None, message=None, status=200):
     response = app.make_response(render_template('account.html', email=user.email, message=message, error=error,
                                                   min_length=config.MIN_PASSWORD_LENGTH,
-                                                  two_factor=two_factor_enabled(user)))
+                                                  two_factor=two_factor_enabled(user), digest=digest_view(user)))
     response.status_code = status
     return response
 

@@ -1177,3 +1177,24 @@ def test_recommendations_show_impact_effort_quick_win_and_evidence(page):
 def test_a_result_with_ranked_recommendations_has_no_axe_violations(page):
     run_analysis(page, RANKED_RESULT)
     assert violations(page) == []
+
+
+# ---- the digest controls on the Account page
+
+def test_the_account_page_digest_form_has_no_axe_violations_and_saves_a_choice(page, locked_server, monkeypatch):
+    monkeypatch.setenv('SMTP_HOST', 'smtp.test')
+    page.goto(f'{locked_server}/login')
+    sign_in_through_the_form(page)
+    page.goto(f'{locked_server}/account')
+    assert violations(page) == []
+    page.select_option('#digest-frequency', 'weekly')
+    page.fill('#digest-webhook', 'https://hooks.slack.com/services/T000/B000/XXXX')
+    page.click('text=Save digest')
+    page.wait_for_selector('text=Digest saved')
+    assert page.input_value('#digest-frequency') == 'weekly'
+    assert page.input_value('#digest-webhook') == 'https://hooks.slack.com/services/T000/B000/XXXX'
+    assert violations(page) == []
+    page.select_option('#digest-frequency', 'weekly')
+    page.fill('#digest-webhook', 'https://example.org/not-chat')
+    page.click('text=Save digest')
+    page.wait_for_selector('text=incoming-webhook')

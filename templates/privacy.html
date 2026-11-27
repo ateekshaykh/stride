@@ -12,6 +12,8 @@
       two-factor sign-in, the authenticator secret and hashed recovery codes.</li>
       <li><strong>Your analyses:</strong> the web addresses you analyze and the full result for each: timings, scores, checks
       and recommendations. Addresses you ask the service to track, with their score history and any alert webhook address you add.</li>
+      <li><strong>Your alert and digest settings:</strong> if you turn on the digest, how often you want it, whether it goes to your
+      email address, and any Slack or Discord webhook address you add.</li>
       <li><strong>Reports you share:</strong> a report has a random link. Anyone who has the link can open that one report
       without signing in{% if report_days %}; the link stops working after {{ report_days }} days{% endif %}.</li>
       <li><strong>Your sign-ins:</strong> a list of signed-in devices, each with the browser name your browser reports (not
@@ -40,6 +42,8 @@
       {% if uses_monitoring %}<li>An <strong>error-monitoring service</strong> receives a record when something breaks. It is set up not to
       include cookies, request contents, IP addresses or email addresses, only the error and the account&rsquo;s number.</li>{% endif %}
       {% if not (uses_openai or uses_pagespeed or sends_email or uses_monitoring) %}<li>No outside service receives your data.</li>{% endif %}
+      <li>If you add a Slack or Discord (or other) webhook address for score alerts or the digest, the alert and digest messages, with the
+      addresses you track and their scores, are sent to that address, which you control and which is run by someone else.</li>
       <li>We do not sell your data and do not share it for advertising.</li>
     </ul>
     <p>Some of these services are run from other countries, so your data may be processed outside the one you live in.</p>

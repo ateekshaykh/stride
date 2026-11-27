@@ -103,11 +103,21 @@ def _run_fail_stalled():
             app.logger.exception('Checking for stalled jobs failed')
 
 
+def _run_digests():
+    import digest  # imported here: digest needs the tracking module, which needs this one's neighbours
+    try:
+        digest.run_due_digests()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception('Sending digests failed')
+
+
 def start_scheduler():
     scheduler = BackgroundScheduler()
     scheduler.add_job(_run_due_scheduled_crawls, 'interval', minutes=60)
     scheduler.add_job(_run_prune, 'interval', hours=24)
     scheduler.add_job(_run_fail_stalled, 'interval', minutes=5)
+    scheduler.add_job(_run_digests, 'interval', minutes=60)
     if config.BACKUP_DIR:
         scheduler.add_job(_run_backup, 'interval', hours=6, next_run_time=datetime.now(UTC))
     scheduler.start()

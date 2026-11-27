@@ -56,5 +56,15 @@ def discord_body(payload):
     return {'content': text, 'allowed_mentions': {'parse': []}}
 
 
+def message_body(kind, title, lines):
+    """A plain message (a title and lines of text) in the shape Slack or Discord accepts."""
+    if kind == 'slack':
+        return {'text': '\n'.join([f'*{_slack_escape(title)}*', *(_slack_escape(line) for line in lines)])}
+    text = '\n'.join([title, *lines])
+    if len(text) > DISCORD_LIMIT:
+        text = text[:DISCORD_LIMIT - 1].rstrip() + '…'
+    return {'content': text, 'allowed_mentions': {'parse': []}}
+
+
 def body_for(kind, payload):
     return slack_body(payload) if kind == 'slack' else discord_body(payload)

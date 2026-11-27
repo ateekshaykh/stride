@@ -60,6 +60,7 @@ What is isolated, so a test run is always safe:
 | `test_geo_checks.py` | Every GEO/AEO check |
 | `test_recommendation_ranking.py` | Impact/effort/evidence on recommendations: ranking by impact over effort, evidence checked against the analysis, odd model output |
 | `test_why_dropped.py` | The reasons given when a score drops: which checks or measurements got worse, the cap, the honest "nothing changed" case, and delivery |
+| `test_digest.py` | Digests: the content (changes, reasons, problems), delivery by email and Slack/Discord, when one is due and that only one process sends it, the Account page controls and their validation, and that the setting is exported and deleted with the account |
 | `test_chat_alerts.py` | Slack and Discord alert messages: exact-host detection, escaping, no pings, and that other webhooks still get the signed JSON |
 | `test_fixes.py` | The copy-ready fixes: what each failed check gets, that nothing is offered for passes, that page text is escaped, and that real check ids still map to a fix |
 | `test_agent.py` | Recommendations, comparison and the tool-calling chat loop |

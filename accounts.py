@@ -15,6 +15,7 @@ import totp
 from core import app, db
 from models import (
     Check,
+    DigestSetting,
     Job,
     LoginSession,
     PasswordReset,
@@ -253,6 +254,7 @@ def delete_account(user, record=True):
     PasswordReset.query.filter(PasswordReset.user_id == user.id).delete(synchronize_session=False)
     LoginSession.query.filter(LoginSession.user_id == user.id).delete(synchronize_session=False)
     RecoveryCode.query.filter(RecoveryCode.user_id == user.id).delete(synchronize_session=False)
+    DigestSetting.query.filter(DigestSetting.user_id == user.id).delete(synchronize_session=False)
     SignupRequest.query.filter(SignupRequest.email == user.email).delete(synchronize_session=False)
     # Rate-limit counters are keyed by account number, which a later account may reuse.
     db.session.execute(RateHit.delete().where(RateHit.c.key.like(f'%:user{user.id}')))
@@ -300,6 +302,14 @@ def reapply_erasures(log):
 
 def _iso(moment):
     return moment.isoformat() if moment else None
+
+
+def _digest_export(user):
+    setting = DigestSetting.query.filter_by(user_id=user.id).first()
+    if setting is None:
+        return None
+    return {'frequency': setting.frequency, 'byEmail': setting.by_email, 'webhookUrl': setting.webhook_url,
+            'lastSentAt': _iso(setting.last_sent_at)}
 
 
 def export_account(user):
@@ -352,5 +362,6 @@ def export_account(user):
         'account': {'email': user.email, 'createdAt': _iso(user.created_at)},
         'analyses': analyses,
         'trackedUrls': tracked,
+        'digest': _digest_export(user),
         'reports': reports,
     }

@@ -23,6 +23,7 @@ import accounts
 import analysis
 import auth
 import config
+import digest
 import legal
 import limits  # noqa: F401  (wires the spend caps into agent.py and pagespeed_insights.py)
 import maintenance
@@ -35,7 +36,7 @@ from core import app
 # Registering is all that is left to do here; each module has already attached its hooks and error
 # handlers to `app` by being imported.
 for blueprint in (auth.auth, account_security.account_security, pages.pages, analysis.analysis, tracking.tracking,
-                  legal.legal):
+                  legal.legal, digest.digest):
     app.register_blueprint(blueprint)
 
 LOOPBACK_HOSTS = ('127.0.0.1', 'localhost', '::1')

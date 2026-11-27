@@ -64,6 +64,13 @@ the system's reduced-motion setting, and reads in full with scripts off.
   worse, or which measurements (LCP, load time, weight, ...) got 20% or more worse behind a PageSpeed drop. It says so plainly when
   nothing changed that explains it. Generic webhooks get these as a `why` list beside `issues`. Only the exact hosts `hooks.slack.com` and `discord.com`
   (plus `discordapp.com` and Slack's government host) are treated that way, and Discord messages cannot ping anyone.
+- **Digest:** an optional summary of the URLs you track, by email and/or to a Slack or Discord channel, every day or week (off
+  until you turn it on, on the Account page). Each URL shows its three scores with the change since about one period ago, how
+  many checks fail, the reason when a score dropped, and any URL that could not be analyzed. Nothing is sent if you track nothing.
+  Switching it on starts the clock, so the first one arrives a full period later; **Send me one now** tests it (3 an hour). It
+  needs `SMTP_HOST` for email (the option is hidden without it) and sends plain text. Set `PUBLIC_URL` to give the email footer a
+  link to the Account page. With several app processes only one sends each digest. It is part of the account's data: it is in the
+  export and removed, with backups' copies, when the account is deleted.
 - **Ask AI:** questions answered from your stored analyses.
 
 ### Sites that block scanners

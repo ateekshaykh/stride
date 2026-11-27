@@ -20,6 +20,30 @@
     <p>See the devices that are signed in to your account and sign any of them out, and turn on two-factor sign-in
     with an authenticator app.</p>
     <a class="button secondary" href="/account/security">Devices and two-factor sign-in</a>
+    {% if digest %}
+    <h2>Digest</h2>
+    <p>A summary of the URLs you track: each one's scores and how they changed, the reason when a score dropped, and any
+    that could not be analyzed. Nothing is sent unless you turn it on, and nothing if you track no URLs.</p>
+    <form method="post" action="/account/digest">
+      <label for="digest-frequency">How often</label>
+      <select id="digest-frequency" name="frequency">
+        <option value="off"{% if digest.frequency == 'off' %} selected{% endif %}>Off</option>
+        <option value="daily"{% if digest.frequency == 'daily' %} selected{% endif %}>Every day</option>
+        <option value="weekly"{% if digest.frequency == 'weekly' %} selected{% endif %}>Every week</option>
+      </select>
+      {% if digest.mail_available %}
+      <label class="check"><input type="checkbox" name="by_email" value="1"{% if digest.by_email %} checked{% endif %}> Email it to {{ email }}</label>
+      {% endif %}
+      <label for="digest-webhook">Slack or Discord webhook (optional)</label>
+      <input type="url" id="digest-webhook" name="webhook_url" value="{{ digest.webhook_url }}" placeholder="https://hooks.slack.com/services/..." autocomplete="off" spellcheck="false">
+      <button type="submit">Save digest</button>
+    </form>
+    {% if digest.frequency != 'off' %}
+    <form method="post" action="/account/digest/send">
+      <button type="submit" class="secondary">Send me one now</button>
+    </form>
+    {% endif %}
+    {% endif %}
     <h2>Your data</h2>
     <p>Download everything this app holds about your account (analyses, checks, recommendations, tracked URLs and
     reports) as a JSON file.</p>

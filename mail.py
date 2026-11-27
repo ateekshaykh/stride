@@ -1,7 +1,7 @@
-"""Optional outgoing email, used only to send password-reset links.
+"""Optional outgoing email: password-reset and sign-up confirmation links, deletion notices and the digest.
 
 Off unless SMTP_HOST is set: the "forgot password" page then tells the visitor to ask an
-administrator instead of pretending a link went out. No other part of the app sends email.
+administrator instead of pretending a link went out, and the digest option is not offered.
 """
 import os
 import smtplib

@@ -52,7 +52,7 @@ def erasure_log_path(engine, configured=''):
 _OWNED = (('slow_resource', 'website_id', 'website'), ('check', 'website_id', 'website'),
           ('recommendation', 'website_id', 'website'), ('website', 'user_id', None), ('tracked_url', 'user_id', None),
           ('job', 'user_id', None), ('password_reset', 'user_id', None), ('login_session', 'user_id', None),
-          ('recovery_code', 'user_id', None))
+          ('recovery_code', 'user_id', None), ('digest_setting', 'user_id', None))
 
 
 def scrub_account(path, email):

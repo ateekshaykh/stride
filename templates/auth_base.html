@@ -64,7 +64,9 @@
     }
 
     input[type=password],
-    input[type=email] {
+    input[type=email],
+    input[type=url],
+    select {
       margin-bottom: 14px;
       width: 100%;
       min-height: 44px;
@@ -77,6 +79,7 @@
     }
 
     input:focus-visible,
+    select:focus-visible,
     button:focus-visible {
       outline: 2px solid var(--primary);
       outline-offset: 2px;
