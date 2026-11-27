@@ -18,7 +18,7 @@ TITLE_MAX = 60
 TITLE_MIN = 30
 DESCRIPTION_MAX = 155
 MAX_LLMS_LINKS = 8
-AI_BLOCKED = re.compile(r'^Blocked by robots\.txt: (.+)\.$')
+AI_BLOCKED = re.compile(r'^Blocked by robots\.txt: ([^.]+)\.')  # the first sentence; a training-crawler note may follow
 
 
 def _clean(text):

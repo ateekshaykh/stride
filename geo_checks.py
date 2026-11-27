@@ -8,7 +8,19 @@ from urllib.robotparser import RobotFileParser
 
 from seo_checks import FAIL, PASS, WARN, _check, _fetch_text
 
-AI_CRAWLERS = ['GPTBot', 'ClaudeBot', 'PerplexityBot', 'CCBot', 'Google-Extended']
+# The crawlers that matter for AI search, in three tiers. The tiers decide how a block is judged: keeping the "search"
+# bots out removes a site from the answers built on their indexes, the "user" bots fetch a page when someone asks an
+# assistant about it, and the "training" bots only collect data for model training, which many sites block on purpose
+# (OpenAI, Anthropic and Google document training and search as separate settings). The names and the split follow the
+# vendors' published crawler documentation, cross-checked against the MIT-licensed geo-optimizer-skill's reference.
+AI_BOT_TIERS = {
+    'search': ['OAI-SearchBot', 'Claude-SearchBot', 'PerplexityBot', 'Googlebot', 'Applebot', 'Bingbot',
+               'DuckAssistBot', 'YouBot', 'Amazonbot', 'xAI-Bot'],
+    'user': ['ChatGPT-User', 'Claude-User', 'Perplexity-User', 'Meta-ExternalFetcher', 'facebookexternalhit'],
+    'training': ['GPTBot', 'ClaudeBot', 'Google-Extended', 'Google-CloudVertexBot', 'Applebot-Extended', 'cohere-ai',
+                 'Bytespider', 'meta-externalagent', 'PetalBot', 'AI2Bot', 'AI2Bot-Dolma', 'CCBot'],
+}
+AI_CRAWLERS = [bot for tier in AI_BOT_TIERS.values() for bot in tier]
 TARGET_SCHEMA_TYPES = {
     'Article', 'NewsArticle', 'BlogPosting', 'FAQPage', 'HowTo', 'Organization', 'Product',
 }
@@ -38,14 +50,18 @@ def _check_ai_crawlers(final_url):
 
     parser = RobotFileParser()
     parser.parse(robots_text.splitlines())
-    blocked = [bot for bot in AI_CRAWLERS if not parser.can_fetch(bot, f'{origin}/')]
+    blocked = {tier: [bot for bot in bots if not parser.can_fetch(bot, f'{origin}/')] for tier, bots in AI_BOT_TIERS.items()}
+    answer_blocked = blocked['search'] + blocked['user']  # what keeps a site out of AI answers
+    training_note = (f' Training crawlers blocked (a choice, not scored): {", ".join(blocked["training"])}.'
+                     if blocked['training'] else '')
 
-    if not blocked:
+    if not answer_blocked:
         return _check('ai_crawlers', 'AI crawler access', PASS,
-                      f'Allowed: {", ".join(AI_CRAWLERS)}.')
-    status = FAIL if len(blocked) == len(AI_CRAWLERS) else WARN
+                      f'AI search and assistant crawlers are allowed ({len(AI_BOT_TIERS["search"]) + len(AI_BOT_TIERS["user"])} '
+                      f'checked).{training_note}')
+    status = FAIL if len(blocked['search']) == len(AI_BOT_TIERS['search']) else WARN
     return _check('ai_crawlers', 'AI crawler access', status,
-                  f'Blocked by robots.txt: {", ".join(blocked)}.')
+                  f'Blocked by robots.txt: {", ".join(answer_blocked)}.{training_note}')
 
 
 def _json_ld_nodes(soup):

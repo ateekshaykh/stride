@@ -97,6 +97,12 @@ def test_ai_crawler_rules_name_exactly_the_blocked_crawlers():
     assert snippet('ai_crawlers', detail='something unexpected') is None
 
 
+def test_ai_crawler_rules_ignore_the_training_crawler_note_that_follows():
+    detail = 'Blocked by robots.txt: PerplexityBot, Bingbot. Training crawlers blocked (a choice, not scored): GPTBot.'
+    code = snippet('ai_crawlers', detail=detail)['code']
+    assert 'User-agent: PerplexityBot' in code and 'User-agent: Bingbot' in code and 'GPTBot' not in code
+
+
 def test_llms_txt_lists_the_sites_own_pages_once_each():
     code = snippet('llms_txt', 'warn')['code']
     assert code.startswith('# Example Co\n\n> We measure real browsers')

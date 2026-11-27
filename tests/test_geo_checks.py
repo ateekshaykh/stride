@@ -68,7 +68,7 @@ def test_no_robots_means_unrestricted(site):
 def test_crawlers_allowed(site):
     site[f'{ORIGIN}/robots.txt'] = 'User-agent: *\nDisallow: /admin/'
     check = geo_checks._check_ai_crawlers(URL)
-    assert status(check) == PASS and 'GPTBot' in check['detail']
+    assert status(check) == PASS and 'allowed' in check['detail'] and 'Training' not in check['detail']
 
 
 def test_all_ai_crawlers_blocked_fails(site):
@@ -78,11 +78,39 @@ def test_all_ai_crawlers_blocked_fails(site):
     assert all(bot in check['detail'] for bot in ALL_BOTS)
 
 
-def test_some_ai_crawlers_blocked_warns_and_names_them(site):
-    site[f'{ORIGIN}/robots.txt'] = block('GPTBot', 'CCBot')
+def test_some_ai_search_crawlers_blocked_warns_and_names_them(site):
+    site[f'{ORIGIN}/robots.txt'] = block('PerplexityBot', 'Bingbot')
     check = geo_checks._check_ai_crawlers(URL)
     assert status(check) == WARN
-    assert 'GPTBot' in check['detail'] and 'CCBot' in check['detail'] and 'ClaudeBot' not in check['detail']
+    assert 'PerplexityBot' in check['detail'] and 'Bingbot' in check['detail'] and 'OAI-SearchBot' not in check['detail']
+
+
+def test_a_blocked_user_triggered_crawler_warns(site):
+    site[f'{ORIGIN}/robots.txt'] = block('ChatGPT-User')
+    check = geo_checks._check_ai_crawlers(URL)
+    assert status(check) == WARN and 'ChatGPT-User' in check['detail']
+
+
+def test_every_search_crawler_blocked_fails_even_if_the_rest_are_allowed(site):
+    site[f'{ORIGIN}/robots.txt'] = block(*geo_checks.AI_BOT_TIERS['search'])
+    check = geo_checks._check_ai_crawlers(URL)
+    assert status(check) == FAIL and 'GPTBot' not in check['detail']
+
+
+def test_blocking_only_training_crawlers_is_a_choice_not_a_problem(site):
+    site[f'{ORIGIN}/robots.txt'] = block(*geo_checks.AI_BOT_TIERS['training'])
+    check = geo_checks._check_ai_crawlers(URL)
+    assert status(check) == PASS
+    assert 'a choice, not scored' in check['detail'] and 'GPTBot' in check['detail'] and 'ClaudeBot' in check['detail']
+    assert 'Blocked by robots.txt' not in check['detail']
+
+
+def test_the_crawler_tiers_cover_27_distinct_bots_and_do_not_overlap():
+    tiers = geo_checks.AI_BOT_TIERS
+    assert set(tiers) == {'search', 'user', 'training'}
+    assert len(geo_checks.AI_CRAWLERS) == len(set(geo_checks.AI_CRAWLERS)) == 27
+    assert {'OAI-SearchBot', 'Claude-SearchBot', 'PerplexityBot'} <= set(tiers['search'])
+    assert {'GPTBot', 'ClaudeBot', 'CCBot', 'Google-Extended'} <= set(tiers['training'])
 
 
 def test_wildcard_block_covers_every_ai_crawler(site):
