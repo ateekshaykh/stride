@@ -10,6 +10,7 @@ import requests
 from flask import Blueprint, jsonify, request
 from sqlalchemy import or_
 
+import chat_alerts
 import config
 import limits
 import performance_analyzer
@@ -66,13 +67,19 @@ def _send_webhook_alert(webhook_url, tracked_url, website, issues):
         'pagespeedScore': website.pagespeed_score,
         'analyzedAt': _utcnow().isoformat(),
     }
-    body = json.dumps(payload).encode()
+    chat = chat_alerts.kind_of(webhook_url)
+    if chat:  # Slack and Discord take a plain message, not our JSON, and have no use for our signature
+        body = json.dumps(chat_alerts.body_for(chat, payload)).encode()
+        headers = {'Content-Type': 'application/json'}
+    else:
+        body = json.dumps(payload).encode()
+        headers = _webhook_headers(body)
     delays = (0,) + tuple(config.WEBHOOK_RETRY_DELAYS)
     for attempt, delay in enumerate(delays, start=1):
         if delay:
             time.sleep(delay)
         try:
-            response = requests.post(webhook_url, data=body, headers=_webhook_headers(body), timeout=10)
+            response = requests.post(webhook_url, data=body, headers=headers, timeout=10)
         except requests.RequestException as exc:
             failure = str(exc)
         else:

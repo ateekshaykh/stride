@@ -1989,7 +1989,7 @@
           <div class="dashboard-grid">
             <div class="dashboard-section">
               <h2><svg class="icon" viewBox="0 0 256 256" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z"/></svg>Monitoring</h2>
-              <p>Automatic daily/weekly re-analysis, with a webhook alert if a score drops or a check regresses.</p>
+              <p>Automatic daily/weekly re-analysis, with a webhook alert (Slack and Discord addresses work as they are) if a score drops or a check regresses.</p>
               <form id="trackForm">
                 <div class="form-row">
                   <input type="text" id="trackUrl" aria-label="URL to track" placeholder="https://example.com" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false">
@@ -1998,7 +1998,7 @@
                     <option value="weekly">Weekly</option>
                   </select>
                 </div>
-                <input type="text" id="trackWebhook" aria-label="Webhook URL (optional)" title="Optional. Overrides the default webhook set in .env." placeholder="Webhook URL (optional)" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false">
+                <input type="text" id="trackWebhook" aria-label="Webhook URL (optional)" title="Optional. A Slack or Discord webhook address, or any URL that accepts JSON. Overrides the default webhook set in .env." placeholder="Webhook URL (optional)" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false">
                 <button type="submit" class="form-submit-center"><svg class="icon" viewBox="0 0 256 256" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm48-88a8,8,0,0,1-8,8H136v32a8,8,0,0,1-16,0V136H88a8,8,0,0,1,0-16h32V88a8,8,0,0,1,16,0v32h32A8,8,0,0,1,176,128Z"/></svg>Track</button>
               </form>
               <div id="trackError" role="alert"></div>
