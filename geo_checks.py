@@ -30,6 +30,20 @@ FRESH_DAYS = 365
 STALE_DAYS = 730
 
 
+# Every check counts the same except these. llms.txt is scored but lightly: studies of hundreds of thousands of sites found
+# no measurable effect on AI citations and Google does not use it, so a missing file should cost a little, not a fifth of a
+# check's share (it stays a warning, and it is the one check whose value is still being argued about).
+CHECK_WEIGHTS = {'llms_txt': 0.25}
+POINTS = {PASS: 1, WARN: 0.5, FAIL: 0}
+
+
+def weighted_score(checks):
+    """0 to 100: each check earns its status's points times its weight (1 unless listed in CHECK_WEIGHTS)."""
+    weights = [CHECK_WEIGHTS.get(c['id'], 1) for c in checks]
+    earned = sum(POINTS[c['status']] * w for c, w in zip(checks, weights, strict=True))
+    return round(100 * earned / sum(weights))
+
+
 def _origin(final_url):
     parsed = urlparse(final_url)
     return f'{parsed.scheme}://{parsed.netloc}'
@@ -39,7 +53,8 @@ def _check_llms_txt(final_url):
     text = _fetch_text(f'{_origin(final_url)}/llms.txt')
     if text and not text.lstrip().lower().startswith(('<!doctype', '<html')):
         return _check('llms_txt', 'llms.txt', PASS, 'llms.txt found.')
-    return _check('llms_txt', 'llms.txt', WARN, 'No llms.txt found (optional guidance file for AI crawlers).')
+    return _check('llms_txt', 'llms.txt', WARN, 'No llms.txt found (optional guidance file for AI crawlers). '
+                  'It counts for little in the score: there is no evidence yet that it changes whether AI cites a site.')
 
 
 def _check_ai_crawlers(final_url):
@@ -246,6 +261,4 @@ def run_geo_checks(soup, final_url, response_headers, rendered_words):
         _check_js_rendering(soup, rendered_words),
     ]
 
-    points = {PASS: 1, WARN: 0.5, FAIL: 0}
-    score = round(100 * sum(points[c['status']] for c in checks) / len(checks))
-    return {'score': score, 'checks': checks}
+    return {'score': weighted_score(checks), 'checks': checks}

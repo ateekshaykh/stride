@@ -44,6 +44,11 @@ the system's reduced-motion setting, and reads in full with scripts off.
   Googlebot, Bingbot, ...), *user-triggered* fetchers (ChatGPT-User, Claude-User, ...) and *training* bots (GPTBot, ClaudeBot,
   CCBot, Google-Extended, ...). Blocking search or user bots lowers the score, because it keeps the site out of AI answers. Blocking
   only training bots does not: it is a policy choice, so the check names those bots but leaves them unscored.
+- **llms.txt is scored lightly.** Every GEO check counts the same except `llms.txt`, which counts a quarter as much (see
+  `CHECK_WEIGHTS` in `geo_checks.py`). A missing file is still a warning, but it costs about 1 point of the GEO score instead of
+  5: studies of hundreds of thousands of sites found no measurable effect on AI citations, and Google does not use the file.
+  Scores from before this change were worked out with equal weights, so a site without the file may see its GEO score rise by
+  about 4 on its next run.
 - **Analyze:** a URL gives scores, Core Web Vitals, SEO and GEO checks, slow resources and
   recommendations. A full run takes one to two minutes.
 - **Copy-ready fixes:** a check that fails or warns can come with the actual fix to paste in, shown collapsed under it with a

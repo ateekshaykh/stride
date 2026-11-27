@@ -370,8 +370,21 @@ def test_perfect_page_scores_100(site):
         'author', 'dates', 'freshness', 'citations', 'js_rendering']
 
 
-def test_missing_llms_txt_costs_half_a_point(site):
-    assert geo_checks.run_geo_checks(soup(GOOD), URL, {}, rendered_words=60)['score'] == 95
+def test_missing_llms_txt_is_a_warning_that_costs_about_one_point(site):
+    result = geo_checks.run_geo_checks(soup(GOOD), URL, {}, rendered_words=60)
+    assert result['score'] == 99                                   # it was 95 when every check counted the same
+    llms = next(c for c in result['checks'] if c['id'] == 'llms_txt')
+    assert llms['status'] == WARN and 'counts for little' in llms['detail']
+
+
+def test_the_weights_only_lighten_llms_txt_and_leave_every_other_check_at_full_value():
+    assert geo_checks.CHECK_WEIGHTS == {'llms_txt': 0.25}
+    check = lambda i, s: {'id': i, 'status': s}   # noqa: E731
+    # one failed ordinary check out of two costs half the score; the same failure on llms.txt costs a fifth of that
+    assert geo_checks.weighted_score([check('a', PASS), check('b', FAIL)]) == 50
+    assert geo_checks.weighted_score([check('a', PASS), check('llms_txt', FAIL)]) == 80
+    assert geo_checks.weighted_score([check('llms_txt', WARN), check('a', PASS)]) == 90
+    assert geo_checks.weighted_score([check('llms_txt', PASS), check('a', PASS)]) == 100
 
 
 def test_last_modified_header_feeds_the_date_checks(site):
