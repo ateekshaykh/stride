@@ -35,6 +35,7 @@ def _slack_escape(text):
 def _lines(payload, escape):
     lines = [f'Score alert for {escape(payload["url"])}']
     lines += [f'• {escape(issue)}' for issue in payload['issues']]
+    lines += [escape(reason) for reason in payload.get('why') or []]
     scores = _scores(payload)
     if scores:
         lines.append(scores)

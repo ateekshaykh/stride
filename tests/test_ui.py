@@ -1144,3 +1144,36 @@ def test_a_result_with_a_fix_has_no_axe_violations(page):
 def test_checks_that_passed_or_have_no_fix_show_no_copy_section(page):
     run_analysis(page)
     assert page.locator('details.fix-snippet').count() == 0
+
+
+# ---- impact, effort and evidence on recommendations
+
+RANKED_RESULT = {
+    **FULL_RESULT,
+    'recommendations': [
+        {'priority': 1, 'issue': 'Rewrite the title', 'impact': 'More clicks', 'fix': 'Use 55 characters',
+         'impactLevel': 'high', 'effort': 'low', 'evidence': [{'id': 'title', 'label': 'Title tag'},
+                                                              {'id': 'lcp', 'label': '<b>Largest</b> Contentful Paint'}]},
+        {'priority': 2, 'issue': 'Rebuild the layout', 'impact': 'Faster', 'fix': 'Split the bundle',
+         'impactLevel': 'high', 'effort': 'high'},
+        {'priority': 3, 'issue': 'An older report item', 'impact': 'i', 'fix': 'f'},
+    ],
+}
+
+
+def test_recommendations_show_impact_effort_quick_win_and_evidence(page):
+    run_analysis(page, RANKED_RESULT)
+    items = page.locator('.recommendation')
+    assert items.count() == 3
+    first = items.nth(0)
+    assert first.locator('.rec-tag').all_inner_texts() == ['Impact: High', 'Effort: Low', 'Quick win']
+    assert 'based on' in first.locator('.rec-evidence').inner_text().lower()
+    assert 'Title tag, <b>Largest</b> Contentful Paint' in first.locator('.rec-evidence').inner_text()
+    assert first.locator('.rec-evidence b').count() == 0                      # evidence is text, never markup
+    assert items.nth(1).locator('.rec-tag').all_inner_texts() == ['Impact: High', 'Effort: High']   # no quick win
+    assert items.nth(2).locator('.rec-tags').count() == 0 and items.nth(2).locator('.rec-evidence').count() == 0
+
+
+def test_a_result_with_ranked_recommendations_has_no_axe_violations(page):
+    run_analysis(page, RANKED_RESULT)
+    assert violations(page) == []

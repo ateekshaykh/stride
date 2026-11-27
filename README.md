@@ -36,6 +36,10 @@ The landing page is self-contained, which the app's strict Content-Security-Poli
 it states (20, ten of them SEO and ten AI-search) and the check names it shows are tested against the code, so they cannot drift. It follows
 the system's reduced-motion setting, and reads in full with scripts off.
 
+- **Recommendations** are ranked quick wins first: each carries an impact (high/medium/low) and an effort, shown as tags with a
+  Quick win mark, and a "Based on" line naming the failed checks or measurements it rests on. The model's evidence is checked
+  against the real analysis (an id it made up, or a check that passed, is dropped) and the list is ordered by impact divided by
+  effort, so a high-impact one-line fix comes before a high-impact rebuild. Reports from before this have no tags.
 - **AI crawler access** checks 27 crawlers in three tiers: AI *search* bots (OAI-SearchBot, Claude-SearchBot, PerplexityBot,
   Googlebot, Bingbot, ...), *user-triggered* fetchers (ChatGPT-User, Claude-User, ...) and *training* bots (GPTBot, ClaudeBot,
   CCBot, Google-Extended, ...). Blocking search or user bots lowers the score, because it keeps the site out of AI answers. Blocking
@@ -56,7 +60,9 @@ the system's reduced-motion setting, and reads in full with scripts off.
 - **Dashboard:** track URLs daily or weekly (with an optional webhook alert when a score drops or a
   check regresses) and look at the score history of any analyzed URL. Paste a Slack or Discord incoming-webhook
   address and the alert arrives as a readable message there (the issues and the three scores); any other
-  address gets the signed JSON described below. Only the exact hosts `hooks.slack.com` and `discord.com`
+  address gets the signed JSON described below. When a score drops, the alert also says why: which SEO or AI-search checks got
+  worse, or which measurements (LCP, load time, weight, ...) got 20% or more worse behind a PageSpeed drop. It says so plainly when
+  nothing changed that explains it. Generic webhooks get these as a `why` list beside `issues`. Only the exact hosts `hooks.slack.com` and `discord.com`
   (plus `discordapp.com` and Slack's government host) are treated that way, and Discord messages cannot ping anyone.
 - **Ask AI:** questions answered from your stored analyses.
 

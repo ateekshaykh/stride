@@ -252,7 +252,7 @@ def crawl_with(app_ctx, monkeypatch, tracked, result):
     monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', lambda url, allow_partial=False: result)
     monkeypatch.setattr(app_ctx.agent, 'generate_recommendations', lambda *a: [])
     alerts = []
-    monkeypatch.setattr(app_ctx.tracking, '_send_webhook_alert', lambda *args: alerts.append(args))
+    monkeypatch.setattr(app_ctx.tracking, '_send_webhook_alert', lambda *args, **kwargs: alerts.append(args))
     app_ctx._crawl_tracked_url(tracked.id)
     return alerts
 

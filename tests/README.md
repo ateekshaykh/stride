@@ -58,6 +58,8 @@ What is isolated, so a test run is always safe:
 | `test_pagespeed.py` | When Lighthouse data can be trusted; SEO audit mapping |
 | `test_seo_checks.py`, `test_seo_links.py` | Every classic SEO check and link health |
 | `test_geo_checks.py` | Every GEO/AEO check |
+| `test_recommendation_ranking.py` | Impact/effort/evidence on recommendations: ranking by impact over effort, evidence checked against the analysis, odd model output |
+| `test_why_dropped.py` | The reasons given when a score drops: which checks or measurements got worse, the cap, the honest "nothing changed" case, and delivery |
 | `test_chat_alerts.py` | Slack and Discord alert messages: exact-host detection, escaping, no pings, and that other webhooks still get the signed JSON |
 | `test_fixes.py` | The copy-ready fixes: what each failed check gets, that nothing is offered for passes, that page text is escaped, and that real check ids still map to a fix |
 | `test_agent.py` | Recommendations, comparison and the tool-calling chat loop |

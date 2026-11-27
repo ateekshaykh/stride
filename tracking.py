@@ -46,6 +46,81 @@ def _detect_regression(previous, current):
     return issues or None
 
 
+STATUS_RANK = {'pass': 0, 'warn': 1, 'fail': 2}
+MAX_REASONS = 4
+WORSE_BY = 1.2  # a measurement counts as worse once it is 20% higher
+
+
+def _seconds(value):
+    return f'{value:.1f} s'
+
+
+def _milliseconds(value):
+    return f'{value:.0f} ms'
+
+
+def _size(value):
+    return f'{value / 1_000_000:.1f} MB' if value >= 1_000_000 else f'{value / 1000:.0f} KB'
+
+
+# (label, attribute on Website, how to show it): for each, higher is worse.
+PERFORMANCE_MEASURES = (
+    ('Largest Contentful Paint', 'lcp', _milliseconds), ('Load time', 'load_time', _seconds),
+    ('Time to first byte', 'ttfb', _seconds), ('Interaction to Next Paint', 'inp', _milliseconds),
+    ('Layout shift', 'cls', lambda v: f'{v:.2f}'), ('Total weight', 'total_weight', _size),
+    ('Requests', 'request_count', lambda v: f'{v:.0f}'),
+)
+
+
+def _worse_checks(previous, current, category):
+    before = {c.check_id: c.status for c in previous.checks if c.category == category}
+    changes = []
+    for check in current.checks:
+        if check.category != category or check.check_id not in before:
+            continue  # a check that is new has nothing to compare with
+        if STATUS_RANK.get(check.status, 0) > STATUS_RANK.get(before[check.check_id], 0):
+            changes.append(f'{check.label} {before[check.check_id]} → {check.status}')
+    return changes
+
+
+def _worse_measures(previous, current):
+    changes = []
+    for label, attribute, show in PERFORMANCE_MEASURES:
+        before, now = getattr(previous, attribute), getattr(current, attribute)
+        if before and now is not None and now > before * WORSE_BY:
+            changes.append(f'{label} {show(before)} → {show(now)}')
+    return changes
+
+
+def _reason(label, changes, nothing):
+    if not changes:
+        return f'{label}: {nothing}'
+    shown = ', '.join(changes[:MAX_REASONS])
+    more = len(changes) - MAX_REASONS
+    return f'{label}: {shown}' + (f' and {more} more' if more > 0 else '')
+
+
+def _explain_regression(previous, current):
+    """Plain sentences saying what changed between two runs behind each score that dropped past the threshold:
+    which checks got worse for the SEO and GEO scores, which measurements got slower or heavier for PageSpeed.
+    Empty when no score dropped (a lone check regression already names itself)."""
+    if not previous:
+        return []
+    reasons = []
+
+    def dropped(before, now):
+        return before is not None and now is not None and now < before - config.SCORE_DROP_THRESHOLD
+
+    if dropped(previous.seo_score, current.seo_score):
+        reasons.append(_reason('Why SEO fell', _worse_checks(previous, current, 'seo'), 'no check changed status'))
+    if dropped(previous.geo_score, current.geo_score):
+        reasons.append(_reason('Why AI search fell', _worse_checks(previous, current, 'geo'), 'no check changed status'))
+    if dropped(previous.pagespeed_score, current.pagespeed_score):
+        reasons.append(_reason('Why PageSpeed fell', _worse_measures(previous, current),
+                               'no measurement got notably worse (Google may have scored the page differently)'))
+    return reasons
+
+
 def _webhook_headers(body, now=None):
     headers = {'Content-Type': 'application/json'}
     if config.WEBHOOK_SECRET:
@@ -56,7 +131,7 @@ def _webhook_headers(body, now=None):
     return headers
 
 
-def _send_webhook_alert(webhook_url, tracked_url, website, issues):
+def _send_webhook_alert(webhook_url, tracked_url, website, issues, why=()):
     if not webhook_url:
         return
     payload = {
@@ -67,6 +142,8 @@ def _send_webhook_alert(webhook_url, tracked_url, website, issues):
         'pagespeedScore': website.pagespeed_score,
         'analyzedAt': _utcnow().isoformat(),
     }
+    if why:
+        payload['why'] = list(why)  # what changed behind each score that dropped (see _explain_regression)
     chat = chat_alerts.kind_of(webhook_url)
     if chat:  # Slack and Discord take a plain message, not our JSON, and have no use for our signature
         body = json.dumps(chat_alerts.body_for(chat, payload)).encode()
@@ -132,7 +209,7 @@ def _crawl_tracked_url(tracked_id):
         issues = _detect_regression(previous, website)
         if issues:
             webhook_url = tracked.webhook_url or os.environ.get('ALERT_WEBHOOK_URL')
-            _send_webhook_alert(webhook_url, tracked.url, website, issues)
+            _send_webhook_alert(webhook_url, tracked.url, website, issues, why=_explain_regression(previous, website))
 
 
 def _claim_crawl(tracked_id, delta, now):
