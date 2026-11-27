@@ -154,6 +154,35 @@ class TrackedUrl(db.Model):
     __table_args__ = (db.UniqueConstraint('user_id', 'url', name='uq_tracked_user_url'),)
 
 
+class Competitor(db.Model):
+    """A site tracked next to one of an account's tracked URLs, to see where it stands (see competitors.py). It is
+    crawled right after that URL, on the same schedule."""
+    id = db.Column(db.Integer, primary_key=True)
+    tracked_id = db.Column(db.Integer, db.ForeignKey('tracked_url.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, index=True)  # the tracked URL's owner, kept here so deleting an account is one step
+    url = db.Column(db.String(255), nullable=False)
+    last_run_at = db.Column(db.DateTime)
+    last_status = db.Column(db.String(20))  # 'ok' | 'blocked' | 'error' (None before the first run)
+    last_error = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=_utcnow)
+    __table_args__ = (db.UniqueConstraint('tracked_id', 'url', name='uq_competitor_tracked_url'),)
+
+
+class CompetitorSnapshot(db.Model):
+    """What one crawl of a competitor found: the three scores and the status of each check. Deliberately not a Website
+    row, so a competitor never shows up in the account's own history, search or AI answers."""
+    id = db.Column(db.Integer, primary_key=True)
+    competitor_id = db.Column(db.Integer, db.ForeignKey('competitor.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, index=True)
+    created_at = db.Column(db.DateTime, default=_utcnow)
+    seo_score = db.Column(db.Integer)
+    geo_score = db.Column(db.Integer)
+    pagespeed_score = db.Column(db.Integer)
+    lcp = db.Column(db.Float)
+    load_time = db.Column(db.Float)
+    checks_json = db.Column(db.Text)  # [{"id", "label", "status", "category"}, ...]
+
+
 class DigestSetting(db.Model):
     """How one account wants its summary of tracked URLs delivered (see digest.py). One row per account."""
     id = db.Column(db.Integer, primary_key=True)

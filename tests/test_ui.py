@@ -1198,3 +1198,92 @@ def test_the_account_page_digest_form_has_no_axe_violations_and_saves_a_choice(p
     page.fill('#digest-webhook', 'https://example.org/not-chat')
     page.click('text=Save digest')
     page.wait_for_selector('text=incoming-webhook')
+
+
+# ---- competitors under a tracked URL
+
+TRACKED_ROW = [{'id': 5, 'url': 'https://tracked.example', 'frequency': 'daily', 'webhookUrl': None, 'lastRunAt': None,
+                'lastStatus': None, 'lastError': None, 'scoreHistory': []}]
+COMPARISON = {
+    'max': 3, 'you': {'seo': 60, 'geo': 50, 'pagespeed': 70},
+    'competitors': [
+        {'id': 1, 'url': 'https://ahead.example/page', 'status': 'ok', 'error': None, 'lastRunAt': None,
+         'scores': {'seo': 72, 'geo': 50, 'pagespeed': 65}, 'lead': {'seo': 12, 'geo': 0, 'pagespeed': -5},
+         'aheadOn': [{'label': 'Title tag', 'you': 'fail', 'them': 'pass'},
+                     {'label': '<img src=x onerror=window.__pwned=true>', 'you': 'warn', 'them': 'pass'}]},
+        {'id': 2, 'url': 'https://blocked.example/', 'status': 'blocked', 'error': 'The site refused our scanner.',
+         'lastRunAt': None, 'scores': None, 'lead': None, 'aheadOn': []},
+        {'id': 3, 'url': 'https://new.example/', 'status': None, 'error': None, 'lastRunAt': None, 'scores': None,
+         'lead': None, 'aheadOn': []},
+    ],
+}
+
+
+def open_competitors(page, comparison=COMPARISON):
+    stub_json(page, '**/tracked', TRACKED_ROW)
+    stub_json(page, '**/tracked/5/competitors', comparison)
+    page.reload()
+    page.click('#tab-dashboard')
+    page.wait_for_selector('text=tracked.example')
+    page.click('details.competitors summary')
+    page.wait_for_selector('.competitors-body .tracked-status', state='attached')
+
+
+def test_the_competitor_table_says_ahead_or_behind_in_words_and_explains_missing_numbers(page):
+    open_competitors(page)
+    rows = page.locator('.competitor-table tbody tr')
+    assert rows.count() == 4
+    assert rows.nth(0).inner_text().split('\t')[:4] == ['You', '60', '50', '70']
+    assert 'ahead.example' in rows.nth(1).inner_text()
+    assert [c.inner_text() for c in rows.nth(1).locator('td').all()[1:4]] == ['72 (12 ahead)', '50 (level)', '65 (5 behind)']
+    assert 'Could not analyze it: The site refused our scanner.' in rows.nth(2).inner_text()
+    assert 'Not analyzed yet' in rows.nth(3).inner_text()
+    assert 'passes where you do not: Title tag,' in page.inner_text('.competitor-ahead')
+    assert page.locator('.competitor-ahead img').count() == 0 and page.evaluate('window.__pwned') is None
+
+
+def test_the_competitor_panel_has_no_axe_violations(page):
+    open_competitors(page)
+    assert violations(page) == []
+
+
+def test_adding_a_competitor_posts_the_url_and_reloads_the_panel(page):
+    open_competitors(page, {'max': 3, 'you': None, 'competitors': []})
+    posted = []
+    page.route('**/tracked/5/competitors', lambda route: (
+        posted.append(route.request.post_data), route.fulfill(status=201, content_type='application/json', body='{"id": 9}'))
+        if route.request.method == 'POST' else route.fulfill(
+            content_type='application/json', body=json.dumps({'max': 3, 'you': None, 'competitors': []})))
+    assert 'No competitors yet' in page.inner_text('.competitors-body')
+    page.fill('#competitor-url-5', 'https://rival.example')
+    page.click('text=Add competitor')
+    page.wait_for_selector('text=Added.')
+    assert json.loads(posted[0]) == {'url': 'https://rival.example'}
+
+
+def test_a_refused_competitor_shows_the_reason(page):
+    open_competitors(page, {'max': 3, 'you': None, 'competitors': []})
+    page.route('**/tracked/5/competitors', lambda route: route.fulfill(
+        status=400, content_type='application/json', body='{"error": "That competitor is already added."}')
+        if route.request.method == 'POST' else route.continue_())
+    page.fill('#competitor-url-5', 'https://rival.example')
+    page.click('text=Add competitor')
+    page.wait_for_selector('text=already added')
+
+
+def test_removing_a_competitor_calls_delete_for_that_one(page):
+    open_competitors(page)
+    deleted = []
+    page.route('**/tracked/5/competitors/1', lambda route: (
+        deleted.append(route.request.method), route.fulfill(content_type='application/json', body='{"deleted": true}')))
+    page.click('button[aria-label="Remove ahead.example from the comparison"]')
+    page.wait_for_selector('text=Removed.')
+    assert deleted == ['DELETE']
+
+
+def test_the_add_form_is_hidden_once_the_maximum_is_reached(page):
+    full = {**COMPARISON, 'max': 3}
+    open_competitors(page, full)
+    assert page.locator('.competitor-form').count() == 0
+    open_competitors(page, {**COMPARISON, 'max': 4})
+    assert page.locator('.competitor-form').count() == 1

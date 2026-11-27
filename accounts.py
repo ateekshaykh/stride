@@ -15,6 +15,8 @@ import totp
 from core import app, db
 from models import (
     Check,
+    Competitor,
+    CompetitorSnapshot,
     DigestSetting,
     Job,
     LoginSession,
@@ -208,6 +210,8 @@ def create_user(email, password):
     if is_first:
         for model in (Website, TrackedUrl, Job):
             claimed += model.query.filter(model.user_id.is_(None)).update({'user_id': user.id}, synchronize_session=False)
+        for model in (Competitor, CompetitorSnapshot):   # they follow their tracked URL, and are not counted as records
+            model.query.filter(model.user_id.is_(None)).update({'user_id': user.id}, synchronize_session=False)
     db.session.commit()
     return user, claimed
 
@@ -255,6 +259,8 @@ def delete_account(user, record=True):
     LoginSession.query.filter(LoginSession.user_id == user.id).delete(synchronize_session=False)
     RecoveryCode.query.filter(RecoveryCode.user_id == user.id).delete(synchronize_session=False)
     DigestSetting.query.filter(DigestSetting.user_id == user.id).delete(synchronize_session=False)
+    CompetitorSnapshot.query.filter(CompetitorSnapshot.user_id == user.id).delete(synchronize_session=False)
+    Competitor.query.filter(Competitor.user_id == user.id).delete(synchronize_session=False)
     SignupRequest.query.filter(SignupRequest.email == user.email).delete(synchronize_session=False)
     # Rate-limit counters are keyed by account number, which a later account may reuse.
     db.session.execute(RateHit.delete().where(RateHit.c.key.like(f'%:user{user.id}')))
@@ -302,6 +308,19 @@ def reapply_erasures(log):
 
 def _iso(moment):
     return moment.isoformat() if moment else None
+
+
+def _competitors_export(user):
+    result = []
+    for competitor in Competitor.query.filter_by(user_id=user.id).order_by(Competitor.id):
+        tracked = db.session.get(TrackedUrl, competitor.tracked_id)
+        snapshots = (CompetitorSnapshot.query.filter_by(competitor_id=competitor.id)
+                     .order_by(CompetitorSnapshot.id).all())
+        result.append({
+            'url': competitor.url, 'comparedWith': tracked.url if tracked else None,
+            'snapshots': [{'analyzedAt': _iso(s.created_at), 'seoScore': s.seo_score, 'geoScore': s.geo_score,
+                           'pagespeedScore': s.pagespeed_score} for s in snapshots]})
+    return result
 
 
 def _digest_export(user):
@@ -362,6 +381,7 @@ def export_account(user):
         'account': {'email': user.email, 'createdAt': _iso(user.created_at)},
         'analyses': analyses,
         'trackedUrls': tracked,
+        'competitors': _competitors_export(user),
         'digest': _digest_export(user),
         'reports': reports,
     }

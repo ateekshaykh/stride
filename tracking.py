@@ -11,6 +11,7 @@ from flask import Blueprint, jsonify, request
 from sqlalchemy import or_
 
 import chat_alerts
+import competitors
 import config
 import limits
 import performance_analyzer
@@ -211,6 +212,8 @@ def _crawl_tracked_url(tracked_id):
             webhook_url = tracked.webhook_url or os.environ.get('ALERT_WEBHOOK_URL')
             _send_webhook_alert(webhook_url, tracked.url, website, issues, why=_explain_regression(previous, website))
 
+        competitors.crawl_competitors(tracked.id)  # the sites compared with this one, on the same schedule
+
 
 def _claim_crawl(tracked_id, delta, now):
     """Marks a tracked URL as being crawled now, but only if it is still due. The check and the update
@@ -310,6 +313,7 @@ def delete_tracked(tracked_id):
     tracked = _owned_tracked(tracked_id)
     if not tracked:
         return jsonify({'error': 'Not found.'}), 404
+    competitors.delete_for_tracked(tracked.id)
     db.session.delete(tracked)
     db.session.commit()
     return jsonify({'deleted': True})

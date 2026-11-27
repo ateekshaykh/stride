@@ -1501,6 +1501,81 @@
       box-shadow: var(--shadow-md);
     }
 
+    .competitors {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .competitors summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--primary-strong);
+    }
+
+    .competitors-body {
+      margin-top: 10px;
+      overflow-x: auto;
+    }
+
+    .competitor-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .competitor-table th,
+    .competitor-table td {
+      padding: 6px 8px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .competitor-table th {
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .competitor-you {
+      font-weight: 700;
+    }
+
+    .competitor-note {
+      color: var(--text-muted);
+    }
+
+    .competitor-ahead {
+      margin: 8px 0 0;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .competitor-form {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .competitor-form input {
+      flex: 1 1 200px;
+      width: auto;
+      height: 40px;
+      min-height: 40px;
+    }
+
+    .competitor-form button {
+      flex: none;
+    }
+
+    .competitor-form [role=alert] {
+      flex-basis: 100%;
+    }
+
     .tracked-actions {
       display: flex;
       flex-wrap: wrap;

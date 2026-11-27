@@ -19,6 +19,7 @@ import limits
 import mail
 import url_safety
 from accounts import _current_user
+from competitors import comparison_for, summary_lines
 from core import app, db
 from models import DigestSetting, TrackedUrl, User, Website, _utcnow
 from tracking import _explain_regression
@@ -58,6 +59,7 @@ def _entry(tracked, period, now):
         'scores': _scores_line(latest, baseline) if latest else None,
         'failing': len(failing),
         'why': _explain_regression(baseline, latest) if latest and baseline else [],
+        'rivals': summary_lines(comparison_for(tracked)) if latest else [],
         'problem': tracked.last_error if tracked.last_status in ('error', 'blocked') else None,
         'status': tracked.last_status,
     }
@@ -88,6 +90,7 @@ def render_lines(entries):
             if entry['failing']:
                 lines.append(f'  {entry["failing"]} check{"s" if entry["failing"] != 1 else ""} failing')
         lines += [f'  {reason}' for reason in entry['why']]
+        lines += [f'  Versus competitors: {sentence}' for sentence in entry.get('rivals', [])]
         if entry['problem']:
             lines.append(f'  Last run could not analyze it: {entry["problem"]}')
         lines.append('')

@@ -64,6 +64,14 @@ the system's reduced-motion setting, and reads in full with scripts off.
   worse, or which measurements (LCP, load time, weight, ...) got 20% or more worse behind a PageSpeed drop. It says so plainly when
   nothing changed that explains it. Generic webhooks get these as a `why` list beside `issues`. Only the exact hosts `hooks.slack.com` and `discord.com`
   (plus `discordapp.com` and Slack's government host) are treated that way, and Discord messages cannot ping anyone.
+- **Competitors:** under a tracked URL, **Compare with competitors** adds up to `MAX_COMPETITORS_PER_URL` (3, 0 turns it
+  off) other sites to track beside it. Each is crawled right after the URL, on the same schedule (so **Run now** refreshes them
+  too), and kept as a light snapshot: the three scores and the status of each check. A competitor is never an analysis of
+  yours, so it does not show in your history, search or Ask AI, and no AI recommendations are written for it (a crawl costs
+  time and, if PageSpeed is on, a PageSpeed call under its shared cap, but no OpenAI spend). The panel shows your scores beside
+  theirs in words ("72 (12 ahead)"), the checks they pass where you do not, and why a site could not be analyzed. The digest
+  adds a line per competitor. Snapshots are pruned after `WEBSITE_RETENTION_DAYS`, and untracking the URL or deleting the account
+  removes them (with backups' copies); they are in the data export.
 - **Digest:** an optional summary of the URLs you track, by email and/or to a Slack or Discord channel, every day or week (off
   until you turn it on, on the Account page). Each URL shows its three scores with the change since about one period ago, how
   many checks fail, the reason when a score dropped, and any URL that could not be analyzed. Nothing is sent if you track nothing.

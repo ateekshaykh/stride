@@ -10,6 +10,8 @@ from core import app, db
 from jobs import _fail_stalled_jobs
 from models import (
     Check,
+    Competitor,
+    CompetitorSnapshot,
     Job,
     LoginSession,
     Recommendation,
@@ -45,6 +47,7 @@ def _prune_old_data(now=None):
         for child in (SlowResource, Check, Recommendation):
             child.query.filter(child.website_id.in_(old_ids)).delete(synchronize_session=False)
         removed['analyses'] = Website.query.filter(Website.created_at < cutoff).delete(synchronize_session=False)
+        CompetitorSnapshot.query.filter(CompetitorSnapshot.created_at < cutoff).delete(synchronize_session=False)
     # Work that finished just after its account was deleted (a CLI delete-user or a self-service delete while an
     # analysis was running) belongs to nobody, and an account number can be reused, so it must not linger.
     existing = db.session.query(User.id)
@@ -53,7 +56,7 @@ def _prune_old_data(now=None):
     for child in (SlowResource, Check, Recommendation):
         child.query.filter(child.website_id.in_(orphan_ids)).delete(synchronize_session=False)
     removed['analyses'] += Website.query.filter(orphaned).delete(synchronize_session=False)
-    for model in (TrackedUrl, Job):
+    for model in (CompetitorSnapshot, Competitor, TrackedUrl, Job):   # snapshots and competitors before what they hang from
         removed['jobs'] += (model.query.filter(model.user_id.isnot(None), model.user_id.notin_(existing))
                             .delete(synchronize_session=False))
     # Sessions nobody has used for as long as a cookie lasts can never be used again.

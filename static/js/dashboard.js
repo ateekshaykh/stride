@@ -1,4 +1,5 @@
 import { HISTORY_CHART_SERIES, renderHistoryChart } from './charts.js';
+import { buildCompetitorsPanel } from './competitors.js';
 import { VIEWER } from './core.js';
 import { icon, loadingBlock, spinnerHTML } from './icons.js';
 import { scoreBadge } from './results.js';
@@ -145,6 +146,7 @@ async function loadTrackedUrls() {
       actions.appendChild(untrackBtn);
       row.appendChild(actions);
       row.appendChild(status);
+      row.appendChild(buildCompetitorsPanel(t));
       trackedListDiv.appendChild(row);
     });
   } catch (error) {

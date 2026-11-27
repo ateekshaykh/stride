@@ -25,6 +25,7 @@ ASK_LIMIT_PER_HOUR = _env_int('ASK_LIMIT_PER_HOUR', 60)
 TRACK_LIMIT_PER_HOUR = _env_int('TRACK_LIMIT_PER_HOUR', 20)
 MAX_PENDING_JOBS = _env_int('MAX_PENDING_JOBS', 10)
 MAX_TRACKED_URLS = _env_int('MAX_TRACKED_URLS', 25)
+MAX_COMPETITORS_PER_URL = _env_int('MAX_COMPETITORS_PER_URL', 3)  # each is crawled with its tracked URL; 0 turns the feature off
 PENDING_JOB_WINDOW = timedelta(minutes=15)  # older "running" jobs are leftovers from a restart
 JOB_RETENTION_DAYS = _env_int('JOB_RETENTION_DAYS', 7)            # failed and stuck jobs; 0 keeps them forever
 REPORT_RETENTION_DAYS = _env_int('REPORT_RETENTION_DAYS', 30)     # finished reports (the /r/<id> links); 0 keeps forever
