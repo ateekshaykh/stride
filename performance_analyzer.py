@@ -13,6 +13,7 @@ from browser_metrics import BrowserNotInstalledError, measure_core_web_vitals
 from geo_checks import run_geo_checks
 from pagespeed_insights import get_pagespeed_report, get_partial_report
 from seo_checks import run_seo_checks
+from tech_detect import detect_technologies
 
 logger = logging.getLogger(__name__)
 
@@ -204,7 +205,13 @@ def _analyze_directly(url, progress=None):
     _report(progress, 'Running SEO and AI-readiness checks, including link health')
     seo = run_seo_checks(soup, response.url)
     geo = run_geo_checks(soup, response.url, response.headers, core_web_vitals['renderedWordCount'])
-    fixes.attach_snippets(seo['checks'] + geo['checks'], soup, response.url)  # copy-ready fixes for what failed
+    technology = []
+    try:
+        technology = detect_technologies(soup, content, response.headers)
+    except Exception:
+        logger.warning('Detecting the technology failed for %s', url, exc_info=True)
+    # copy-ready fixes for what failed, with a note on where they go in the site's own tools
+    fixes.attach_snippets(seo['checks'] + geo['checks'], soup, response.url, [t['name'] for t in technology])
     if not pagespeed_future.done():
         _report(progress, 'Waiting for Google PageSpeed Insights')
     pagespeed = pagespeed_future.result()
@@ -223,6 +230,7 @@ def _analyze_directly(url, progress=None):
         'seo': seo,
         'geo': geo,
         'a11y': a11y,
+        'technology': technology,
     }
 
 

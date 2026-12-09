@@ -123,6 +123,15 @@ export function renderAnalysis(data, url, ref = {}, { moveFocus = false } = {}) 
   statsDiv.innerHTML = `${statGroups.join('')}${vitalsNote}${pagespeedNote}`;
   resultDiv.appendChild(statsDiv);
 
+  // What the page appears to be built with, so the advice below can be read in those terms.
+  if (Array.isArray(data.technology) && data.technology.length) {
+    const tech = document.createElement('p');
+    tech.className = 'stat-note tech-note';
+    tech.textContent = `Appears to be built with: ${data.technology.map(t => `${t.name} (${t.category})`).join(', ')}. ` +
+      'Detected from public clues, so it can be wrong.';
+    resultDiv.appendChild(tech);
+  }
+
   // Slow-resource timing needs our own scanner, so a partial result has nothing to list.
   if (!isPartial) {
     const slowHeading = document.createElement('h3');

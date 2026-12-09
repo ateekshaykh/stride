@@ -1551,3 +1551,26 @@ def test_a_budget_that_is_all_within_says_so_in_its_summary(page):
     page.click('#tab-dashboard')
     page.wait_for_selector('text=tracked.example')
     assert 'Performance budget (all within)' in page.inner_text('details.budget summary')
+
+
+# ---- the technology the page appears to use
+
+TECH_RESULT = {**FULL_RESULT, 'technology': [
+    {'name': 'WordPress', 'category': 'CMS', 'evidence': 'generator tag'},
+    {'name': '<img src=x onerror=window.__pwned=true>', 'category': 'Hosting / CDN', 'evidence': 'Server header'}]}
+
+
+def test_the_results_name_the_detected_technology_with_a_caution_and_show_it_as_text(page):
+    run_analysis(page, TECH_RESULT)
+    note = page.inner_text('.tech-note')
+    assert note.startswith('Appears to be built with: WordPress (CMS), <img src=x onerror=window.__pwned=true> (Hosting / CDN).')
+    assert 'can be wrong' in note
+    assert page.locator('.tech-note img').count() == 0 and page.evaluate('window.__pwned') is None
+    assert violations(page) == []
+
+
+def test_no_technology_line_when_nothing_was_detected_or_for_older_reports(page):
+    run_analysis(page, FULL_RESULT)
+    assert page.locator('.tech-note').count() == 0
+    run_analysis(page, {**FULL_RESULT, 'technology': []})
+    assert page.locator('.tech-note').count() == 0

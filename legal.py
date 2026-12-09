@@ -18,7 +18,7 @@ import mail
 
 legal = Blueprint('legal', __name__)
 
-LEGAL_UPDATED = '9 December 2026'  # change it whenever the wording changes
+LEGAL_UPDATED = '10 December 2026'  # change it whenever the wording changes
 
 
 def _context():

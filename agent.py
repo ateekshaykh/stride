@@ -19,6 +19,13 @@ recommendations. Only base recommendations on checks that failed or warned in th
 you were given — never invent an issue the data doesn't support, and never recommend
 fixing something that already passed.
 
+You are also told which technologies the site appears to use ("technology": platform, framework,
+hosting), detected from public clues, so they can be wrong. When one is listed that matters for a
+fix, give the fix in that technology's own terms (a setting or kind of plugin in WordPress, a built-in
+feature in Next.js, a theme setting in Shopify, and so on) instead of generic advice. Never name a
+specific plugin, setting or version you are not sure exists, and if nothing relevant is listed keep
+the advice general. Never recommend switching technology.
+
 Respond ONLY with JSON in this exact shape:
 {"recommendations": [{"priority": 1, "issue": "...", "impact": "...", "fix": "...",
  "impactLevel": "high", "effort": "low", "evidence": ["title"]}]}
@@ -192,6 +199,7 @@ def generate_recommendations(url: str, analysis: dict[str, Any]) -> list[Any] | 
         'seo': analysis['seo'],
         'geo': analysis['geo'],
         'accessibility': analysis.get('a11y'),  # automated axe findings; None when the audit could not run
+        'technology': [{'name': t['name'], 'category': t['category']} for t in analysis.get('technology') or []],
     }
 
     try:

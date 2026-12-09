@@ -96,6 +96,16 @@ the system's reduced-motion setting, and reads in full with scripts off.
   needs `SMTP_HOST` for email (the option is hidden without it) and sends plain text. Set `PUBLIC_URL` to give the email footer a
   link to the Account page. With several app processes only one sends each digest. It is part of the account's data: it is in the
   export and removed, with backups' copies, when the account is deleted.
+- **Technology-aware advice.** Each analysis notes what the page appears to be built with (a CMS such as WordPress, a shop
+  platform, a site builder, a JavaScript framework such as Next.js, the hosting or CDN, the web server and language), read from the
+  generator tag, file paths in the page source and the response headers (`tech_detect.py`: a short list of well-known technologies
+  with one or two strong clues each, written for this project, with versions never reported). It is shown under the stats ("Appears
+  to be built with: ... Detected from public clues, so it can be wrong") and used two ways. The AI recommendations are told the
+  technology and asked to give each fix in its terms (a setting or kind of plugin in WordPress, a built-in feature in Next.js)
+  without naming a plugin, setting or version they are not sure exists, and never to suggest switching. And the copy-ready tags
+  for the page's `<head>` say where they go on WordPress, Shopify, Wix, Squarespace, Webflow or Next.js (an SEO plugin, the theme
+  file, the page's SEO settings, the Metadata API), which works without an OpenAI key. A clue can be missing or misleading (a CDN
+  can hide the server), so a technology with no clear signal is simply not listed. Reports from before this have none.
 - **Performance budgets:** under a tracked URL, **Performance budget** takes limits on what the analyzer already measures: at most
   so many ms of LCP or INP, a CLS, a load time or time to first byte, a page weight in KB or a request count, or at least so
   good a PageSpeed, SEO, AI-search or accessibility score. Leave a box empty for no limit; **Use Google's "good" limits** fills

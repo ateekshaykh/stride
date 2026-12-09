@@ -217,12 +217,37 @@ def snippet_for(check, soup, url):
     return None
 
 
-def attach_snippets(checks, soup, url):
+# Where a tag in the page's <head> goes, in the tools of the platforms people most often use without editing code. Only
+# for platforms where the way is well established; anything else keeps the plain "Inside <head>".
+HEAD_TIPS = {
+    'WordPress': 'In WordPress, set the title, description and canonical in your SEO plugin, or add the tag with a header-snippet '
+                 'plugin, instead of editing theme files that an update can overwrite.',
+    'Shopify': 'In Shopify, the title and description are in the page\u2019s "Search engine listing" settings; other tags go in '
+               'the theme\u2019s theme.liquid file.',
+    'Wix': 'In Wix, use the page\u2019s SEO settings; other tags can be added with Custom Code in your site settings.',
+    'Squarespace': 'In Squarespace, use the page\u2019s SEO settings; other tags go in Code Injection in your site settings.',
+    'Webflow': 'In Webflow, use the page\u2019s SEO settings; other tags go in the page\u2019s Custom Code (inside the head tag).',
+    'Next.js': 'In Next.js, set these with the Metadata API (the metadata export in the App Router) or next/head in the Pages Router.',
+}
+
+
+def _tailor(snippet, technologies):
+    """Adds a note on where the snippet goes for the first platform we recognize, for tags that belong in the <head>."""
+    if snippet['language'] != 'html' or not snippet['where'].startswith('Inside <head>'):
+        return snippet
+    for name in technologies:
+        if name in HEAD_TIPS:
+            return {**snippet, 'where': f'{snippet["where"]}. {HEAD_TIPS[name]}'}
+    return snippet
+
+
+def attach_snippets(checks, soup, url, technologies=()):
     """Adds a 'snippet' to each check that has a fix to offer. A bug here must never lose an analysis, so a
     failure for one check just leaves that check without one."""
     for check in checks:
         try:
             snippet = snippet_for(check, soup, url)
+            snippet = _tailor(snippet, technologies) if snippet else None
         except Exception:  # noqa: BLE001
             snippet = None
         if snippet:
