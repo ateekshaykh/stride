@@ -1552,7 +1552,8 @@
       color: var(--text-muted);
     }
 
-    .competitor-form {
+    .competitor-form,
+    .vis-setup {
       display: flex;
       flex-direction: row;
       flex-wrap: wrap;
@@ -1561,19 +1562,115 @@
       margin-top: 12px;
     }
 
-    .competitor-form input {
+    .competitor-form input,
+    .vis-setup input {
       flex: 1 1 200px;
       width: auto;
       height: 40px;
       min-height: 40px;
     }
 
-    .competitor-form button {
+    .competitor-form button,
+    .vis-setup button {
       flex: none;
     }
 
-    .competitor-form [role=alert] {
+    .competitor-form [role=alert],
+    .vis-setup [role=alert] {
       flex-basis: 100%;
+    }
+
+    .visibility-section {
+      margin-top: 24px;
+    }
+
+    .vis-editor {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .vis-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .vis-field label {
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .vis-check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+
+    .vis-check input {
+      width: auto;
+      flex: none;
+    }
+
+    .vis-score {
+      margin: 8px 0 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .vis-heading {
+      margin: 14px 0 4px;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .vis-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+
+    .vis-list a {
+      color: var(--primary-strong);
+    }
+
+    .vis-answer {
+      margin-top: 6px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    .vis-answer summary {
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+
+    .vis-verdict {
+      display: inline-block;
+      padding: 0 8px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .vis-verdict-yes {
+      color: var(--success);
+      border-color: color-mix(in srgb, var(--success) 50%, transparent);
+    }
+
+    .vis-text {
+      margin: 8px 0 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
     }
 
     .tracked-actions {
@@ -2123,6 +2220,13 @@
               </form>
               <div id="historyResult"><p class="empty-state">Enter a URL above to see its past scores.</p></div>
             </div>
+          </div>
+          <div class="dashboard-section visibility-section" id="visibilitySection">
+            <h2>AI visibility</h2>
+            <p>Does an AI assistant name you when a buyer asks about what you offer? Your questions are asked blind (they never
+              mention you), with web search, and every answer is kept so you can read it.</p>
+            <div id="visibilityList"></div>
+            <div id="visibilitySetup"></div>
           </div>
         </div>
       </section>

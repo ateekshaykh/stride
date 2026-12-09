@@ -19,6 +19,10 @@ from models import (
     SlowResource,
     TrackedUrl,
     User,
+    VisibilityAnswer,
+    VisibilityBrand,
+    VisibilityQuestion,
+    VisibilityRun,
     Website,
     _utcnow,
     limiter,
@@ -48,6 +52,9 @@ def _prune_old_data(now=None):
             child.query.filter(child.website_id.in_(old_ids)).delete(synchronize_session=False)
         removed['analyses'] = Website.query.filter(Website.created_at < cutoff).delete(synchronize_session=False)
         CompetitorSnapshot.query.filter(CompetitorSnapshot.created_at < cutoff).delete(synchronize_session=False)
+        old_runs = db.session.query(VisibilityRun.id).filter(VisibilityRun.created_at < cutoff)
+        VisibilityAnswer.query.filter(VisibilityAnswer.run_id.in_(old_runs)).delete(synchronize_session=False)
+        VisibilityRun.query.filter(VisibilityRun.created_at < cutoff).delete(synchronize_session=False)
     # Work that finished just after its account was deleted (a CLI delete-user or a self-service delete while an
     # analysis was running) belongs to nobody, and an account number can be reused, so it must not linger.
     existing = db.session.query(User.id)
@@ -56,7 +63,8 @@ def _prune_old_data(now=None):
     for child in (SlowResource, Check, Recommendation):
         child.query.filter(child.website_id.in_(orphan_ids)).delete(synchronize_session=False)
     removed['analyses'] += Website.query.filter(orphaned).delete(synchronize_session=False)
-    for model in (CompetitorSnapshot, Competitor, TrackedUrl, Job):   # snapshots and competitors before what they hang from
+    for model in (VisibilityAnswer, VisibilityRun, VisibilityQuestion, VisibilityBrand, CompetitorSnapshot, Competitor,
+                  TrackedUrl, Job):   # children before what they hang from
         removed['jobs'] += (model.query.filter(model.user_id.isnot(None), model.user_id.notin_(existing))
                             .delete(synchronize_session=False))
     # Sessions nobody has used for as long as a cookie lasts can never be used again.
@@ -115,12 +123,22 @@ def _run_digests():
         app.logger.exception('Sending digests failed')
 
 
+def _run_visibility():
+    import visibility  # imported here, like the digest
+    try:
+        visibility.run_due_visibility()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception('The AI visibility checks failed')
+
+
 def start_scheduler():
     scheduler = BackgroundScheduler()
     scheduler.add_job(_run_due_scheduled_crawls, 'interval', minutes=60)
     scheduler.add_job(_run_prune, 'interval', hours=24)
     scheduler.add_job(_run_fail_stalled, 'interval', minutes=5)
     scheduler.add_job(_run_digests, 'interval', minutes=60)
+    scheduler.add_job(_run_visibility, 'interval', minutes=60)
     if config.BACKUP_DIR:
         scheduler.add_job(_run_backup, 'interval', hours=6, next_run_time=datetime.now(UTC))
     scheduler.start()

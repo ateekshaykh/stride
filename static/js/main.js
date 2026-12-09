@@ -5,4 +5,5 @@ import './analyze.js';
 import './chat.js';
 import './compare.js';
 import './dashboard.js';
+import './visibility.js';
 import './shared.js';

@@ -183,6 +183,55 @@ class CompetitorSnapshot(db.Model):
     checks_json = db.Column(db.Text)  # [{"id", "label", "status", "category"}, ...]
 
 
+class VisibilityBrand(db.Model):
+    """A brand whose presence in AI answers is tracked (see visibility.py)."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, index=True)
+    name = db.Column(db.String(100), nullable=False)
+    url = db.Column(db.String(500), nullable=False)
+    domain = db.Column(db.String(255), nullable=False)
+    aliases = db.Column(db.Text)  # other names, one per line
+    enabled = db.Column(db.Boolean, nullable=False, default=True)  # checked weekly
+    last_run_at = db.Column(db.DateTime)  # when the latest run started
+    last_status = db.Column(db.String(10))  # 'running' | 'ok' | 'failed' (None before the first run)
+    created_at = db.Column(db.DateTime, default=_utcnow)
+
+
+class VisibilityQuestion(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    brand_id = db.Column(db.Integer, db.ForeignKey('visibility_brand.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, index=True)
+    text = db.Column(db.String(300), nullable=False)
+
+
+class VisibilityRun(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    brand_id = db.Column(db.Integer, db.ForeignKey('visibility_brand.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, index=True)
+    created_at = db.Column(db.DateTime, default=_utcnow)
+    asked = db.Column(db.Integer, nullable=False)
+    answered = db.Column(db.Integer, nullable=False)
+    mentioned = db.Column(db.Integer, nullable=False, default=0)
+    cited = db.Column(db.Integer, nullable=False, default=0)
+    names_ok = db.Column(db.Boolean, nullable=False, default=True)  # False: who else was named could not be worked out
+
+
+class VisibilityAnswer(db.Model):
+    """One question of one run, kept as asked and answered, so anyone can check the result."""
+    id = db.Column(db.Integer, primary_key=True)
+    run_id = db.Column(db.Integer, db.ForeignKey('visibility_run.id'), nullable=False, index=True)
+    brand_id = db.Column(db.Integer, db.ForeignKey('visibility_brand.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, index=True)
+    question = db.Column(db.String(300), nullable=False)
+    model = db.Column(db.String(100))
+    answer = db.Column(db.Text)
+    error = db.Column(db.Text)
+    mentioned = db.Column(db.Boolean, nullable=False, default=False)
+    cited = db.Column(db.Boolean, nullable=False, default=False)
+    sources_json = db.Column(db.Text)
+    others_json = db.Column(db.Text)
+
+
 class DigestSetting(db.Model):
     """How one account wants its summary of tracked URLs delivered (see digest.py). One row per account."""
     id = db.Column(db.Integer, primary_key=True)

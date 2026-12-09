@@ -1,0 +1,291 @@
+// AI visibility on the dashboard: set up a brand and its buyer questions, run a check, and read the answers behind the
+// score. Everything that comes back (answers, names, page titles) is put on the page as text.
+import { VIEWER } from './core.js';
+import { loadingBlock } from './icons.js';
+import { errorMessage, errorText, formatDate, hostOf } from './util.js';
+
+const section = document.getElementById('visibilitySection');
+const list = document.getElementById('visibilityList');
+const setup = document.getElementById('visibilitySetup');
+let limits = { maxBrands: 0, maxQuestions: 5, available: false };
+
+function el(tag, className = '', text = '') {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function button(text, onClick, { className = '', label = '' } = {}) {
+  const node = el('button', className, text);
+  node.type = 'button';
+  if (label) node.setAttribute('aria-label', label);
+  node.addEventListener('click', onClick);
+  return node;
+}
+
+async function send(path, method, body) {
+  const response = await fetch(path, {
+    method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Error: ${response.status}`);
+  return data;
+}
+
+// ---- the editor, for a new brand and for changing one
+
+function field(labelText, input, id) {
+  const wrap = el('div', 'vis-field');
+  const label = el('label', '', labelText);
+  input.id = id;
+  label.htmlFor = id;
+  wrap.append(label, input);
+  return wrap;
+}
+
+function textInput(value = '') {
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.value = value;
+  input.autocomplete = 'off';
+  return input;
+}
+
+function editor(brand, onDone, note = '') {
+  const form = el('form', 'vis-editor');
+  const prefix = `vis-${brand.id || 'new'}`;
+  if (note) form.appendChild(el('p', 'tracked-meta', note));
+  const name = textInput(brand.name);
+  const url = textInput(brand.url);
+  const aliases = textInput((brand.aliases || []).join(', '));
+  form.append(field('Brand name', name, `${prefix}-name`), field('Website', url, `${prefix}-url`),
+    field('Other names it goes by (optional, separated by commas)', aliases, `${prefix}-aliases`));
+
+  const questions = [];
+  for (let i = 0; i < limits.maxQuestions; i += 1) {
+    const input = textInput((brand.questions || [])[i] || '');
+    questions.push(input);
+    form.appendChild(field(`Question ${i + 1}${i ? ' (optional)' : ''}`, input, `${prefix}-q${i}`));
+  }
+  form.appendChild(el('p', 'tracked-meta',
+    'Write them as a buyer who has never heard of you would. A question that names your brand is refused.'));
+
+  const weekly = document.createElement('input');
+  weekly.type = 'checkbox';
+  weekly.checked = brand.enabled !== false;
+  const check = el('label', 'vis-check');
+  check.append(weekly, document.createTextNode(' Check every week (each question is a paid AI call)'));
+  form.appendChild(check);
+
+  const problem = el('div');
+  problem.setAttribute('role', 'alert');
+  const save = el('button', '', brand.id ? 'Save changes' : 'Start tracking');
+  save.type = 'submit';
+  const actions = el('div', 'tracked-actions');
+  actions.append(save, button('Cancel', () => onDone(false), { className: 'btn-danger-ghost' }));
+  form.append(problem, actions);
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    problem.textContent = '';
+    save.disabled = true;
+    const body = {
+      name: name.value, url: url.value.trim(), enabled: weekly.checked,
+      aliases: aliases.value.split(',').map(a => a.trim()).filter(Boolean),
+      questions: questions.map(q => q.value.trim()).filter(Boolean)
+    };
+    try {
+      await send(brand.id ? `/visibility/${brand.id}` : '/visibility', brand.id ? 'PUT' : 'POST', body);
+      onDone(true);
+    } catch (error) {
+      problem.innerHTML = errorMessage(error.message);
+      save.disabled = false;
+    }
+  });
+  return form;
+}
+
+function renderSetup(brandCount) {
+  setup.textContent = '';
+  if (brandCount >= limits.maxBrands) return;
+  const form = el('form', 'vis-setup');
+  const url = textInput();
+  url.placeholder = 'https://yourbrand.example.com';
+  url.inputMode = 'url';
+  url.id = 'visibility-new-url';
+  const label = el('label', 'sr-only', 'Your brand’s website');
+  label.htmlFor = url.id;
+  const suggest = el('button', '', 'Suggest questions');
+  suggest.type = 'submit';
+  suggest.disabled = !limits.available;
+  const problem = el('div');
+  problem.setAttribute('role', 'alert');
+  const own = button('Write my own', () => open({ url: url.value.trim() }), { className: 'btn-danger-ghost' });
+  form.append(label, url, suggest, own, problem);
+  setup.appendChild(form);
+
+  function open(brand, note) {
+    setup.textContent = '';
+    setup.appendChild(editor(brand, saved => (saved ? load() : renderSetup(brandCount)), note));
+    setup.querySelector('input').focus();
+  }
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    problem.textContent = '';
+    suggest.disabled = true;
+    suggest.textContent = 'Reading your page...';
+    try {
+      const draft = await send('/visibility/draft', 'POST', { url: url.value.trim() });
+      open(draft, 'Suggested from your page. Check each question and change anything before you start.');
+    } catch (error) {
+      problem.innerHTML = errorMessage(error.message);
+      suggest.disabled = false;
+      suggest.textContent = 'Suggest questions';
+    }
+  });
+}
+
+// ---- a tracked brand
+
+function counted(title, items, text) {
+  if (!items.length) return null;
+  const wrap = el('div');
+  wrap.appendChild(el('h4', 'vis-heading', title));
+  const ul = el('ul', 'vis-list');
+  items.forEach(item => ul.appendChild(el('li', '', text(item))));
+  wrap.appendChild(ul);
+  return wrap;
+}
+
+function receipt(answer) {
+  const details = el('details', 'vis-answer');
+  const verdict = answer.error ? 'No answer' : answer.mentioned ? 'Named' : 'Not named';
+  const summary = el('summary');
+  summary.append(el('span', `vis-verdict${answer.mentioned ? ' vis-verdict-yes' : ''}`, verdict),
+    document.createTextNode(` ${answer.question}`));
+  details.appendChild(summary);
+  if (answer.error) {
+    details.appendChild(el('p', 'tracked-meta', answer.error));
+    return details;
+  }
+  details.appendChild(el('p', 'vis-text', answer.answer));
+  if (answer.sources.length) {
+    const ul = el('ul', 'vis-list');
+    answer.sources.forEach(source => {
+      const li = el('li');
+      if (/^https?:\/\//i.test(source.url)) {
+        const link = el('a', '', source.title || hostOf(source.url));
+        link.href = source.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        li.appendChild(link);
+      } else {
+        li.textContent = source.title || source.url;
+      }
+      ul.appendChild(li);
+    });
+    details.append(el('h4', 'vis-heading', 'Pages it cited'), ul);
+  }
+  details.appendChild(el('p', 'tracked-meta', `Model: ${answer.model}`));
+  return details;
+}
+
+function results(brand) {
+  const wrap = el('div');
+  const latest = brand.latest;
+  if (!latest) {
+    wrap.appendChild(el('p', 'empty-state', brand.enabled
+      ? 'Not checked yet. The first check runs within the hour, or use Run now.'
+      : 'Not checked yet. Use Run now.'));
+    return wrap;
+  }
+  if (latest.answered === 0) {
+    wrap.appendChild(el('p', 'tracked-alert', 'The last check got no answers, so there is no score.'));
+  } else {
+    const partial = latest.answered < latest.asked ? ` (${latest.asked - latest.answered} of ${latest.asked} questions got no answer)` : '';
+    wrap.appendChild(el('p', 'vis-score', `Named in ${latest.mentioned} of ${latest.answered} answers${partial}`));
+    wrap.appendChild(el('p', 'tracked-meta', `Your website was cited in ${latest.cited} of them.`));
+  }
+  const past = brand.history.filter(run => run.answered > 0);
+  if (past.length > 1) {
+    wrap.appendChild(el('p', 'tracked-meta', `History: ${past.map(r => `${r.mentioned}/${r.answered}`).join('  →  ')}`));
+  }
+  [counted('Recommended in these answers', latest.recommended, r => `${r.name} (${r.count})`),
+    counted('Cited when you were not named', latest.citedInstead, s => `${s.domain} (${s.count})`)]
+    .filter(Boolean).forEach(node => wrap.appendChild(node));
+  if (latest.answered && !latest.namesChecked) {
+    wrap.appendChild(el('p', 'tracked-meta', 'Who else was recommended could not be worked out this time.'));
+  }
+  wrap.appendChild(el('h4', 'vis-heading', 'Questions and answers'));
+  latest.answers.forEach(answer => wrap.appendChild(receipt(answer)));
+  return wrap;
+}
+
+function card(brand) {
+  const box = el('div', 'tracked-row vis-card');
+  const head = el('div', 'tracked-head');
+  head.append(el('span', 'tracked-url', brand.name), el('span', 'tracked-freq', brand.enabled ? 'weekly' : 'manual'));
+  box.appendChild(head);
+  box.appendChild(el('p', 'tracked-meta', `${brand.domain} · Last checked: ${formatDate(brand.latest && brand.latest.createdAt) || 'never'}`));
+  if (brand.failed && !brand.running) box.appendChild(el('p', 'tracked-alert', 'The last check did not finish properly.'));
+  box.appendChild(results(brand));
+
+  const status = el('p', 'tracked-status', brand.running ? 'Checking now. This usually takes a minute or two.' : '');
+  status.setAttribute('role', 'status');
+  const runNow = button(brand.running ? 'Running...' : 'Run now', async () => {
+    runNow.disabled = true;
+    status.className = 'tracked-status';
+    try {
+      await send(`/visibility/${brand.id}/run`, 'POST');
+      load();
+    } catch (error) {
+      status.className = 'tracked-status tracked-status-error';
+      status.textContent = error.message;
+      runNow.disabled = false;
+    }
+  }, { label: `Run now: ${brand.name}` });
+  runNow.disabled = brand.running || !limits.available;
+  const actions = el('div', 'tracked-actions');
+  actions.append(runNow,
+    button('Edit', () => {
+      box.textContent = '';
+      box.appendChild(editor(brand, () => load()));
+    }, { label: `Edit ${brand.name}` }),
+    button('Delete', async () => {
+      await send(`/visibility/${brand.id}`, 'DELETE').catch(() => {});
+      load();
+    }, { className: 'btn-danger-ghost', label: `Delete ${brand.name} and its answers` }));
+  box.append(actions, status);
+  return box;
+}
+
+// While a check is running, ask again until it is done (for up to about ten minutes).
+let timer = null;
+function watch(brands, attempt) {
+  clearTimeout(timer);
+  if (brands.some(b => b.running) && attempt < 120) timer = setTimeout(() => load(attempt + 1), 5000);
+}
+
+async function load(attempt = 0) {
+  if (!list.childElementCount) list.innerHTML = loadingBlock('Loading AI visibility...');
+  try {
+    const data = await send('/visibility', 'GET');
+    section.hidden = !data.enabled;
+    if (!data.enabled) return;
+    limits = data;
+    list.textContent = '';
+    if (!data.available) {
+      list.appendChild(el('p', 'tracked-alert', 'Checks need an OpenAI API key on this server (OPENAI_API_KEY).'));
+    }
+    data.brands.forEach(brand => list.appendChild(card(brand)));
+    if (!data.brands.length) list.appendChild(el('p', 'empty-state', 'No brand tracked yet.'));
+    renderSetup(data.brands.length);
+    watch(data.brands, attempt);
+  } catch (error) {
+    list.innerHTML = errorMessage(errorText(error));
+  }
+}
+
+if (!VIEWER && section) load();

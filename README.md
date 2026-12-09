@@ -84,6 +84,18 @@ the system's reduced-motion setting, and reads in full with scripts off.
   needs `SMTP_HOST` for email (the option is hidden without it) and sends plain text. Set `PUBLIC_URL` to give the email footer a
   link to the Account page. With several app processes only one sends each digest. It is part of the account's data: it is in the
   export and removed, with backups' copies, when the account is deleted.
+- **AI visibility:** on the Dashboard, track whether an AI assistant names your brand when a buyer asks about what you
+  offer. You give a name, website, any other names and up to `VISIBILITY_QUESTIONS` (5) questions; **Suggest questions**
+  drafts them from your page for you to check and change. Each is asked of an OpenAI model with web search, exactly as written,
+  weekly for enabled brands or on **Run now** (3 an hour). The rules that keep the number honest: a question that mentions your
+  brand, an alias or your domain is refused; "named" is whole-word text matching on the answer's words (its inline citation links do not count), not the model's opinion; every answer is
+  kept with the question and the pages it cited; a question that got no answer is shown with the reason and left out of the
+  score, which is always "named in N of M answers"; and a run with no answers has no score. It also lists who the answers
+  recommend (a name must really appear in the answer) and which sites were cited when you were not named. **Cost:** each run
+  is one searched answer per question plus one call that picks out the other names, all counted against
+  `OPENAI_CALLS_PER_DAY`/`_MONTH`; a searched answer costs noticeably more than a plain one. `VISIBILITY_MODEL` must support
+  web search; `VISIBILITY_MAX_BRANDS` (3 per account, 0 turns it off). One run is a snapshot, and AI answers vary from one
+  asking to the next, so read the trend rather than a single result. It covers OpenAI only.
 - **Ask AI:** questions answered from your stored analyses.
 
 ### Sites that block scanners

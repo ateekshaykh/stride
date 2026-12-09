@@ -25,6 +25,11 @@ ASK_LIMIT_PER_HOUR = _env_int('ASK_LIMIT_PER_HOUR', 60)
 TRACK_LIMIT_PER_HOUR = _env_int('TRACK_LIMIT_PER_HOUR', 20)
 MAX_PENDING_JOBS = _env_int('MAX_PENDING_JOBS', 10)
 MAX_TRACKED_URLS = _env_int('MAX_TRACKED_URLS', 25)
+# AI-visibility tracking (visibility.py): the model that is asked (it needs to support web search), how many questions a
+# brand may have (each is a paid call every week), and how many brands an account may track (0 turns the feature off).
+VISIBILITY_MODEL = os.environ.get('VISIBILITY_MODEL') or os.environ.get('OPENAI_MODEL') or 'gpt-4o-mini'
+VISIBILITY_QUESTIONS = _env_int('VISIBILITY_QUESTIONS', 5)
+VISIBILITY_MAX_BRANDS = _env_int('VISIBILITY_MAX_BRANDS', 3)
 MAX_COMPETITORS_PER_URL = _env_int('MAX_COMPETITORS_PER_URL', 3)  # each is crawled with its tracked URL; 0 turns the feature off
 PENDING_JOB_WINDOW = timedelta(minutes=15)  # older "running" jobs are leftovers from a restart
 JOB_RETENTION_DAYS = _env_int('JOB_RETENTION_DAYS', 7)            # failed and stuck jobs; 0 keeps them forever

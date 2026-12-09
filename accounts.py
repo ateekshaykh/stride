@@ -28,6 +28,10 @@ from models import (
     SlowResource,
     TrackedUrl,
     User,
+    VisibilityAnswer,
+    VisibilityBrand,
+    VisibilityQuestion,
+    VisibilityRun,
     Website,
     _utcnow,
 )
@@ -210,7 +214,8 @@ def create_user(email, password):
     if is_first:
         for model in (Website, TrackedUrl, Job):
             claimed += model.query.filter(model.user_id.is_(None)).update({'user_id': user.id}, synchronize_session=False)
-        for model in (Competitor, CompetitorSnapshot):   # they follow their tracked URL, and are not counted as records
+        for model in (Competitor, CompetitorSnapshot, VisibilityBrand, VisibilityQuestion, VisibilityRun,
+                      VisibilityAnswer):   # not counted as analysis records
             model.query.filter(model.user_id.is_(None)).update({'user_id': user.id}, synchronize_session=False)
     db.session.commit()
     return user, claimed
@@ -261,6 +266,8 @@ def delete_account(user, record=True):
     DigestSetting.query.filter(DigestSetting.user_id == user.id).delete(synchronize_session=False)
     CompetitorSnapshot.query.filter(CompetitorSnapshot.user_id == user.id).delete(synchronize_session=False)
     Competitor.query.filter(Competitor.user_id == user.id).delete(synchronize_session=False)
+    for model in (VisibilityAnswer, VisibilityRun, VisibilityQuestion, VisibilityBrand):
+        model.query.filter(model.user_id == user.id).delete(synchronize_session=False)
     SignupRequest.query.filter(SignupRequest.email == user.email).delete(synchronize_session=False)
     # Rate-limit counters are keyed by account number, which a later account may reuse.
     db.session.execute(RateHit.delete().where(RateHit.c.key.like(f'%:user{user.id}')))
@@ -323,6 +330,21 @@ def _competitors_export(user):
     return result
 
 
+def _visibility_export(user):
+    result = []
+    for brand in VisibilityBrand.query.filter_by(user_id=user.id).order_by(VisibilityBrand.id):
+        answers = VisibilityAnswer.query.filter_by(brand_id=brand.id).order_by(VisibilityAnswer.id).all()
+        runs = VisibilityRun.query.filter_by(brand_id=brand.id).order_by(VisibilityRun.id).all()
+        result.append({
+            'name': brand.name, 'website': brand.url, 'otherNames': (brand.aliases or '').split('\n') if brand.aliases else [],
+            'questions': [q.text for q in VisibilityQuestion.query.filter_by(brand_id=brand.id).order_by(VisibilityQuestion.id)],
+            'runs': [{'askedAt': _iso(run.created_at), 'asked': run.asked, 'answered': run.answered, 'named': run.mentioned,
+                      'answers': [{'question': a.question, 'answer': a.answer, 'error': a.error, 'named': a.mentioned,
+                                   'sources': a.sources_json, 'others': a.others_json}
+                                  for a in answers if a.run_id == run.id]} for run in runs]})
+    return result
+
+
 def _digest_export(user):
     setting = DigestSetting.query.filter_by(user_id=user.id).first()
     if setting is None:
@@ -382,6 +404,7 @@ def export_account(user):
         'analyses': analyses,
         'trackedUrls': tracked,
         'competitors': _competitors_export(user),
+        'aiVisibility': _visibility_export(user),
         'digest': _digest_export(user),
         'reports': reports,
     }

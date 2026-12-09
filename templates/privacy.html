@@ -12,6 +12,8 @@
       two-factor sign-in, the authenticator secret and hashed recovery codes.</li>
       <li><strong>Your analyses:</strong> the web addresses you analyze and the full result for each: timings, scores, checks
       and recommendations. Addresses you ask the service to track, with their score history and any alert webhook address you add.</li>
+      <li><strong>AI visibility:</strong> the brand name, website, other names and questions you set up, and each answer an AI
+      model gave to them, with the pages it cited.</li>
       <li><strong>Competitors:</strong> the web addresses you ask the service to compare a tracked address with, and the scores and
       check results of each crawl of them. These are analyzed like any page, but kept apart from your own analyses.</li>
       <li><strong>Your alert and digest settings:</strong> if you turn on the digest, how often you want it, whether it goes to your
@@ -36,7 +38,9 @@
     <ul>
       {% if uses_openai %}<li><strong>OpenAI</strong> receives the address you analyzed, the check results and, for the
       &ldquo;Ask AI&rdquo; tab, your question and relevant parts of your stored analyses, to write recommendations,
-      comparison summaries and answers. See OpenAI&rsquo;s own privacy policy for how it handles that data.</li>{% endif %}
+      comparison summaries and answers. If you track AI visibility, it receives your questions (which
+      do not name your brand), and when you ask for suggested questions it receives the title, description, headings and some
+      text of your page. It searches the web to answer. See OpenAI&rsquo;s own privacy policy for how it handles that data.</li>{% endif %}
       {% if uses_pagespeed %}<li><strong>Google PageSpeed Insights</strong> receives the address you analyzed, to return its score
       and field data.</li>{% endif %}
       {% if sends_email %}<li>The <strong>email provider</strong> used by this service delivers messages to you: sign-up

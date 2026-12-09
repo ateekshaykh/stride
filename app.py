@@ -32,12 +32,14 @@ import pages
 import schema
 import security  # noqa: F401  (attaches the request hooks and error handlers to the app)
 import tracking
+import visibility
 from core import app
 
 # Registering is all that is left to do here; each module has already attached its hooks and error
 # handlers to `app` by being imported.
 for blueprint in (auth.auth, account_security.account_security, pages.pages, analysis.analysis, tracking.tracking,
-                  legal.legal, digest.digest, competitors.competitors):
+                  legal.legal, digest.digest, competitors.competitors,
+                  visibility.visibility):
     app.register_blueprint(blueprint)
 
 LOOPBACK_HOSTS = ('127.0.0.1', 'localhost', '::1')

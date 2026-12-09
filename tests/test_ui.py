@@ -1289,3 +1289,121 @@ def test_the_add_form_is_hidden_once_the_maximum_is_reached(page):
     assert page.locator('.competitor-form').count() == 0
     open_competitors(page, {**COMPARISON, 'max': 4})
     assert page.locator('.competitor-form').count() == 1
+
+
+# ---- AI visibility on the dashboard
+
+VIS_BRAND = {
+    'id': 7, 'name': 'Acme', 'url': 'https://acme.example/', 'domain': 'acme.example', 'aliases': [], 'enabled': True,
+    'running': False, 'failed': False, 'lastRunAt': '2026-12-01T10:00:00',
+    'questions': ['What is the best website speed checker?'],
+    'history': [{'id': 1, 'answered': 5, 'mentioned': 1}, {'id': 2, 'answered': 4, 'mentioned': 2}],
+    'latest': {
+        'id': 2, 'createdAt': '2026-12-01T10:00:00', 'asked': 5, 'answered': 4, 'mentioned': 2, 'cited': 1, 'namesChecked': True,
+        'recommended': [{'name': '<img src=x onerror=window.__pwned=true>', 'count': 3}],
+        'citedInstead': [{'domain': 'reviews.example', 'count': 2}],
+        'answers': [
+            {'question': 'What is the best website speed checker?', 'mentioned': True, 'cited': True, 'error': None,
+             'model': 'gpt-test', 'others': [], 'answer': 'Try <b>Acme</b> or <script>window.__pwned=true</script> others.',
+             'sources': [{'url': 'https://reviews.example/a', 'title': 'A review'},
+                         {'url': 'javascript:window.__pwned=true', 'title': 'Sneaky'}]},
+            {'question': 'Which tool helps a slow shop?', 'mentioned': False, 'cited': False, 'model': 'gpt-test',
+             'answer': None, 'sources': [], 'others': [], 'error': 'The AI service did not answer this question.'},
+        ],
+    },
+}
+
+
+def vis_payload(brands, **changes):
+    return {'enabled': True, 'available': True, 'maxBrands': 3, 'maxQuestions': 5, 'brands': brands, **changes}
+
+
+def open_visibility(page, payload):
+    stub_json(page, '**/visibility', payload)
+    page.reload()
+    page.click('#tab-dashboard')
+    page.wait_for_selector('#visibilitySetup, #visibilityList .vis-card', state='attached')
+    page.wait_for_selector('#visibilityList >> text=/Acme|No brand tracked yet|OpenAI API key/')
+
+
+def test_the_visibility_card_shows_the_score_honestly_and_the_receipts_as_text(page):
+    open_visibility(page, vis_payload([VIS_BRAND]))
+    card = page.locator('.vis-card')
+    assert 'Named in 2 of 4 answers (1 of 5 questions got no answer)' in card.inner_text()
+    assert 'cited in 1 of them' in card.inner_text() and 'History: 1/5' in card.inner_text()
+    assert 'reviews.example (2)' in card.inner_text()
+    page.locator('.vis-answer summary').nth(0).click()
+    page.locator('.vis-answer summary').nth(1).click()
+    first = page.locator('.vis-answer').nth(0)
+    assert 'Try <b>Acme</b> or <script>' in first.locator('.vis-text').inner_text()
+    assert first.locator('.vis-text b, .vis-text script').count() == 0
+    links = first.locator('a')
+    assert links.count() == 1 and links.get_attribute('href') == 'https://reviews.example/a'
+    assert links.get_attribute('rel') == 'noopener noreferrer' and 'Sneaky' in first.inner_text()   # listed, not linked
+    assert 'did not answer this question' in page.locator('.vis-answer').nth(1).inner_text()
+    assert page.locator('.vis-card img').count() == 0 and page.evaluate('window.__pwned') is None
+
+
+def test_the_visibility_section_has_no_axe_violations(page):
+    open_visibility(page, vis_payload([VIS_BRAND]))
+    page.locator('.vis-answer summary').nth(0).click()
+    assert violations(page) == []
+
+
+def test_suggested_questions_fill_the_editor_and_saving_posts_what_you_approved(page):
+    open_visibility(page, vis_payload([]))
+    stub_json(page, '**/visibility/draft', {'name': 'Acme', 'url': 'https://acme.example/',
+                                            'questions': ['What is the best speed checker?', 'How do I speed up my shop?']})
+    page.fill('#visibility-new-url', 'https://acme.example/')
+    page.click('text=Suggest questions')
+    page.wait_for_selector('.vis-editor')
+    assert page.input_value('#vis-new-name') == 'Acme' and page.input_value('#vis-new-q1') == 'How do I speed up my shop?'
+    assert violations(page) == []
+    posted = []
+    page.route('**/visibility', lambda route: (
+        posted.append(route.request.post_data),
+        route.fulfill(status=201, content_type='application/json', body='{"id": 7}'))
+        if route.request.method == 'POST' else route.fulfill(content_type='application/json',
+                                                             body=json.dumps(vis_payload([VIS_BRAND]))))
+    page.fill('#vis-new-q1', 'Which service makes shops faster?')
+    page.fill('#vis-new-aliases', 'Acme Analyzer, AcmeSpeed')
+    page.click('text=Start tracking')
+    page.wait_for_selector('.vis-card')
+    body = json.loads(posted[0])
+    assert body['questions'] == ['What is the best speed checker?', 'Which service makes shops faster?']
+    assert body['aliases'] == ['Acme Analyzer', 'AcmeSpeed'] and body['enabled'] is True
+
+
+def test_a_refused_question_is_explained_in_the_editor(page):
+    open_visibility(page, vis_payload([]))
+    page.click('text=Write my own')
+    page.route('**/visibility', lambda route: route.fulfill(
+        status=400, content_type='application/json', body='{"error": "That question mentions your brand."}')
+        if route.request.method == 'POST' else route.continue_())
+    page.click('text=Start tracking')
+    page.wait_for_selector('text=mentions your brand')
+    assert page.locator('.vis-editor').count() == 1             # still open, with what was typed
+
+
+def test_run_now_posts_and_a_running_check_disables_the_button(page):
+    open_visibility(page, vis_payload([VIS_BRAND]))
+    started = []
+    page.route('**/visibility/7/run', lambda route: (
+        started.append(route.request.method), route.fulfill(status=202, content_type='application/json', body='{}')))
+    stub_json(page, '**/visibility', vis_payload([{**VIS_BRAND, 'running': True}]))
+    page.click('button[aria-label="Run now: Acme"]')
+    page.wait_for_selector('text=Checking now')
+    assert started == ['POST'] and page.is_disabled('button[aria-label="Run now: Acme"]')
+
+
+def test_without_a_key_the_section_says_so_and_disables_what_needs_it(page):
+    open_visibility(page, vis_payload([VIS_BRAND], available=False))
+    assert 'need an OpenAI API key' in page.inner_text('#visibilityList')
+    assert page.is_disabled('button[aria-label="Run now: Acme"]') and page.is_disabled('text=Suggest questions')
+
+
+def test_the_section_is_hidden_when_the_feature_is_off(page):
+    stub_json(page, '**/visibility', vis_payload([], enabled=False))
+    page.reload()
+    page.click('#tab-dashboard')
+    page.wait_for_selector('#visibilitySection', state='hidden')
