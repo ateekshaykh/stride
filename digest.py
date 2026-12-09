@@ -19,6 +19,7 @@ import limits
 import mail
 import url_safety
 from accounts import _current_user
+from budgets import current_breaches, issue_text
 from competitors import comparison_for, summary_lines
 from core import app, db
 from models import DigestSetting, TrackedUrl, User, Website, _utcnow
@@ -61,6 +62,7 @@ def _entry(tracked, period, now):
         'failing': len(failing),
         'why': _explain_regression(baseline, latest) if latest and baseline else [],
         'rivals': summary_lines(comparison_for(tracked)) if latest else [],
+        'budget': [issue_text(item) for item in current_breaches(tracked)] if latest else [],
         'problem': tracked.last_error if tracked.last_status in ('error', 'blocked') else None,
         'status': tracked.last_status,
     }
@@ -77,7 +79,7 @@ def build_digest(user, frequency, now=None):
 
 
 def needs_attention(entries):
-    return sum(1 for e in entries if e['why'] or e['problem'] or e['failing'])
+    return sum(1 for e in entries if e['why'] or e['problem'] or e['failing'] or e.get('budget'))
 
 
 def render_lines(entries):
@@ -91,6 +93,7 @@ def render_lines(entries):
             if entry['failing']:
                 lines.append(f'  {entry["failing"]} check{"s" if entry["failing"] != 1 else ""} failing')
         lines += [f'  {reason}' for reason in entry['why']]
+        lines += [f'  {sentence}' for sentence in entry.get('budget', [])]
         lines += [f'  Versus competitors: {sentence}' for sentence in entry.get('rivals', [])]
         if entry['problem']:
             lines.append(f'  Last run could not analyze it: {entry["problem"]}')

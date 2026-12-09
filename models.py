@@ -148,6 +148,7 @@ class TrackedUrl(db.Model):
     user_id = db.Column(db.Integer, index=True)
     frequency = db.Column(db.String(10), nullable=False)  # 'daily' | 'weekly'
     webhook_url = db.Column(db.String(500))
+    budget_json = db.Column(db.Text)  # performance limits as JSON, e.g. {"lcp": 2500} (see budgets.py)
     last_run_at = db.Column(db.DateTime)
     last_status = db.Column(db.String(20))  # 'ok' | 'blocked' | 'error' (None before the first run)
     last_error = db.Column(db.Text)

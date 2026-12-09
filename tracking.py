@@ -10,6 +10,7 @@ import requests
 from flask import Blueprint, jsonify, request
 from sqlalchemy import or_
 
+import budgets
 import chat_alerts
 import competitors
 import config
@@ -211,7 +212,8 @@ def _crawl_tracked_url(tracked_id):
 
         _record_crawl_outcome(tracked, 'ok')
 
-        issues = _detect_regression(previous, website)
+        issues = (_detect_regression(previous, website) or []) + [
+            budgets.issue_text(item) for item in budgets.new_breaches(budgets.load(tracked), previous, website)]
         if issues:
             webhook_url = tracked.webhook_url or os.environ.get('ALERT_WEBHOOK_URL')
             _send_webhook_alert(webhook_url, tracked.url, website, issues, why=_explain_regression(previous, website))
@@ -265,6 +267,8 @@ def list_tracked():
             'lastRunAt': tracked.last_run_at.isoformat() if tracked.last_run_at else None,
             'lastStatus': tracked.last_status,
             'lastError': tracked.last_error,
+            'budget': budgets.load(tracked),
+            'budgetStatus': budgets.evaluate(budgets.load(tracked), recent[0] if recent else None),
             'scoreHistory': [
                 {'seoScore': w.seo_score, 'geoScore': w.geo_score, 'pagespeedScore': w.pagespeed_score,
                  'a11yScore': w.a11y_score}

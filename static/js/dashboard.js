@@ -1,4 +1,5 @@
 import { HISTORY_CHART_SERIES, renderHistoryChart } from './charts.js';
+import { buildBudgetPanel } from './budgets.js';
 import { buildCompetitorsPanel } from './competitors.js';
 import { VIEWER } from './core.js';
 import { icon, loadingBlock, spinnerHTML } from './icons.js';
@@ -35,9 +36,15 @@ async function waitForTrackedRun(trackedId, previousLastRunAt, { intervalMs = 50
   return false;
 }
 
+let budgetCatalogue = null;  // the list of limits, fetched once
+
 async function loadTrackedUrls() {
   trackedListDiv.innerHTML = loadingBlock('Loading tracked URLs...');
   try {
+    if (!budgetCatalogue) {
+      const reply = await fetch('/budget-metrics');
+      if (reply.ok) budgetCatalogue = await reply.json();
+    }
     const response = await fetch('/tracked');
     const tracked = await response.json();
     if (!response.ok) {
@@ -147,6 +154,7 @@ async function loadTrackedUrls() {
       actions.appendChild(untrackBtn);
       row.appendChild(actions);
       row.appendChild(status);
+      if (budgetCatalogue) row.appendChild(buildBudgetPanel(t, budgetCatalogue, loadTrackedUrls));
       row.appendChild(buildCompetitorsPanel(t));
       trackedListDiv.appendChild(row);
     });

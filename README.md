@@ -96,6 +96,15 @@ the system's reduced-motion setting, and reads in full with scripts off.
   needs `SMTP_HOST` for email (the option is hidden without it) and sends plain text. Set `PUBLIC_URL` to give the email footer a
   link to the Account page. With several app processes only one sends each digest. It is part of the account's data: it is in the
   export and removed, with backups' copies, when the account is deleted.
+- **Performance budgets:** under a tracked URL, **Performance budget** takes limits on what the analyzer already measures: at most
+  so many ms of LCP or INP, a CLS, a load time or time to first byte, a page weight in KB or a request count, or at least so
+  good a PageSpeed, SEO, AI-search or accessibility score. Leave a box empty for no limit; **Use Google's "good" limits** fills
+  LCP 2500 ms, CLS 0.1 and INP 200 ms. Each scheduled or **Run now** crawl is checked, and the webhook (Slack and Discord included)
+  gets a line such as "Over budget: Largest Contentful Paint is 3400 ms (at most 2500 ms)" **when a limit is newly broken**,
+  meaning the run before was within it. It does not repeat while the limit stays broken, and it says nothing when it recovers.
+  A number the run could not measure (no INP, say) is neither within nor over. The panel shows each limit as Over, Under, Within
+  or Not measured, the digest lists what the latest run is outside of, and the limits are in the data export. Limits are checked
+  against the saved crawl, so a plain **Analyze** does not alert.
 - **AI visibility:** on the Dashboard, track whether an AI assistant names your brand when a buyer asks about what you
   offer. You give a name, website, any other names and up to `VISIBILITY_QUESTIONS` (5) questions; **Suggest questions**
   drafts them from your page for you to check and change. Each is asked of an OpenAI model with web search, exactly as written,

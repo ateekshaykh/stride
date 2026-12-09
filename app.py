@@ -22,6 +22,7 @@ import account_security
 import accounts
 import analysis
 import auth
+import budgets
 import competitors
 import config
 import digest
@@ -38,7 +39,7 @@ from core import app
 # Registering is all that is left to do here; each module has already attached its hooks and error
 # handlers to `app` by being imported.
 for blueprint in (auth.auth, account_security.account_security, pages.pages, analysis.analysis, tracking.tracking,
-                  legal.legal, digest.digest, competitors.competitors,
+                  legal.legal, digest.digest, competitors.competitors, budgets.budgets,
                   visibility.visibility):
     app.register_blueprint(blueprint)
 

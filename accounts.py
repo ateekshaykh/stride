@@ -345,6 +345,13 @@ def _visibility_export(user):
     return result
 
 
+def _budget_export(tracked):
+    try:
+        return json.loads(tracked.budget_json) if tracked.budget_json else None
+    except ValueError:
+        return None
+
+
 def _digest_export(user):
     setting = DigestSetting.query.filter_by(user_id=user.id).first()
     if setting is None:
@@ -388,7 +395,7 @@ def export_account(user):
         })
     tracked = [{'url': t.url, 'frequency': t.frequency, 'webhookUrl': t.webhook_url,
                 'lastRunAt': _iso(t.last_run_at), 'lastStatus': t.last_status, 'lastError': t.last_error,
-                'createdAt': _iso(t.created_at)}
+                'createdAt': _iso(t.created_at), 'budget': _budget_export(t)}
                for t in TrackedUrl.query.filter_by(user_id=user.id).order_by(TrackedUrl.id)]
     reports = []
     for job in Job.query.filter_by(user_id=user.id).order_by(Job.id):

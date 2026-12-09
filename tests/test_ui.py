@@ -1468,3 +1468,86 @@ def test_a_tracked_row_shows_the_latest_accessibility_score(page):
     page.wait_for_selector('text=tracked.example')
     badges = page.inner_text('#trackedList .score-badges')
     assert 'accessibility' in badges.lower() and '61' in badges
+
+
+# ---- performance budgets under a tracked URL
+
+BUDGET_ROW = {'id': 5, 'url': 'https://tracked.example', 'frequency': 'daily', 'webhookUrl': None, 'lastRunAt': None,
+              'lastStatus': 'ok', 'lastError': None, 'scoreHistory': [],
+              'budget': {'lcp': 2500, 'seo': 90, 'inp': 200},
+              'budgetStatus': [
+                  {'key': 'lcp', 'label': 'Largest Contentful Paint', 'kind': 'max', 'limit': 2500, 'limitText': 'at most 2500 ms',
+                   'actual': 3400, 'actualText': '3400 ms', 'over': True},
+                  {'key': 'seo', 'label': 'SEO score', 'kind': 'min', 'limit': 90, 'limitText': 'at least 90',
+                   'actual': 70, 'actualText': '70', 'over': True},
+                  {'key': 'inp', 'label': 'Interaction to Next Paint', 'kind': 'max', 'limit': 200, 'limitText': 'at most 200 ms',
+                   'actual': None, 'actualText': None, 'over': None}]}
+
+
+def open_budget(page, row=BUDGET_ROW):
+    stub_json(page, '**/tracked', [row])
+    page.reload()
+    page.click('#tab-dashboard')
+    page.wait_for_selector('text=tracked.example')
+    page.click('details.budget summary')
+    page.wait_for_selector('.budget-form')
+
+
+def test_the_budget_panel_says_over_under_within_or_not_measured_in_words(page):
+    open_budget(page)
+    assert 'Performance budget (2 over)' in page.inner_text('details.budget summary')
+    rows = [r.split('\t') for r in page.locator('details.budget tbody tr').all_inner_texts()]
+    assert rows == [['Largest Contentful Paint', 'at most 2500 ms', '3400 ms', 'Over'],
+                    ['SEO score', 'at least 90', '70', 'Under'],
+                    ['Interaction to Next Paint', 'at most 200 ms', 'n/a', 'Not measured']]
+    assert page.input_value('#budget-5-lcp') == '2500' and page.input_value('#budget-5-cls') == ''
+    assert violations(page) == []
+
+
+def test_a_closed_budget_panel_adds_no_buttons_to_the_list(page):
+    stub_json(page, '**/tracked', [BUDGET_ROW])
+    page.reload()
+    page.click('#tab-dashboard')
+    page.wait_for_selector('text=tracked.example')
+    assert page.locator('details.budget button').count() == 0
+
+
+def test_googles_limits_fill_the_three_vitals_and_clear_all_empties_the_form(page):
+    open_budget(page, {**BUDGET_ROW, 'budget': {}, 'budgetStatus': []})
+    page.click('button[aria-label^="Use Google"]')
+    assert [page.input_value(f'#budget-5-{k}') for k in ('lcp', 'cls', 'inp')] == ['2500', '0.1', '200']
+    page.click('text=Clear all')
+    assert [page.input_value(f'#budget-5-{k}') for k in ('lcp', 'cls', 'inp')] == ['', '', '']
+
+
+def test_saving_puts_the_typed_limits_and_the_panel_stays_open_afterwards(page):
+    open_budget(page, {**BUDGET_ROW, 'budget': {}, 'budgetStatus': []})
+    sent = []
+    page.route('**/tracked/5/budget', lambda route: (
+        sent.append(route.request.post_data), route.fulfill(content_type='application/json', body='{"budget": {}, "status": []}')))
+    page.fill('#budget-5-lcp', '2500')
+    page.fill('#budget-5-seo', '80')
+    page.click('text=Save budget')
+    page.wait_for_selector('.budget-form')
+    limits = json.loads(sent[0])['limits']
+    assert limits['lcp'] == '2500' and limits['seo'] == '80' and limits['cls'] == ''
+    assert page.locator('details.budget').get_attribute('open') is not None          # still open after the list redrew
+
+
+def test_a_refused_limit_is_explained_and_nothing_closes(page):
+    open_budget(page, {**BUDGET_ROW, 'budget': {}, 'budgetStatus': []})
+    page.route('**/tracked/5/budget', lambda route: route.fulfill(
+        status=400, content_type='application/json', body='{"error": "Largest Contentful Paint: use a value from 100 to 60000 ms."}'))
+    page.fill('#budget-5-lcp', '5')
+    page.click('text=Save budget')
+    page.wait_for_selector('text=use a value from 100 to 60000 ms')
+    assert page.locator('.budget-form').count() == 1 and page.input_value('#budget-5-lcp') == '5'
+
+
+def test_a_budget_that_is_all_within_says_so_in_its_summary(page):
+    within = {**BUDGET_ROW, 'budgetStatus': [{**BUDGET_ROW['budgetStatus'][0], 'actual': 2000, 'actualText': '2000 ms', 'over': False}]}
+    stub_json(page, '**/tracked', [within])
+    page.reload()
+    page.click('#tab-dashboard')
+    page.wait_for_selector('text=tracked.example')
+    assert 'Performance budget (all within)' in page.inner_text('details.budget summary')

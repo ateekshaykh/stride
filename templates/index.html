@@ -1501,6 +1501,30 @@
       box-shadow: var(--shadow-md);
     }
 
+    .budget {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .budget summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--primary-strong);
+    }
+
+    .budget-form {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px 12px;
+      margin-top: 12px;
+    }
+
+    .budget-form .tracked-actions,
+    .budget-form [role=alert] {
+      grid-column: 1 / -1;
+    }
+
     .competitors {
       margin-top: 12px;
       padding-top: 12px;
@@ -1513,7 +1537,8 @@
       color: var(--primary-strong);
     }
 
-    .competitors-body {
+    .competitors-body,
+    .budget-body {
       margin-top: 10px;
       overflow-x: auto;
     }

@@ -60,6 +60,7 @@ What is isolated, so a test run is always safe:
 | `test_geo_checks.py` | Every GEO/AEO check |
 | `test_recommendation_ranking.py` | Impact/effort/evidence on recommendations: ranking by impact over effort, evidence checked against the analysis, odd model output |
 | `test_why_dropped.py` | The reasons given when a score drops: which checks or measurements got worse, the cap, the honest "nothing changed" case, and delivery |
+| `test_budgets.py` | Performance budgets: validation, within/over arithmetic and units, the alert-only-when-newly-broken rule, the routes and ownership, a real crawl, the digest line and the export |
 | `test_a11y_checks.py` | The accessibility audit: scoring rules, garbled input, the browser step's failure handling, and how the score is stored, alerted on, digested, exported and cited |
 | `test_a11y_engine.py` | The real axe-core engine in a real browser on small pages with known problems (offline) |
 | `test_visibility.py` | AI visibility: whole-word matching, blind-question refusal, routes and limits, runs (receipts, honest gaps, invented names dropped), the schedule, the OpenAI call shapes and spend cap, and tidying up |
