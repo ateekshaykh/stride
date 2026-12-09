@@ -1574,3 +1574,49 @@ def test_no_technology_line_when_nothing_was_detected_or_for_older_reports(page)
     assert page.locator('.tech-note').count() == 0
     run_analysis(page, {**FULL_RESULT, 'technology': []})
     assert page.locator('.tech-note').count() == 0
+
+
+# ---- when the AI service cannot answer
+
+def recs_text(page):
+    return page.inner_text('.recommendations')
+
+
+def test_empty_recommendations_say_why_by_reason(page):
+    cases = [('unavailable', 'The AI service is unavailable right now'),
+             ('not_configured', 'turned off on this server (no OpenAI API key is set)'),
+             ('spend_cap', 'limit on AI use has been reached')]
+    for status, text in cases:
+        run_analysis(page, {**FULL_RESULT, 'recommendations': [], 'recommendationsStatus': status})
+        shown = recs_text(page)
+        assert text in shown and 'scores and checks above are not affected' in shown
+        assert 'everything passed' not in shown and page.locator('.recommendations [role=status]').count() == 1
+
+
+def test_a_real_all_clear_and_an_older_report_are_worded_differently(page):
+    run_analysis(page, {**FULL_RESULT, 'recommendations': [], 'recommendationsStatus': None})
+    assert 'the AI found nothing that needs fixing' in recs_text(page) and 'unavailable' not in recs_text(page)
+    run_analysis(page, {**FULL_RESULT, 'recommendations': []})        # made before the reason was kept
+    assert 'either everything passed, or the AI service was not available' in recs_text(page)
+
+
+def test_recommendations_still_show_normally_when_there_are_some(page):
+    run_analysis(page, {**FULL_RESULT, 'recommendationsStatus': None})
+    assert 'Compress images' in recs_text(page) and 'unavailable' not in recs_text(page)
+
+
+def test_the_unavailable_message_has_no_axe_violations(page):
+    run_analysis(page, {**FULL_RESULT, 'recommendations': [], 'recommendationsStatus': 'unavailable'})
+    assert violations(page) == []
+
+
+def test_a_comparison_without_its_ai_text_says_why(page):
+    site = {'url': 'https://a.example', 'result': FULL_RESULT}
+    stub_json(page, '**/compare', {'jobId': 3, 'status': 'queued'}, 202)
+    stub_json(page, '**/jobs/3', {'jobId': 3, 'status': 'done', 'result': {
+        'results': [site, {**site, 'url': 'https://b.example'}], 'summary': None, 'summaryStatus': 'unavailable'}})
+    page.click('#tab-compare')
+    page.fill('#compareUrls', 'https://a.example, https://b.example')
+    page.click('#compareForm button[type=submit]')
+    page.wait_for_selector('text=no written comparison')
+    assert 'The AI service is unavailable right now' in page.inner_text('#compareResult')

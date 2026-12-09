@@ -172,6 +172,7 @@ def _persist_analysis(url, result, progress=None, report_id=None, user_id=None):
     if progress:
         progress('Writing recommendations')
     recommendations = agent.generate_recommendations(url, result) or []
+    result['recommendationsStatus'] = agent.last_status()  # why there are none, if the AI could not be asked or did not answer
     for rec in recommendations:
         db.session.add(Recommendation(
             priority=rec.get('priority', 0),
@@ -331,12 +332,13 @@ def _do_compare_job(job_id, urls):
                 details = ' '.join(f"{r['url']}: {r['error']}" for r in results)
                 raise RuntimeError(f'None of the sites could be analyzed. {details}')
 
-            summary = None
+            summary, summary_status = None, None
             if len(analyzed) >= 2:  # a single site has nothing to be compared with
                 job.stage = 'Writing the comparison'
                 db.session.commit()
                 summary = agent.compare_websites([_compare_entry(r) for r in results])
-            job.result_data = json.dumps({'results': results, 'summary': summary}, default=str)
+                summary_status = agent.last_status()
+            job.result_data = json.dumps({'results': results, 'summary': summary, 'summaryStatus': summary_status}, default=str)
             job.status = 'done'
         except AccountDeleted:
             db.session.rollback()
@@ -383,9 +385,11 @@ def _job_ref(job):
 
 def _is_complete(result):
     """Whether an analysis is worth showing again instead of re-running. A partial result (the site
-    blocked our scanner) or one where PageSpeed failed might come out whole on the next try, so those
-    are never reused."""
+    blocked our scanner), one where PageSpeed failed, or one whose AI service was unavailable might come out whole on
+    the next try, so those are never reused."""
     if result.get('partial'):
+        return False
+    if result.get('recommendationsStatus') == agent.UNAVAILABLE:  # the AI service failed; the next try may work
         return False
     pagespeed = result.get('pagespeed')
     return not (isinstance(pagespeed, dict) and pagespeed.get('error'))

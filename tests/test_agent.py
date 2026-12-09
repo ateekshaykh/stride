@@ -219,10 +219,11 @@ def test_chat_gives_up_after_the_tool_round_limit(use_client):
     assert len(client.calls) == agent.MAX_TOOL_ROUNDS
 
 
-def test_chat_reports_api_errors_in_the_reply(use_client):
-    use_client(FakeClient(RuntimeError('quota exceeded')))
+def test_chat_says_the_service_is_unavailable_without_showing_the_raw_error(use_client):
+    use_client(FakeClient(RuntimeError('quota exceeded for key sk-proj-secret123')))
     answer = agent.answer_question('q', {})
-    assert 'hit an error' in answer and 'quota exceeded' in answer
+    assert answer.startswith('The AI service is unavailable right now') and 'try again later' in answer
+    assert 'quota' not in answer and 'sk-proj' not in answer and agent.last_status() == agent.UNAVAILABLE
 
 
 def test_chat_keeps_only_valid_history_turns(use_client):

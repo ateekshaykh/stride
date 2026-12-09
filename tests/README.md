@@ -60,6 +60,7 @@ What is isolated, so a test run is always safe:
 | `test_geo_checks.py` | Every GEO/AEO check |
 | `test_recommendation_ranking.py` | Impact/effort/evidence on recommendations: ranking by impact over effort, evidence checked against the analysis, odd model output |
 | `test_why_dropped.py` | The reasons given when a score drops: which checks or measurements got worse, the cap, the honest "nothing changed" case, and delivery |
+| `test_ai_unavailable.py` | What the app does when OpenAI cannot answer: the reason recorded per thread, the log that names the cause but never the message, the report and job results that carry it, and that a failed report is not reused |
 | `test_tech_detect.py` | Technology detection from the generator tag, page source and headers (and what must not match), the tips that tailor copy-ready fixes, the AI prompt and payload, and the analyzer's use of it |
 | `test_budgets.py` | Performance budgets: validation, within/over arithmetic and units, the alert-only-when-newly-broken rule, the routes and ownership, a real crawl, the digest line and the export |
 | `test_a11y_checks.py` | The accessibility audit: scoring rules, garbled input, the browser step's failure handling, and how the score is stored, alerted on, digested, exported and cited |

@@ -247,7 +247,19 @@ function recommendationEvidence(rec) {
   return line;
 }
 
-export function renderRecommendations(recommendations) {
+// Said when there are no recommendations, by reason. `status` is undefined for a report made before the reason was kept, null
+// when the AI was asked and answered, and otherwise says why it could not.
+const NO_RECOMMENDATIONS = {
+  not_configured: 'AI recommendations are turned off on this server (no OpenAI API key is set). The scores and checks above are not affected.',
+  spend_cap: 'AI recommendations are paused for now: this server\u2019s limit on AI use has been reached. The scores and checks above are not affected. ' +
+    'Run a new analysis later to try again.',
+  unavailable: 'The AI service is unavailable right now, so this report has no AI recommendations. The scores and checks above are not affected. ' +
+    'Run a new analysis later to try again.',
+};
+const LEGACY_EMPTY = 'No recommendations (either everything passed, or the AI service was not available).';
+const ASKED_AND_NONE = 'No recommendations: the AI found nothing that needs fixing.';
+
+export function renderRecommendations(recommendations, status) {
   const section = document.createElement('div');
   section.className = 'recommendations';
 
@@ -257,8 +269,10 @@ export function renderRecommendations(recommendations) {
 
   if (!recommendations || recommendations.length === 0) {
     const empty = document.createElement('p');
-    empty.className = 'empty-state';
-    empty.textContent = 'No recommendations (either everything passed, or the AI agent is not configured — set OPENAI_API_KEY).';
+    empty.className = status ? 'tracked-alert' : 'empty-state';
+    if (status) empty.setAttribute('role', 'status');
+    empty.textContent = status ? (NO_RECOMMENDATIONS[status] || NO_RECOMMENDATIONS.unavailable)
+      : status === null ? ASKED_AND_NONE : LEGACY_EMPTY;
     section.appendChild(empty);
     return section;
   }

@@ -1,10 +1,39 @@
 import json
+import logging
 import os
+import threading
 from collections.abc import Callable
 from typing import Any, cast
 
 from openai import OpenAI
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageFunctionToolCall
+
+logger = logging.getLogger(__name__)
+
+# Why an AI helper had nothing to give, for the page to say plainly instead of showing an empty result that looks like
+# "all clear". None means it worked (or was never asked). The reason is kept per thread, because analyses run on several.
+NOT_CONFIGURED = 'not_configured'  # no OPENAI_API_KEY
+SPEND_CAP = 'spend_cap'  # the shared OPENAI_CALLS_PER_DAY/_MONTH limit is used up
+UNAVAILABLE = 'unavailable'  # OpenAI refused or failed the request: no credits, rate limit, outage, an unreadable reply
+_state = threading.local()
+
+
+def last_status() -> str | None:
+    """The reason the most recent AI call on this thread produced nothing, or None."""
+    return getattr(_state, 'status', None)
+
+
+def reset_status() -> None:
+    _state.status = None
+
+
+def _failed(what: str, exc: Exception | None = None) -> None:
+    """Notes that a call failed and logs the real cause for the operator (the class, HTTP status and OpenAI's error code, never
+    the message, which can carry parts of a key or of the request). The user is only told that the service is unavailable."""
+    _state.status = UNAVAILABLE
+    logger.warning('OpenAI request for %s failed: %s status=%s code=%s', what, type(exc).__name__ if exc else 'empty reply',
+                   getattr(exc, 'status_code', None), getattr(exc, 'code', None))
+
 
 DEFAULT_MODEL = os.environ.get('OPENAI_MODEL', 'gpt-4o-mini')
 MAX_TOOL_ROUNDS = 4
@@ -180,8 +209,15 @@ def normalize_recommendations(recommendations: list[Any], analysis: dict[str, An
 
 
 def generate_recommendations(url: str, analysis: dict[str, Any]) -> list[Any] | None:
+    """The ranked recommendations, [] when the model found nothing to fix, or None when it could not be asked or did not
+    answer; last_status() then says why."""
+    reset_status()
     client = _get_client()
-    if client is None or not _spend_allowed():
+    if client is None:
+        _state.status = NOT_CONFIGURED
+        return None
+    if not _spend_allowed():
+        _state.status = SPEND_CAP
         return None
 
     payload = {
@@ -214,9 +250,11 @@ def generate_recommendations(url: str, analysis: dict[str, Any]) -> list[Any] | 
         )
         content = response.choices[0].message.content
         if content is None:
+            _failed('recommendations')
             return None
         data = json.loads(content)
-    except Exception:
+    except Exception as exc:
+        _failed('recommendations', exc)
         return None
 
     recommendations = data.get('recommendations')
@@ -226,8 +264,13 @@ def generate_recommendations(url: str, analysis: dict[str, Any]) -> list[Any] | 
 
 
 def compare_websites(summaries: list[dict[str, Any]]) -> str | None:
+    reset_status()
     client = _get_client()
-    if client is None or not _spend_allowed():
+    if client is None:
+        _state.status = NOT_CONFIGURED
+        return None
+    if not _spend_allowed():
+        _state.status = SPEND_CAP
         return None
 
     try:
@@ -239,8 +282,12 @@ def compare_websites(summaries: list[dict[str, Any]]) -> str | None:
             ],
             temperature=0.3,
         )
-        return response.choices[0].message.content
-    except Exception:
+        text = response.choices[0].message.content
+        if not text:
+            _failed('the comparison')
+        return text or None
+    except Exception as exc:
+        _failed('the comparison', exc)
         return None
 
 
@@ -262,7 +309,8 @@ def answer_question(question: str, tool_impls: dict[str, Callable[..., Any]],
         try:
             response = client.chat.completions.create(model=DEFAULT_MODEL, messages=messages, tools=TOOLS)
         except Exception as exc:
-            return f"The AI agent hit an error: {exc}"
+            _failed('a chat answer', exc)
+            return 'The AI service is unavailable right now, so this question could not be answered. Please try again later.'
 
         message = response.choices[0].message
         if not message.tool_calls:

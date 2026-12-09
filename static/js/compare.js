@@ -63,6 +63,17 @@ export function renderCompare(data, ref = {}, { moveFocus = false } = {}) {
     summary.innerHTML = `<h3>${icon('chats-circle')}AI comparison</h3><div class="markdown">${renderMarkdown(data.summary)}</div>`;
     compareResultDiv.appendChild(summary);
   }
+  if (!data.summary && data.summaryStatus && data.results.filter(r => r.result).length >= 2) {
+    const note = document.createElement('p');
+    note.className = 'tracked-alert';
+    note.setAttribute('role', 'status');
+    note.textContent = data.summaryStatus === 'not_configured'
+      ? 'The AI comparison is turned off on this server (no OpenAI API key is set). The scores above are not affected.'
+      : data.summaryStatus === 'spend_cap'
+        ? 'The AI comparison is paused for now: this server\u2019s limit on AI use has been reached. The scores above are not affected.'
+        : 'The AI service is unavailable right now, so there is no written comparison. The scores above are not affected. Run the comparison again later.';
+    compareResultDiv.appendChild(note);
+  }
   compareResultDiv.prepend(printMeta(ref.reportId, null));
   compareResultDiv.prepend(reportToolbar(ref.reportId, { expiresAt: ref.expiresAt }));
 

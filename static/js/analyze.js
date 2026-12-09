@@ -168,7 +168,7 @@ export function renderAnalysis(data, url, ref = {}, { moveFocus = false } = {}) 
   if (data.a11y && data.a11y.checks.length) {
     resultDiv.appendChild(renderCheckSection('Accessibility checks', data.a11y, ACCESSIBILITY_NOTE));
   }
-  if (!isPartial) resultDiv.appendChild(renderRecommendations(data.recommendations));
+  if (!isPartial) resultDiv.appendChild(renderRecommendations(data.recommendations, data.recommendationsStatus));
   resultDiv.prepend(printMeta(ref.reportId, data.analyzedAt));
   resultDiv.prepend(reportToolbar(ref.reportId, {
     analyzedAt: data.analyzedAt,

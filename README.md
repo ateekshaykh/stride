@@ -96,6 +96,14 @@ the system's reduced-motion setting, and reads in full with scripts off.
   needs `SMTP_HOST` for email (the option is hidden without it) and sends plain text. Set `PUBLIC_URL` to give the email footer a
   link to the Account page. With several app processes only one sends each digest. It is part of the account's data: it is in the
   export and removed, with backups' copies, when the account is deleted.
+- **When the AI cannot answer.** If OpenAI refuses or fails a request (no credits left, a rate limit, a bad key, an outage, an
+  unreadable reply), the recommendations, the comparison text and Ask AI say so ("The AI service is unavailable right now ...
+  The scores and checks above are not affected") instead of showing an empty list that looks like "all clear". The report records
+  why: *unavailable*, *not configured* (no key) or *spending cap reached*, and a report made while the service was unavailable is
+  not reused for the next ten minutes, so the next analysis tries again. A report that was asked and answered with nothing to
+  fix says "the AI found nothing that needs fixing"; reports from before this keep the old either-or wording. Users are only told
+  the service is unavailable. The real cause (the error class, HTTP status and OpenAI's error code, such as `insufficient_quota`)
+  goes to the server log, never the message itself, which can carry parts of a key. Ask AI no longer shows raw error text.
 - **Technology-aware advice.** Each analysis notes what the page appears to be built with (a CMS such as WordPress, a shop
   platform, a site builder, a JavaScript framework such as Next.js, the hosting or CDN, the web server and language), read from the
   generator tag, file paths in the page source and the response headers (`tech_detect.py`: a short list of well-known technologies
