@@ -1,6 +1,7 @@
 import logging
 from urllib.parse import urlsplit
 
+from axe_playwright_python.sync_playwright import Axe
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
@@ -59,6 +60,22 @@ def _block_non_public_requests(route):
         route.continue_()
 
 
+def _run_accessibility_audit(page):
+    """axe-core's violations and passing rules for the loaded page, or None if the audit could not run. The audit is an
+    extra: whatever goes wrong here must never cost the page its Core Web Vitals."""
+    try:
+        response = Axe().run(page, options={'resultTypes': ['violations', 'passes']}).response
+    except Exception:
+        logger.warning('The accessibility audit failed for %s', page.url, exc_info=True)
+        return None
+    keep = ('id', 'impact', 'help', 'helpUrl')
+    return {
+        'violations': [{**{k: v.get(k) for k in keep}, 'nodes': [{'target': n.get('target')} for n in v.get('nodes', [])[:50]]}
+                       for v in response.get('violations', [])],
+        'passes': [{k: p.get(k) for k in keep} for p in response.get('passes', [])],
+    }
+
+
 def measure_core_web_vitals(url):
     """Load a page in headless Chromium and capture LCP/CLS, plus a simulated
     click to approximate INP (real INP needs genuine user interaction, which
@@ -87,6 +104,7 @@ def measure_core_web_vitals(url):
 
             rendered_words = len(page.inner_text('body').split())
             vitals = page.evaluate('() => window.__vitals')
+            accessibility = _run_accessibility_audit(page)  # before the click below, which can change the page
 
             # The click below can land on a link; cancelling navigation keeps the page
             # (and its recorded vitals) alive. Event timing is still measured.
@@ -107,4 +125,5 @@ def measure_core_web_vitals(url):
         'cls': vitals.get('cls'),
         'inp': vitals.get('maxEventDuration') or None,
         'renderedWordCount': rendered_words,
+        'accessibility': accessibility,
     }

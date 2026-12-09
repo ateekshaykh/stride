@@ -80,7 +80,8 @@ async function loadTrackedUrls() {
       if (latest) {
         const badges = document.createElement('div');
         badges.className = 'score-badges';
-        badges.innerHTML = scoreBadge('SEO', latest.seoScore) + scoreBadge('GEO', latest.geoScore) + scoreBadge('PageSpeed', latest.pagespeedScore);
+        badges.innerHTML = scoreBadge('SEO', latest.seoScore) + scoreBadge('GEO', latest.geoScore) + scoreBadge('PageSpeed', latest.pagespeedScore) +
+          (latest.a11yScore != null ? scoreBadge('Accessibility', latest.a11yScore) : '');
         row.appendChild(badges);
       }
 

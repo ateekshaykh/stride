@@ -30,6 +30,7 @@ class Website(db.Model):
     pagespeed_field_inp = db.Column(db.Float)
     seo_score = db.Column(db.Integer)
     geo_score = db.Column(db.Integer)
+    a11y_score = db.Column(db.Integer)  # the accessibility audit; None when it could not run, and for older analyses
     user_id = db.Column(db.Integer, index=True)  # the owner; None for data made before accounts existed
     report_id = db.Column(db.String(24))  # the Job report this run came from (that report is pruned sooner)
     created_at = db.Column(db.DateTime, default=_utcnow)

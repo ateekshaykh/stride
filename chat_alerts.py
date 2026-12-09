@@ -23,7 +23,8 @@ def kind_of(webhook_url):
 
 
 def _scores(payload):
-    names = (('SEO', 'seoScore'), ('AI search', 'geoScore'), ('PageSpeed', 'pagespeedScore'))
+    names = (('SEO', 'seoScore'), ('AI search', 'geoScore'), ('PageSpeed', 'pagespeedScore'),
+             ('Accessibility', 'a11yScore'))
     return ' · '.join(f'{label} {payload[key]}' for label, key in names if payload.get(key) is not None)
 
 

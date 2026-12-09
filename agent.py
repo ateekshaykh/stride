@@ -11,8 +11,8 @@ MAX_TOOL_ROUNDS = 4
 
 RECOMMENDATION_SYSTEM_PROMPT = """You are a website performance and SEO/GEO/AEO advisor.
 You are given structured analysis data for one web page: performance metrics, Core Web
-Vitals, a PageSpeed Insights score, classic SEO checks, and GEO/AEO (AI-search-readiness)
-checks, each already marked pass/warn/fail.
+Vitals, a PageSpeed Insights score, classic SEO checks, GEO/AEO (AI-search-readiness)
+checks and an automated accessibility audit, each already marked pass/warn/fail.
 
 Identify the most impactful problems and turn them into concrete, prioritized
 recommendations. Only base recommendations on checks that failed or warned in the data
@@ -122,7 +122,7 @@ MAX_EVIDENCE = 5
 def _evidence_catalogue(analysis: dict[str, Any]) -> dict[str, str]:
     """Everything a recommendation may cite: the checks that failed or warned, and the performance measurements."""
     catalogue = dict(METRIC_EVIDENCE)
-    for group in ('seo', 'geo'):
+    for group in ('seo', 'geo', 'a11y'):
         for check in (analysis.get(group) or {}).get('checks') or []:
             if isinstance(check, dict) and check.get('status') != 'pass' and check.get('id'):
                 catalogue[str(check['id'])] = str(check.get('label') or check['id'])
@@ -191,6 +191,7 @@ def generate_recommendations(url: str, analysis: dict[str, Any]) -> list[Any] | 
         },
         'seo': analysis['seo'],
         'geo': analysis['geo'],
+        'accessibility': analysis.get('a11y'),  # automated axe findings; None when the audit could not run
     }
 
     try:

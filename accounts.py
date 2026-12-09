@@ -378,6 +378,7 @@ def export_account(user):
             'pagespeedFieldInp': site.pagespeed_field_inp,
             'seoScore': site.seo_score,
             'geoScore': site.geo_score,
+            'a11yScore': site.a11y_score,
             'reportId': site.report_id,
             'slowResources': [{'url': r.url, 'loadTime': r.load_time} for r in site.slow_resources],
             'checks': [{'category': c.category, 'id': c.check_id, 'label': c.label, 'status': c.status,

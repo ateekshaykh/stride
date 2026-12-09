@@ -34,6 +34,7 @@ def _detect_regression(previous, current):
         ('SEO score', previous.seo_score, current.seo_score),
         ('GEO score', previous.geo_score, current.geo_score),
         ('PageSpeed score', previous.pagespeed_score, current.pagespeed_score),
+        ('Accessibility score', previous.a11y_score, current.a11y_score),
     ):
         if prev_val is not None and cur_val is not None and cur_val < prev_val - config.SCORE_DROP_THRESHOLD:
             issues.append(f'{label} dropped from {prev_val} to {cur_val}')
@@ -116,6 +117,8 @@ def _explain_regression(previous, current):
         reasons.append(_reason('Why SEO fell', _worse_checks(previous, current, 'seo'), 'no check changed status'))
     if dropped(previous.geo_score, current.geo_score):
         reasons.append(_reason('Why AI search fell', _worse_checks(previous, current, 'geo'), 'no check changed status'))
+    if dropped(previous.a11y_score, current.a11y_score):
+        reasons.append(_reason('Why accessibility fell', _worse_checks(previous, current, 'a11y'), 'no check changed status'))
     if dropped(previous.pagespeed_score, current.pagespeed_score):
         reasons.append(_reason('Why PageSpeed fell', _worse_measures(previous, current),
                                'no measurement got notably worse (Google may have scored the page differently)'))
@@ -141,6 +144,7 @@ def _send_webhook_alert(webhook_url, tracked_url, website, issues, why=()):
         'seoScore': website.seo_score,
         'geoScore': website.geo_score,
         'pagespeedScore': website.pagespeed_score,
+        'a11yScore': getattr(website, 'a11y_score', None),
         'analyzedAt': _utcnow().isoformat(),
     }
     if why:
@@ -262,7 +266,8 @@ def list_tracked():
             'lastStatus': tracked.last_status,
             'lastError': tracked.last_error,
             'scoreHistory': [
-                {'seoScore': w.seo_score, 'geoScore': w.geo_score, 'pagespeedScore': w.pagespeed_score}
+                {'seoScore': w.seo_score, 'geoScore': w.geo_score, 'pagespeedScore': w.pagespeed_score,
+                 'a11yScore': w.a11y_score}
                 for w in reversed(recent)
             ],
         })

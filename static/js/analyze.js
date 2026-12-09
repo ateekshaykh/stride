@@ -7,6 +7,9 @@ const form = document.getElementById('myForm');
 const resultDiv = document.getElementById('result');
 
 // Example sites for a first visit, replaced by the user's own recent analyses once they have some.
+// Said wherever the accessibility score is shown: a tool can only test part of it.
+const ACCESSIBILITY_NOTE = 'Automated tests (axe-core) find only part of what makes a page hard to use for people with ' +
+  'disabilities, so a high score is not proof that the page is accessible, and keyboard and screen-reader testing by a person is still needed.';
 const EXAMPLE_URLS = ['https://example.com', 'https://www.python.org', 'https://www.wikipedia.org', 'https://github.com'];
 const RECENT_URLS_KEY = 'wpa.recentUrls';
 const MAX_RECENT_URLS = 4;
@@ -110,7 +113,8 @@ export function renderAnalysis(data, url, ref = {}, { moveFocus = false } = {}) 
     seo: data.seo ? data.seo.score : null,
     geo: data.geo ? data.geo.score : null,
     pagespeed: pagespeed && !pagespeed.error ? pagespeed.performanceScore : null,
-  }, [data.seo, data.geo]));
+    a11y: data.a11y ? data.a11y.score : null,
+  }, [data.seo, data.geo, data.a11y]));
 
   const statsDiv = document.createElement('div');
   const vitalsNote = vitals.unavailableReason
@@ -151,6 +155,9 @@ export function renderAnalysis(data, url, ref = {}, { moveFocus = false } = {}) 
   }
   if (data.geo && data.geo.checks.length) {
     resultDiv.appendChild(renderCheckSection('GEO/AEO checks (AI search readiness)', data.geo));
+  }
+  if (data.a11y && data.a11y.checks.length) {
+    resultDiv.appendChild(renderCheckSection('Accessibility checks', data.a11y, ACCESSIBILITY_NOTE));
   }
   if (!isPartial) resultDiv.appendChild(renderRecommendations(data.recommendations));
   resultDiv.prepend(printMeta(ref.reportId, data.analyzedAt));

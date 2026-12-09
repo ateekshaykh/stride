@@ -44,6 +44,18 @@ the system's reduced-motion setting, and reads in full with scripts off.
   Googlebot, Bingbot, ...), *user-triggered* fetchers (ChatGPT-User, Claude-User, ...) and *training* bots (GPTBot, ClaudeBot,
   CCBot, Google-Extended, ...). Blocking search or user bots lowers the score, because it keeps the site out of AI answers. Blocking
   only training bots does not: it is a policy choice, so the check names those bots but leaves them unscored.
+- **Accessibility audit.** While the page is open in the headless browser for Core Web Vitals, the open-source
+  [axe-core](https://github.com/dequelabs/axe-core) engine (the same one this project's own tests use, installed with
+  `axe-playwright-python`) checks it. Each rule that applied is a check: critical and serious problems are failures, moderate and
+  minor ones warnings, each with how many elements break it, an example selector and a link on how to fix it. The score is the
+  passing rules' points as a share of all points (a passed rule is worth 3; a failed one costs its impact: critical 10, serious 7,
+  moderate 3, minor 1), and a rule counts once however many elements break it. It appears as a fourth ring and its own section,
+  is stored with the analysis, is part of score-drop alerts, the digest and the data export, and can be cited by the AI
+  recommendations. It is deliberately **not** part of the overall number at the top, which still averages SEO, GEO and PageSpeed.
+  **Limits:** automated tests find only part of the real problems (they cannot judge, for example, whether alternative text is
+  meaningful or whether a page works well with a keyboard and a screen reader), so a high score is not proof of accessibility; the
+  page says so. A page the browser cannot audit has no accessibility score rather than a made-up one. Reports and tracked history
+  from before this have none. Only the page's initial state is audited: nothing behind a click, a log-in or another URL.
 - **llms.txt is scored lightly.** Every GEO check counts the same except `llms.txt`, which counts a quarter as much (see
   `CHECK_WEIGHTS` in `geo_checks.py`). A missing file is still a warning, but it costs about 1 point of the GEO score instead of
   5: studies of hundreds of thousands of sites found no measurable effect on AI citations, and Google does not use the file.

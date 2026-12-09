@@ -48,11 +48,14 @@ function renderScoreRings(scores) {
   row.appendChild(buildScoreRing('SEO', scores.seo));
   row.appendChild(buildScoreRing('GEO/AEO', scores.geo));
   row.appendChild(buildScoreRing('PageSpeed', scores.pagespeed));
+  // Shown only when the audit ran (older reports, and pages the browser could not audit, have none).
+  if (scores.a11y != null) row.appendChild(buildScoreRing('Accessibility', scores.a11y));
   return row;
 }
 
 // Summary card at the top of the Analyze results: URL, an overall average of
-// whichever scores are available, check counts, and the score rings.
+// whichever of SEO, GEO and PageSpeed are available (the accessibility score is shown beside them but is not part of that
+// average, so the headline number means what it always did), check counts, and the score rings.
 export function renderResultSummary(url, scores, checkGroups) {
   const present = [scores.seo, scores.geo, scores.pagespeed].filter(s => s != null);
   const overall = present.length ? Math.round(present.reduce((a, b) => a + b, 0) / present.length) : null;
@@ -166,13 +169,19 @@ function buildCheckCard(check) {
   return card;
 }
 
-export function renderCheckSection(title, group) {
+export function renderCheckSection(title, group, note = '') {
   const section = document.createElement('div');
   section.className = 'seo-section';
 
   const heading = document.createElement('h3');
   heading.textContent = title;
   section.appendChild(heading);
+  if (note) {
+    const text = document.createElement('p');
+    text.className = 'stat-note';
+    text.textContent = note;
+    section.appendChild(text);
+  }
 
   const byStatus = { fail: [], warn: [], pass: [] };
   group.checks.forEach(check => {

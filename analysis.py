@@ -108,6 +108,7 @@ def _get_latest_analysis(url):
         'pagespeedScore': website.pagespeed_score,
         'seoScore': website.seo_score,
         'geoScore': website.geo_score,
+        'a11yScore': website.a11y_score,
         'checks': [
             {'category': c.category, 'id': c.check_id, 'label': c.label, 'status': c.status, 'detail': c.detail}
             for c in website.checks

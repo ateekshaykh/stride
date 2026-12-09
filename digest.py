@@ -28,7 +28,8 @@ digest = Blueprint('digest', __name__)
 
 FREQUENCIES = ('off', 'daily', 'weekly')
 MAX_URLS = 25  # keeps one message readable and inside Discord's length limit
-SCORES = (('SEO', 'seo_score'), ('AI search', 'geo_score'), ('PageSpeed', 'pagespeed_score'))
+SCORES = (('SEO', 'seo_score'), ('AI search', 'geo_score'), ('PageSpeed', 'pagespeed_score'),
+          ('Accessibility', 'a11y_score'))
 
 
 def _change(before, now):

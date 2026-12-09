@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 
 import fixes
 import url_safety  # noqa: F401  (installs the connection guard before any fetch)
+from a11y_checks import run_a11y_checks
 from browser_metrics import BrowserNotInstalledError, measure_core_web_vitals
 from geo_checks import run_geo_checks
 from pagespeed_insights import get_pagespeed_report, get_partial_report
@@ -194,6 +195,12 @@ def _analyze_directly(url, progress=None):
         logger.warning('Core Web Vitals measurement failed for %s', url, exc_info=True)
         core_web_vitals = {'lcp': None, 'cls': None, 'inp': None, 'renderedWordCount': None}
 
+    a11y = None
+    try:
+        a11y = run_a11y_checks(core_web_vitals.pop('accessibility', None))
+    except Exception:
+        logger.warning('Shaping the accessibility audit failed for %s', url, exc_info=True)
+
     _report(progress, 'Running SEO and AI-readiness checks, including link health')
     seo = run_seo_checks(soup, response.url)
     geo = run_geo_checks(soup, response.url, response.headers, core_web_vitals['renderedWordCount'])
@@ -215,6 +222,7 @@ def _analyze_directly(url, progress=None):
         'pagespeed': pagespeed,
         'seo': seo,
         'geo': geo,
+        'a11y': a11y,
     }
 
 

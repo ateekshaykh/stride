@@ -1407,3 +1407,64 @@ def test_the_section_is_hidden_when_the_feature_is_off(page):
     page.reload()
     page.click('#tab-dashboard')
     page.wait_for_selector('#visibilitySection', state='hidden')
+
+
+# ---- the accessibility audit on the results page
+
+A11Y_RESULT = {
+    **FULL_RESULT,
+    'a11y': {'score': 44, 'checks': [
+        {'id': 'a11y_image-alt', 'label': 'Images must have alternative text', 'status': 'fail',
+         'detail': '3 elements affected, for example img.hero. Impact: critical. How to fix: https://dequeuniversity.com/x'},
+        {'id': 'a11y_region', 'label': 'All page content should be contained by landmarks', 'status': 'warn',
+         'detail': '4 elements affected. Impact: moderate.'},
+        {'id': 'a11y_html-has-lang', 'label': '<html> element must have a lang attribute', 'status': 'pass',
+         'detail': 'No problems found.'},
+    ]},
+}
+
+
+def overall_score(page):
+    return page.inner_text('.overall-pill strong')
+
+
+def test_the_results_show_an_accessibility_ring_and_section_with_the_caveat(page):
+    run_analysis(page, A11Y_RESULT)
+    assert 'Accessibility' in page.inner_text('.score-rings') and '44' in page.inner_text('.score-rings')
+    section = page.locator('.seo-section', has_text='Accessibility checks')
+    assert section.count() == 1
+    text = section.inner_text()
+    assert 'Images must have alternative text' in text and 'Impact: critical' in text
+    assert 'not proof that the page is accessible' in text and 'keyboard and screen-reader testing' in text
+    assert page.locator('.score-ring-wrap').count() == 4          # SEO, GEO, PageSpeed (n/a here) and Accessibility
+
+
+def test_the_accessibility_score_does_not_change_the_headline_number(page):
+    run_analysis(page, FULL_RESULT)
+    without = overall_score(page)
+    run_analysis(page, A11Y_RESULT)
+    assert overall_score(page) == without
+
+
+def test_a_result_without_the_audit_shows_no_accessibility_ring_or_section(page):
+    run_analysis(page, FULL_RESULT)
+    assert page.locator('.score-ring-wrap').count() == 3
+    assert 'Accessibility' not in page.inner_text('#result')
+
+
+def test_the_accessibility_findings_count_in_the_summary_and_the_page_has_no_axe_violations(page):
+    run_analysis(page, A11Y_RESULT)
+    counts = page.inner_text('.result-summary-counts')
+    assert '2 failing' in counts and '2 warnings' in counts and '3 passing' in counts   # SEO 1/1/1 + accessibility 1/1/1, minus GEO's pass
+    assert violations(page) == []
+
+
+def test_a_tracked_row_shows_the_latest_accessibility_score(page):
+    stub_json(page, '**/tracked', [{'id': 5, 'url': 'https://tracked.example', 'frequency': 'daily', 'webhookUrl': None,
+                                    'lastRunAt': None, 'lastStatus': 'ok', 'lastError': None,
+                                    'scoreHistory': [{'seoScore': 80, 'geoScore': 70, 'pagespeedScore': 90, 'a11yScore': 61}]}])
+    page.reload()
+    page.click('#tab-dashboard')
+    page.wait_for_selector('text=tracked.example')
+    badges = page.inner_text('#trackedList .score-badges')
+    assert 'accessibility' in badges.lower() and '61' in badges

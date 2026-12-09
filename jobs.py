@@ -153,11 +153,12 @@ def _persist_analysis(url, result, progress=None, report_id=None, user_id=None):
         pagespeed_field_inp=field_metrics.get('inp'),
         seo_score=seo['score'],
         geo_score=geo['score'],
+        a11y_score=(result.get('a11y') or {}).get('score'),
     )
     db.session.add(website)
     for resource in result['slowResources']:
         db.session.add(SlowResource(url=resource['url'], load_time=resource['loadTime'], website=website))
-    for category, group in (('seo', seo), ('geo', geo)):
+    for category, group in (('seo', seo), ('geo', geo), ('a11y', result.get('a11y') or {'checks': []})):
         for check in group['checks']:
             db.session.add(Check(
                 category=category,
