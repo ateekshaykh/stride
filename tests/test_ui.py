@@ -53,6 +53,14 @@ def page(browser, base_url, app_ctx):  # app_ctx empties the database, so an acc
     assert page.csp_violations == [], 'the Content-Security-Policy blocked something the page needs'
 
 
+def let_the_page_finish_loading(request):
+    """Call before making the app ask for a login. The page fixture has just opened the app, and its first requests may not
+    have been answered yet: one answered after the lock gets a 401, and the page then sends itself to the sign-in page,
+    cancelling whatever navigation the test started in the meantime (net::ERR_ABORTED), now and then, on a slow machine."""
+    if 'page' in request.fixturenames:
+        request.getfixturevalue('page').wait_for_load_state('networkidle')
+
+
 def stub_json(page, pattern, body, status=200):
     page.route(pattern, lambda route: route.fulfill(
         status=status, content_type='application/json', body=json.dumps(body)))
@@ -458,7 +466,8 @@ EMAIL, PASSWORD = 'alice@example.com', 'correct horse battery'
 
 
 @pytest.fixture
-def locked_server(app_ctx, base_url):
+def locked_server(app_ctx, base_url, request):
+    let_the_page_finish_loading(request)
     app_ctx.create_user(EMAIL, PASSWORD)  # once an account exists, the app needs a login
     return base_url
 
@@ -816,7 +825,8 @@ def test_the_app_cannot_be_framed_by_another_page(page, base_url):
 # ---- open sign-up
 
 @pytest.fixture
-def signup_server(app_ctx, base_url, monkeypatch):
+def signup_server(app_ctx, base_url, monkeypatch, request):
+    let_the_page_finish_loading(request)
     sent = []
     monkeypatch.setattr(app_ctx.config, 'OPEN_SIGNUP', True)
     monkeypatch.setenv('SMTP_HOST', 'smtp.test')
