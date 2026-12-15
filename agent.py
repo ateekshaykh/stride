@@ -41,12 +41,14 @@ MAX_TOOL_ROUNDS = 4
 RECOMMENDATION_SYSTEM_PROMPT = """You are a website performance and SEO/GEO/AEO advisor.
 You are given structured analysis data for one web page: performance metrics, Core Web
 Vitals, a PageSpeed Insights score, classic SEO checks, GEO/AEO (AI-search-readiness)
-checks and an automated accessibility audit, each already marked pass/warn/fail.
+checks and an automated accessibility audit. The checks are already marked pass/warn/fail; the
+timing measurements (ttfb, lcp, cls, inp) carry a rating under "performance.ratings": good,
+needs improvement or poor, by Google's published thresholds.
 
 Identify the most impactful problems and turn them into concrete, prioritized
-recommendations. Only base recommendations on checks that failed or warned in the data
-you were given — never invent an issue the data doesn't support, and never recommend
-fixing something that already passed.
+recommendations. Only base recommendations on checks that failed or warned, or on a measurement
+rated "needs improvement" or "poor", in the data you were given — never invent an issue the
+data doesn't support, and never recommend fixing something that already passed or is rated good.
 
 You are also told which technologies the site appears to use ("technology": platform, framework,
 hosting), detected from public clues, so they can be wrong. When one is listed that matters for a
@@ -153,6 +155,24 @@ METRIC_EVIDENCE = {
     'inp': 'Interaction to Next Paint', 'pagespeed': 'PageSpeed score',
 }
 MAX_EVIDENCE = 5
+# Google's published limits: at or below the first is good, above the second is poor. The measurements are raw numbers, and
+# a model given 9644 with no unit does not reliably see a slow page, so each one is handed over with its rating.
+# Time to first byte is in seconds, as stored; LCP and INP are in milliseconds; CLS has no unit.
+PERFORMANCE_THRESHOLDS = {'ttfb': (0.8, 1.8), 'lcp': (2500, 4000), 'cls': (0.1, 0.25), 'inp': (200, 500)}
+PERFORMANCE_UNITS = {'ttfb': 'seconds', 'loadTime': 'seconds', 'lcp': 'milliseconds', 'inp': 'milliseconds',
+                     'pageWeight': 'bytes', 'totalWeight': 'bytes'}
+
+
+def performance_ratings(analysis: dict[str, Any]) -> dict[str, str]:
+    """'good', 'needs improvement' or 'poor' for each timing measurement the analysis has."""
+    vitals = analysis.get('coreWebVitals') or {}
+    values = {'ttfb': analysis.get('ttfb'), 'lcp': vitals.get('lcp'), 'cls': vitals.get('cls'), 'inp': vitals.get('inp')}
+    ratings = {}
+    for name, value in values.items():
+        if isinstance(value, int | float):
+            good, poor = PERFORMANCE_THRESHOLDS[name]
+            ratings[name] = 'good' if value <= good else 'poor' if value > poor else 'needs improvement'
+    return ratings
 
 
 def _evidence_catalogue(analysis: dict[str, Any]) -> dict[str, str]:
@@ -231,6 +251,8 @@ def generate_recommendations(url: str, analysis: dict[str, Any]) -> list[Any] | 
             'coreWebVitals': analysis['coreWebVitals'],
             'pagespeed': analysis['pagespeed'],
             'slowResources': analysis['slowResources'],
+            'units': PERFORMANCE_UNITS,
+            'ratings': performance_ratings(analysis),
         },
         'seo': analysis['seo'],
         'geo': analysis['geo'],

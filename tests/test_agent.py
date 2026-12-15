@@ -296,3 +296,25 @@ def test_tool_definitions_match_what_the_app_provides():
     assert names == {'get_latest_analysis', 'list_recent_analyses'}
     required = {t['function']['name']: t['function']['parameters']['required'] for t in agent.TOOLS}
     assert required == {'get_latest_analysis': ['url'], 'list_recent_analyses': []}
+
+
+# ---- performance ratings
+
+@pytest.mark.parametrize(('analysis', 'expected'), [
+    ({'ttfb': 0.5, 'coreWebVitals': {'lcp': 2500, 'cls': 0.1, 'inp': 200}}, {'ttfb': 'good', 'lcp': 'good', 'cls': 'good', 'inp': 'good'}),
+    ({'ttfb': 1.0, 'coreWebVitals': {'lcp': 3000, 'cls': 0.2, 'inp': 300}},
+     {'ttfb': 'needs improvement', 'lcp': 'needs improvement', 'cls': 'needs improvement', 'inp': 'needs improvement'}),
+    ({'ttfb': 1.9, 'coreWebVitals': {'lcp': 9644, 'cls': 0.3, 'inp': 501}}, {'ttfb': 'poor', 'lcp': 'poor', 'cls': 'poor', 'inp': 'poor'}),
+    ({'ttfb': None, 'coreWebVitals': {'lcp': None}}, {}),  # nothing measured: nothing is rated
+    ({}, {}),
+])
+def test_timing_measurements_are_rated_by_googles_limits(analysis, expected):
+    assert agent.performance_ratings(analysis) == expected
+
+
+def test_recommendations_are_sent_the_ratings_and_units(use_client):
+    client = use_client(FakeClient(text(json.dumps({'recommendations': []}))))
+    agent.generate_recommendations('u', {**ANALYSIS, 'coreWebVitals': {'lcp': 9644}})
+    performance = json.loads(client.calls[0]['messages'][1]['content'])['performance']
+    assert performance['ratings'] == {'ttfb': 'good', 'lcp': 'poor'}
+    assert performance['units']['lcp'] == 'milliseconds' and performance['units']['ttfb'] == 'seconds'
