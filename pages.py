@@ -3,6 +3,7 @@ from flask import Blueprint, jsonify, render_template
 from sqlalchemy import text
 
 import agent
+import mail
 from accounts import _auth_enabled, _current_user, _is_authenticated, signup_available
 from core import app, db
 
@@ -32,7 +33,8 @@ def home():
     if _is_authenticated():
         return render_template('index.html', **_page_context(viewer=False))
     # The recommendations, comparison summaries and Ask AI need an OPENAI_API_KEY; the page only promises them when set.
-    return render_template('landing.html', signup=signup_available(), ai=agent.is_configured())
+    # Digests go to a chat channel anywhere, and by email only when the server can send it.
+    return render_template('landing.html', signup=signup_available(), ai=agent.is_configured(), email=mail.is_configured())
 
 
 @pages.route('/r/<public_id>', methods=['GET'])

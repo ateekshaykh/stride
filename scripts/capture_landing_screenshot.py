@@ -54,6 +54,13 @@ SAMPLE_RESULT = {
         check('warn', 'Structured data', 'No JSON-LD found on the page.'),
         check('pass', 'Server-rendered content', 'The main content is in the HTML before any script runs.'),
     ]},
+    'a11y': {'score': 94, 'checks': [
+        check('fail', 'Images must have alternative text', '3 elements break this rule (serious). Example: img.hero'),
+        check('warn', 'Text must have enough color contrast', '5 elements break this rule (moderate). Example: p.note'),
+        check('pass', 'Form fields must have labels', 'No problems found.'),
+        check('pass', 'The page must have a language', 'No problems found.'),
+    ]},
+    'technology': [{'name': 'nginx', 'category': 'Web server'}, {'name': 'Cloudflare', 'category': 'CDN / hosting'}],
     'recommendations': [],
 }
 
@@ -78,7 +85,7 @@ def main():
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
-            page = browser.new_page(viewport={'width': 1200, 'height': 800}, device_scale_factor=1)
+            page = browser.new_page(viewport={'width': 1200, 'height': 1000}, device_scale_factor=1)
             stub(page, '**/analyze', {'jobId': 1, 'status': 'queued'}, 202)
             stub(page, '**/jobs/1', {'jobId': 1, 'status': 'done', 'result': SAMPLE_RESULT})
             page.goto(base)

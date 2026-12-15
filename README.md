@@ -29,11 +29,13 @@ data retention, the host and port, and whether private-network addresses may be 
 ## Using it
 
 Visitors who are not signed in see a landing page at `/` (what the app does, an example report, what to expect, and
-buttons to sign in or, when sign-up is on, create an account). Signed-in people get the analyzer at the same address,
+buttons to sign in or, when sign-up is on, create an account). It covers the performance, SEO, accessibility and AI-search checks,
+comparing sites, performance budgets, competitors, tracking with alerts and digests, and sharing; AI visibility, recommendations
+and Ask AI appear only when an `OPENAI_API_KEY` is set, and digests are described as coming by email only when `SMTP_HOST` is set. Signed-in people get the analyzer at the same address,
 and so does the local single-user mode with no accounts. Shared report links (`/r/<id>`) are unaffected.
 
 The landing page is self-contained, which the app's strict Content-Security-Policy requires: fonts, styles and the one script come from
-`/static`, nothing from other sites. Its animated report is a replica of the analyzer filled with sample data, and below the features sits a screenshot of the real app (also sample data, labelled as such; `static/img/product-screenshot.png`). Run `python scripts/capture_landing_screenshot.py` to retake it after the analyzer's look changes. The page says so; the check counts
+`/static`, nothing from other sites. Its animated report is a replica of the analyzer filled with sample data, and below the features sits a screenshot of the real app (also sample data, labelled as such; `static/img/product-screenshot.png`). Run `python scripts/capture_landing_screenshot.py` to retake it after the analyzer's look changes (it was retaken on 15 December 2026, with the accessibility ring and a detected technology in its sample). The page says so; the check counts
 it states (20, ten of them SEO and ten AI-search) and the check names it shows are tested against the code, so they cannot drift. It follows
 the system's reduced-motion setting, and reads in full with scripts off.
 

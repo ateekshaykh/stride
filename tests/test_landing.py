@@ -151,3 +151,53 @@ def test_the_product_screenshot_is_served_and_labelled_as_sample_data(client, la
     image = client.get('/static/img/product-screenshot.png')
     assert image.status_code == 200 and image.data[:8] == b'\x89PNG\r\n\x1a\n' and len(image.data) > 10_000
     assert re.search(r'<img [^>]*\balt="[^"]{20,}"', html)
+
+
+# ---- the newer features are on the page, and promised only where the server can deliver them
+
+def test_the_page_describes_the_accessibility_audit_budgets_competitors_and_digests(landing):
+    html = landing.get_data(as_text=True)
+    for phrase in ('Accessibility audit', 'axe-core', 'Performance budgets', 'Watch your competitors',
+                   'A digest of what moved', 'accessibility and AI-search'):
+        assert phrase in html, phrase
+    assert html.count('class="score-card"') == 4 and '>Accessibility</div>' in html  # the demo has the fourth ring too
+
+
+def test_the_page_says_an_accessibility_score_is_not_proof(landing):
+    html = landing.get_data(as_text=True)
+    assert 'not proof that a page is accessible' in html
+    assert 'Does a high accessibility score mean the page is accessible?' in html
+
+
+def test_the_ai_visibility_card_and_its_limit_need_an_openai_key(client, app_ctx, monkeypatch):
+    app_ctx.create_user('alice@example.com', PASSWORD)
+    without = client.get('/').get_data(as_text=True)
+    assert 'Does an AI assistant name you?' not in without and 'AI visibility' not in without
+    assert 'We do not measure whether AI assistants cite you today' in without
+    monkeypatch.setenv('OPENAI_API_KEY', 'sk-test')
+    with_key = client.get('/').get_data(as_text=True)
+    assert 'Does an AI assistant name you?' in with_key and 'Named in 2 of 3 answers' in with_key
+    assert 'We do not measure whether AI assistants cite you today' not in with_key  # it would now be untrue
+    assert 'read the trend' in with_key
+
+
+def test_digests_are_only_promised_by_email_when_the_server_can_send_email(client, app_ctx, monkeypatch):
+    app_ctx.create_user('alice@example.com', PASSWORD)
+    monkeypatch.setenv('SMTP_HOST', '')
+    assert 'by email' not in client.get('/').get_data(as_text=True)
+    monkeypatch.setenv('SMTP_HOST', 'smtp.test')
+    assert 'by email, or in a Slack or Discord channel' in client.get('/').get_data(as_text=True)
+
+
+def test_the_digest_and_budget_examples_use_the_apps_own_wording(landing):
+    html = landing.get_data(as_text=True)
+    assert 'Over budget: Largest Contentful Paint is 3400 ms (at most 2500 ms)' in html
+    assert 'Your weekly website report: 2 sites, 1 need attention' in html
+    assert 'Accessibility 94' in html
+
+
+def test_the_screenshot_was_taken_after_the_accessibility_ring_existed(landing):
+    """The picture is retaken by scripts/capture_landing_screenshot.py; its sample must carry what newer reports show."""
+    script = (ROOT / 'scripts' / 'capture_landing_screenshot.py').read_text(encoding='utf-8')
+    assert "'a11y'" in script and "'technology'" in script
+    assert 'Accessibility 94' in landing.get_data(as_text=True)  # the alt text names the ring the picture shows

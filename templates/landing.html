@@ -6,10 +6,10 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <title>Website Performance Analyzer: speed, SEO and AI-search readiness</title>
-  <meta name="description" content="Audit any web page for performance, Core Web Vitals, SEO and AI-search (GEO/AEO) readiness{% if ai %}, and get a prioritized list of fixes{% endif %}. Compare sites, track them on a schedule and get alerted when a score drops.">
+  <meta name="description" content="Audit any web page for performance, Core Web Vitals, SEO, accessibility and AI-search (GEO/AEO) readiness{% if ai %}, and get a prioritized list of fixes{% endif %}. Compare sites, set performance budgets, watch competitors, track pages on a schedule and get alerted and sent a digest when something slips.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Website Performance Analyzer">
-  <meta property="og:description" content="Performance, Core Web Vitals, SEO and AI-search readiness for any web page{% if ai %}, with prioritized fixes{% endif %}.">
+  <meta property="og:description" content="Performance, Core Web Vitals, SEO, accessibility and AI-search readiness for any web page{% if ai %}, with prioritized fixes{% endif %}.">
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', filename='fonts/instrument-serif-latin-400-normal.woff2') }}">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', filename='fonts/geist-latin-wght-normal.woff2') }}">
@@ -40,7 +40,7 @@
       <div class="wrap hero-inner">
         <a class="pill" href="#features"><span class="dot" aria-hidden="true"></span>20 checks for speed, SEO and AI search<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         <h1>Know how your website performs, ranks and <em>shows up in AI search</em></h1>
-        <p class="lead">Enter a URL. In a minute or two you get Core Web Vitals, a PageSpeed score, SEO and AI-search checks{% if ai %}, and a prioritized list of what to fix first{% else %}, each with the detail behind it{% endif %}.</p>
+        <p class="lead">Enter a URL. In a minute or two you get Core Web Vitals, a PageSpeed score, SEO, accessibility and AI-search checks{% if ai %}, and a prioritized list of what to fix first{% else %}, each with the detail behind it{% endif %}.</p>
         <div class="cta-row">
           {% if signup %}
           <a class="btn" href="/signup">Create an account</a>
@@ -54,6 +54,7 @@
           <li>Measured in real Chromium</li>
           <li>Core Web Vitals</li>
           <li>Google PageSpeed score</li>
+          <li>Accessibility audit</li>
           <li>Shareable, printable reports</li>
         </ul>
       </div>
@@ -85,6 +86,7 @@
                   <div class="score-card" role="listitem"><div class="ring" style="--v: 82; --c: var(--good)"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="15.915" /><circle class="value" cx="18" cy="18" r="15.915" pathLength="100" /></svg><b data-count="82">82</b></div>SEO</div>
                   <div class="score-card" role="listitem"><div class="ring" style="--v: 64; --c: var(--ok)"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="15.915" /><circle class="value" cx="18" cy="18" r="15.915" pathLength="100" /></svg><b data-count="64">64</b></div>AI search</div>
                   <div class="score-card" role="listitem"><div class="ring" style="--v: 91; --c: var(--good)"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="15.915" /><circle class="value" cx="18" cy="18" r="15.915" pathLength="100" /></svg><b data-count="91">91</b></div>PageSpeed</div>
+                  <div class="score-card" role="listitem"><div class="ring" style="--v: 94; --c: var(--good)"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="15.915" /><circle class="value" cx="18" cy="18" r="15.915" pathLength="100" /></svg><b data-count="94">94</b></div>Accessibility</div>
                 </div>
                 <div class="vitals" role="list">
                   <div class="vital" role="listitem"><small>LCP</small><strong><span data-count="1.8" data-decimals="1">1.8</span> s</strong><em>Good</em><div class="bar"><i style="--w: 45%"></i></div></div>
@@ -102,11 +104,12 @@
                   <div class="check fail" style="--i: 3"><i aria-hidden="true"></i>AI crawler access<span class="st">Fail</span></div>
                   <div class="check warn" style="--i: 4"><i aria-hidden="true"></i>Structured data<span class="st">Warn</span></div>
                   <div class="check pass" style="--i: 5"><i aria-hidden="true"></i>Server-rendered content<span class="st">Pass</span></div>
+                  <div class="check warn" style="--i: 6"><i aria-hidden="true"></i>Color contrast<span class="st">Warn</span></div>
                 </div>
               </div>
 
               {% if ai %}
-              <div class="panel reco" style="--i: 6">
+              <div class="panel reco" style="--i: 7">
                 <span class="n" aria-hidden="true">1</span>
                 <div>
                   <h4>Let AI crawlers read your site</h4>
@@ -128,7 +131,7 @@
         <div class="section-head reveal">
           <span class="eyebrow">What you get</span>
           <h2 id="features-title">Everything in one report, from how fast it loads to whether AI can read it</h2>
-          <p class="section-lead">One analysis covers speed, search-engine basics and AI-search readiness, {% if ai %}then turns what it found into an ordered to-do list.{% else %}with the detail behind every result.{% endif %}</p>
+          <p class="section-lead">One analysis covers speed, search-engine basics, accessibility and AI-search readiness, {% if ai %}then turns what it found into an ordered to-do list.{% else %}with the detail behind every result.{% endif %}</p>
         </div>
 
         <div class="bento{% if not ai %} dense{% endif %}">
@@ -181,10 +184,34 @@
             <span class="tag-note">Example only.</span>
           </article>
 
+          <article class="cell {% if ai %}span-7{% else %}span-12{% endif %} reveal">
+            <h3>Accessibility audit</h3>
+            <p>While the page is open in the browser, the open-source axe-core engine checks it. Each rule that applies is a check, with how many elements break it, an example, and a link on how to fix it. It gets its own score.</p>
+            <div class="visual findings" role="list" aria-label="Example accessibility findings">
+              <div class="finding fail" role="listitem"><i aria-hidden="true"></i>Images must have alternative text<span>Serious &middot; 3 elements</span></div>
+              <div class="finding warn" role="listitem"><i aria-hidden="true"></i>Text must have enough color contrast<span>Moderate &middot; 5 elements</span></div>
+              <div class="finding pass" role="listitem"><i aria-hidden="true"></i>Form fields must have labels<span>Pass</span></div>
+              <div class="finding pass" role="listitem"><i aria-hidden="true"></i>The page must have a language<span>Pass</span></div>
+            </div>
+            <span class="tag-note">Example only. Automated tests find only part of the real problems, so a high score is not proof that a page is accessible.</span>
+          </article>
+
           {% if ai %}
+          <article class="cell span-5 reveal">
+            <h3>Does an AI assistant name you?</h3>
+            <p>Give it your brand and the questions a buyer would ask. Each week it asks an AI model that can search the web, without mentioning you, and records whether the answer names your brand, which pages it cites, and who it recommends instead.</p>
+            <div class="visual findings" role="list" aria-label="Example AI-visibility answers">
+              <div class="finding pass" role="listitem"><i aria-hidden="true"></i>Best CRM for small law firms?<span>Named</span></div>
+              <div class="finding fail" role="listitem"><i aria-hidden="true"></i>CRM with court deadline reminders?<span>Not named</span></div>
+              <div class="finding pass" role="listitem"><i aria-hidden="true"></i>Cheapest CRM for a solo lawyer?<span>Named</span></div>
+            </div>
+            <p class="summary"><b>Named in 2 of 3 answers.</b> One result is a snapshot and answers vary, so read the trend.</p>
+            <span class="tag-note">Example only.</span>
+          </article>
+
           <article class="cell span-4 reveal">
             <h3>Prioritized fixes</h3>
-            <p>AI-written recommendations, ordered by importance and based only on the checks that failed or warned.</p>
+            <p>AI-written recommendations, ordered by importance and based only on the checks that failed or warned. When the page appears to be built on something like WordPress or Next.js, each fix is phrased for that platform.</p>
             <div class="visual recos">
               <div class="reco-card"><span class="p">1</span><b>Allow AI crawlers</b><span>Unblock GPTBot and ClaudeBot</span></div>
               <div class="reco-card"><span class="p">2</span><b>Add structured data</b><span>Describe the page with JSON-LD</span></div>
@@ -266,6 +293,44 @@
               <div class="mini-actions"><span class="mini">Copy link</span><span class="mini">Download JSON</span><span class="mini">Print to PDF</span></div>
             </div>
           </article>
+
+          <article class="cell span-6 reveal">
+            <h3>Performance budgets</h3>
+            <p>Set limits on what the analyzer already measures: at most so many milliseconds of load time, a page weight, a request count, or at least so good a score. Every scheduled run is checked, and you are alerted when a limit is newly broken.</p>
+            <div class="visual findings" role="list" aria-label="Example performance budget">
+              <div class="finding fail" role="listitem"><i aria-hidden="true"></i>Largest Contentful Paint, at most 2500 ms<span>Over &middot; 3400 ms</span></div>
+              <div class="finding pass" role="listitem"><i aria-hidden="true"></i>Page weight, at most 1500 KB<span>Within &middot; 1210 KB</span></div>
+              <div class="finding pass" role="listitem"><i aria-hidden="true"></i>Accessibility score, at least 90<span>Within &middot; 94</span></div>
+            </div>
+            <span class="tag-note">Example data.</span>
+          </article>
+
+          <article class="cell span-6 reveal">
+            <h3>Watch your competitors</h3>
+            <p>Add up to three rival sites to a tracked URL. They are checked on the same schedule, and you see your scores beside theirs and the checks they pass where you do not.</p>
+            <div class="visual bars" aria-label="Example AI-search scores against two rivals">
+              <div class="bar-row"><span>You</span><span class="track"><i style="--w: 58%"></i></span><b>58</b></div>
+              <div class="bar-row"><span>Rival A</span><span class="track"><i style="--w: 67%; --fill: linear-gradient(90deg, #f472b6, #fb9ccb)"></i></span><b>67</b></div>
+              <div class="bar-row"><span>Rival B</span><span class="track"><i style="--w: 49%; --fill: linear-gradient(90deg, #2dd4bf, #5eead4)"></i></span><b>49</b></div>
+            </div>
+            <p class="summary"><b>Rival A is 9 ahead</b> on AI search. It passes where you do not: Structured data, Q&amp;A structure.</p>
+            <span class="tag-note">Example comparison.</span>
+          </article>
+
+          <article class="cell span-12 reveal">
+            <h3>A digest of what moved</h3>
+            <p>Every day or week, a summary of the URLs you track {% if email %}by email, or {% endif %}in a Slack or Discord channel: each one's scores and how they changed, how many checks fail, why a score dropped, any budget it is over, and how it stands against its competitors. It is off until you turn it on.</p>
+            <div class="visual">
+<pre class="code" aria-label="Example digest">Your weekly website report: 2 sites, 1 need attention
+
+https://example.com
+  SEO 82 (+2) &middot; AI search 58 (&minus;6) &middot; PageSpeed 91 (=) &middot; Accessibility 94 (=)
+  2 checks failing
+  Over budget: Largest Contentful Paint is 3400 ms (at most 2500 ms)
+  Versus competitors: rival-a.example leads on AI search by 9.</pre>
+            </div>
+            <span class="tag-note">Example digest.</span>
+          </article>
         </div>
       </div>
     </section>
@@ -278,8 +343,8 @@
           <h2 id="screenshot-title">This is the analyzer you sign in to</h2>
         </div>
         <figure class="shot reveal">
-          <img src="{{ url_for('static', filename='img/product-screenshot.png') }}" width="1200" height="800" loading="lazy" decoding="async"
-               alt="The analyzer after a run: a URL field, then SEO 82, GEO/AEO 64 and PageSpeed 91 as score rings, with load and weight figures below.">
+          <img src="{{ url_for('static', filename='img/product-screenshot.png') }}" width="1200" height="1000" loading="lazy" decoding="async"
+               alt="The analyzer after a run: a URL field, then SEO 82, GEO/AEO 64, PageSpeed 91 and Accessibility 94 as score rings, the technology the page appears to be built with, and load and weight figures below.">
           <figcaption>A screenshot of the app itself, showing sample data for example.com. No real site was analyzed.</figcaption>
         </figure>
       </div>
@@ -324,7 +389,9 @@
               <li>Some sites block automated scanners. We tell you when that happens and show what Google PageSpeed can see instead. Those partial results are not saved to your history.</li>
               <li>INP is estimated from a simulated click, because real INP needs a real visitor.</li>
               <li>Lab measurements vary a little between runs.</li>
-              <li>We check how ready a page is for AI search. We do not measure whether AI assistants cite you today.</li>
+              {% if ai %}<li>We check how ready a page is for AI search, and AI visibility asks one AI service a few of your buyers' questions each week. Answers vary from one asking to the next, so read the trend rather than a single result.</li>
+              {% else %}<li>We check how ready a page is for AI search. We do not measure whether AI assistants cite you today.</li>{% endif %}
+              <li>Automated accessibility tests find only part of the real problems, so a high score is not proof that a page is accessible.</li>
             </ul>
           </div>
         </div>
@@ -350,6 +417,10 @@
           <details>
             <summary>What are GEO and AEO?</summary>
             <div class="answer">Generative-engine and answer-engine optimization: making a page easy for AI assistants to read, understand and cite. The AI-search checks look at crawler access, llms.txt, structured data, direct answers, author and date signals, and whether the content is there without JavaScript.</div>
+          </details>
+          <details>
+            <summary>Does a high accessibility score mean the page is accessible?</summary>
+            <div class="answer">No. Automated tests can only judge part of it. They cannot tell whether alternative text is meaningful, or whether a page works well with a keyboard and a screen reader. Treat the score as a way to find the clear mistakes, not as a certificate. Only the page's first view is audited, not anything behind a click or a sign-in.</div>
           </details>
           <details>
             <summary>Can it analyze any website?</summary>
