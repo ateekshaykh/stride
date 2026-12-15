@@ -26,8 +26,8 @@ What is isolated, so a test run is always safe:
 
 - **Database:** a temporary SQLite file (`DATABASE_URL` is set before the app is imported). Your
   real `instance/analysis_results.db` is never opened.
-- **API keys:** `OPENAI_API_KEY` and `PAGESPEED_API_KEY` are forced empty, so nothing can call
-  OpenAI or PageSpeed or use quota. The agent tests use a scripted fake client.
+- **API keys:** `OPENAI_API_KEY`, `PAGESPEED_API_KEY` and `TYPESAFE_API_KEY` are forced empty, so nothing can call
+  OpenAI, PageSpeed or Jev or use quota. The agent tests use a scripted fake client.
 - **DNS:** a fixed set of fake public hostnames resolve to a public address; everything else uses
   real resolution, so `localhost` and IP literals behave as they do in production.
 - **Background work:** `executor.submit` is replaced with a recorder; jobs are run by calling the

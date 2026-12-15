@@ -21,6 +21,7 @@ python app.py                     # http://127.0.0.1:8000
 |---|---|---|
 | `PAGESPEED_API_KEY` | Google PageSpeed Insights score and real-user vitals | those fields show "not configured" |
 | `OPENAI_API_KEY` | recommendations, comparison summaries, the Ask AI tab | analysis works, the AI parts are skipped |
+| `TYPESAFE_API_KEY` (optional) | TypeSafe's Jev model judges the "Direct-answer content" check; the page's title and opening paragraphs are sent to TypeSafe | the check counts words instead |
 
 Every other setting is optional and documented in [.env.example](.env.example): rate limits,
 data retention, the host and port, and whether private-network addresses may be analyzed.

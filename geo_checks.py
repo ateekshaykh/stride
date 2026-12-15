@@ -6,6 +6,7 @@ from email.utils import parsedate_to_datetime
 from urllib.parse import urlparse
 from urllib.robotparser import RobotFileParser
 
+import jev
 from seo_checks import FAIL, PASS, WARN, _check, _fetch_text
 
 # The crawlers that matter for AI search, in three tiers. The tiers decide how a block is judged: keeping the "search"
@@ -26,6 +27,9 @@ TARGET_SCHEMA_TYPES = {
 }
 QUESTION_START = re.compile(r'^(what|how|why|when|where|which|who|can|does|do|is|are|should|will)\b', re.I)
 AUTHOR_CLASS = re.compile(r'author|byline', re.I)
+# Jev's probability that the opening says what the page is about: at or above the first it passes, at or below the
+# second it fails, and in between it warns. TypeSafe's suggested starting points, not yet tuned on real pages.
+DIRECT_PASS, DIRECT_FAIL = 0.7, 0.3
 FRESH_DAYS = 365
 STALE_DAYS = 730
 
@@ -128,11 +132,23 @@ def _check_direct_answer(soup):
     if not candidates:
         return _check('direct_answer', 'Direct-answer content', FAIL,
                       'No substantial paragraphs found near the top of the page.')
+    title = soup.title.get_text(' ', strip=True) if soup.title else ''
+    probability = jev.direct_answer_probability(title, candidates)
+    if probability is not None:
+        return _judged_direct_answer(probability)
     if any(20 <= len(text.split()) <= 60 for text in candidates):
         return _check('direct_answer', 'Direct-answer content', PASS,
                       'Concise, self-contained paragraph near the top (heuristic).')
     return _check('direct_answer', 'Direct-answer content', WARN,
                   'Opening paragraphs are very short or very long; AI engines favor a 20-60 word direct answer.')
+
+
+def _judged_direct_answer(probability):
+    status = PASS if probability >= DIRECT_PASS else FAIL if probability <= DIRECT_FAIL else WARN
+    detail = f'AI judgment (Jev): {round(probability * 100)}% likely the opening says plainly what the page is about.'
+    if status != PASS:
+        detail += ' Open with a short paragraph that says what the page is or offers.'
+    return _check('direct_answer', 'Direct-answer content', status, detail)
 
 
 def _check_qa_structure(soup):

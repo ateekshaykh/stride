@@ -43,11 +43,14 @@
       text of your page. It searches the web to answer. See OpenAI&rsquo;s own privacy policy for how it handles that data.</li>{% endif %}
       {% if uses_pagespeed %}<li><strong>Google PageSpeed Insights</strong> receives the address you analyzed, to return its score
       and field data.</li>{% endif %}
+      {% if uses_jev %}<li><strong>TypeSafe AI</strong> (its Jev model) receives the title and first paragraphs of each analyzed page,
+      including competitors&rsquo; pages you add, to judge whether the opening says what the page is about. See TypeSafe&rsquo;s own
+      privacy policy for how it handles that data.</li>{% endif %}
       {% if sends_email %}<li>The <strong>email provider</strong> used by this service delivers messages to you: sign-up
       confirmations, password resets and account notices.</li>{% endif %}
       {% if uses_monitoring %}<li>An <strong>error-monitoring service</strong> receives a record when something breaks. It is set up not to
       include cookies, request contents, IP addresses or email addresses, only the error and the account&rsquo;s number.</li>{% endif %}
-      {% if not (uses_openai or uses_pagespeed or sends_email or uses_monitoring) %}<li>No outside service receives your data.</li>{% endif %}
+      {% if not (uses_openai or uses_pagespeed or uses_jev or sends_email or uses_monitoring) %}<li>No outside service receives your data.</li>{% endif %}
       <li>If you add a Slack or Discord (or other) webhook address for score alerts or the digest, the alert and digest messages, with the
       addresses you track and their scores, are sent to that address, which you control and which is run by someone else.</li>
       <li>We do not sell your data and do not share it for advertising.</li>

@@ -46,6 +46,13 @@ def test_the_privacy_policy_only_names_the_services_that_are_in_use(locked, monk
     assert 'No outside service receives your data' not in full
 
 
+def test_the_privacy_policy_names_typesafe_only_when_jev_is_in_use(locked, monkeypatch):
+    assert 'TypeSafe' not in locked.get('/privacy').get_data(as_text=True)
+    monkeypatch.setenv('TYPESAFE_API_KEY', 'k')
+    html = locked.get('/privacy').get_data(as_text=True)
+    assert '<strong>TypeSafe AI</strong>' in html and 'No outside service receives your data' not in html
+
+
 def test_the_retention_periods_come_from_the_configuration(locked, app_ctx, monkeypatch):
     monkeypatch.setattr(app_ctx.config, 'REPORT_RETENTION_DAYS', 11)
     monkeypatch.setattr(app_ctx.config, 'WEBSITE_RETENTION_DAYS', 222)

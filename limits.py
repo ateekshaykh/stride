@@ -1,10 +1,12 @@
-"""Per-client rate limits, the shared OpenAI/PageSpeed spend caps, and the "too busy" check."""
+"""Per-client rate limits, the shared OpenAI/PageSpeed/Jev spend caps, and the "too busy" check."""
 from flask import jsonify, request
 
 import agent
 import config
+import jev
 import pagespeed_insights
 from accounts import _current_user_id
+from core import app
 from models import Job, _utcnow, limiter
 
 
@@ -25,13 +27,20 @@ def _rate_limited(bucket, limit, cost=1, noun='requests'):
 def _spend_capped(bucket, per_day, per_month):
     """True once `bucket`'s daily or monthly cap (0 disables that one) has been spent for this
     call. One global budget, not per account or address: see config.OPENAI_CALLS_PER_DAY above."""
-    if per_day > 0 and limiter.hit(f'{bucket}-day', per_day, config.DAY_SECONDS) is not None:
-        return True
-    return per_month > 0 and limiter.hit(f'{bucket}-month', per_month, config.MONTH_SECONDS) is not None
+    # The count is kept in the database, and some callers are worker threads with no app context of their own
+    # (PageSpeed always; Jev during a Compare), so one is opened here.
+    with app.app_context():
+        if per_day > 0 and limiter.hit(f'{bucket}-day', per_day, config.DAY_SECONDS) is not None:
+            return True
+        return per_month > 0 and limiter.hit(f'{bucket}-month', per_month, config.MONTH_SECONDS) is not None
 
 
 def _openai_budget_ok():
     return not _spend_capped('openai-calls', config.OPENAI_CALLS_PER_DAY, config.OPENAI_CALLS_PER_MONTH)
+
+
+def _jev_budget_ok():
+    return not _spend_capped('typesafe-calls', config.TYPESAFE_CALLS_PER_DAY, config.TYPESAFE_CALLS_PER_MONTH)
 
 
 def _pagespeed_budget_ok():
@@ -42,6 +51,7 @@ def _pagespeed_budget_ok():
 # call, but don't know about the database or this app's config, so they just call back here.
 agent.spend_ok = _openai_budget_ok
 pagespeed_insights.spend_ok = _pagespeed_budget_ok
+jev.spend_ok = _jev_budget_ok
 
 
 def _too_busy():

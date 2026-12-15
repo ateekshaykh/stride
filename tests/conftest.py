@@ -18,9 +18,10 @@ atexit.register(shutil.rmtree, _tmp_dir, ignore_errors=True)
 os.environ['SKIP_DOTENV'] = '1'  # a developer's .env must not change what the tests see
 os.environ['DATABASE_URL'] = 'sqlite:///' + os.path.join(_tmp_dir, 'test.db').replace('\\', '/')
 # Empty values win over a developer's .env (load_dotenv never overrides existing variables),
-# so no test can call OpenAI or PageSpeed by accident.
+# so no test can call OpenAI, PageSpeed or Jev by accident.
 os.environ['OPENAI_API_KEY'] = ''
 os.environ['PAGESPEED_API_KEY'] = ''
+os.environ['TYPESAFE_API_KEY'] = ''
 os.environ['SMTP_HOST'] = ''  # tests that want it configured set it themselves
 os.environ.pop('REQUIRE_LOGIN', None)  # the app is open unless a test creates an account
 os.environ['APP_SECRET_KEY'] = ''

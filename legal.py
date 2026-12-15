@@ -2,7 +2,7 @@
 
 Both are written from what this app really does (what it stores, who receives data, how long things are kept), and the
 parts that depend on how it is set up are filled in from the live configuration: the retention periods, and which
-outside services are in use (OpenAI, PageSpeed Insights, error monitoring, email). A service that is not configured is
+outside services are in use (OpenAI, PageSpeed Insights, TypeSafe's Jev, error monitoring, email). A service that is not configured is
 not mentioned as one that receives data.
 
 They are a plain-language starting point, not legal advice: the operator should have them reviewed for their own
@@ -14,11 +14,12 @@ from flask import Blueprint, render_template
 
 import agent
 import config
+import jev
 import mail
 
 legal = Blueprint('legal', __name__)
 
-LEGAL_UPDATED = '10 December 2026'  # change it whenever the wording changes
+LEGAL_UPDATED = '14 December 2026'  # change it whenever the wording changes
 
 
 def _context():
@@ -29,6 +30,7 @@ def _context():
         'contact': config.LEGAL_CONTACT_EMAIL,
         'uses_openai': agent.is_configured(),
         'uses_pagespeed': bool(os.environ.get('PAGESPEED_API_KEY')),
+        'uses_jev': jev.is_configured(),
         'uses_monitoring': bool(os.environ.get('SENTRY_DSN', '').strip()),
         'sends_email': mail.is_configured(),
         'report_days': config.REPORT_RETENTION_DAYS,

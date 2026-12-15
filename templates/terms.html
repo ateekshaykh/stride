@@ -31,7 +31,7 @@
 
     <h2>Your content and shared reports</h2>
     <p>The results of your analyses belong to you. You allow the service to store and process them to run it for you
-    {% if uses_openai %}(including sending them to the AI provider named in the privacy policy){% endif %}.
+    {% if uses_openai or uses_jev %}(including sending them to the AI providers named in the privacy policy){% endif %}.
     A shared report can be opened by anyone with its link until it expires or you delete it, so do not share a link
     with people who should not see that report.</p>
 

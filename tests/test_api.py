@@ -521,3 +521,17 @@ def test_no_expiry_is_shown_when_reports_are_kept_forever(client, app_ctx, monke
     monkeypatch.setattr(app_ctx.config, 'REPORT_RETENTION_DAYS', 0)
     job = finished_job(app_ctx)
     assert 'expiresAt' not in client.get(f'/reports/{job.public_id}').get_json()
+
+
+@pytest.mark.parametrize('budget', ['_openai_budget_ok', '_pagespeed_budget_ok', '_jev_budget_ok'])
+def test_spend_caps_work_on_a_worker_thread_with_no_app_context(app_ctx, monkeypatch, budget):
+    """PageSpeed is asked from a thread of its own, and a Compare analyzes on worker threads: a cap that needed the
+    caller's app context failed the whole analysis as soon as one was set."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import limits
+    for name in ('OPENAI', 'PAGESPEED', 'TYPESAFE'):
+        monkeypatch.setattr(app_ctx.config, f'{name}_CALLS_PER_DAY', 1)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        assert pool.submit(getattr(limits, budget)).result() is True
+        assert pool.submit(getattr(limits, budget)).result() is False
