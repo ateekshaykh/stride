@@ -493,15 +493,16 @@ def test_the_overview_of_a_new_account_points_at_analyze(page):
     stub_json(page, '**/overview', [])
     page.click('#tab-dashboard')
     page.click('#overview a[href="#analyze"]')
-    assert page.is_visible('#param')
+    page.wait_for_selector('#param', state='visible')  # the tab switches on hashchange, just after the click
 
 
 def test_the_sections_are_a_sidebar_on_a_wide_screen_and_a_row_on_a_narrow_one(page):
     page.set_viewport_size({'width': 1280, 'height': 800})
+    page.wait_for_selector('.tabs[aria-orientation="vertical"]')  # told by a media-query event, just after the resize
     first, second = (page.locator(f'#tab-{name}').bounding_box() for name in ('analyze', 'ask'))
     assert second['y'] > first['y'] and first['x'] == second['x']
-    assert page.get_attribute('.tabs', 'aria-orientation') == 'vertical'
     page.set_viewport_size({'width': 700, 'height': 800})
+    page.wait_for_selector('.tabs[aria-orientation="horizontal"]')
     first, second = (page.locator(f'#tab-{name}').bounding_box() for name in ('analyze', 'ask'))
     assert second['x'] > first['x'] and second['y'] == first['y']
 
