@@ -1,4 +1,5 @@
 import { icon, loadingBlock } from './icons.js';
+import { renderNetwork } from './network.js';
 import { pollJob, printMeta, rememberReport, reportToolbar } from './reports.js';
 import { renderCheckSection, renderRecommendations, renderResultSummary, statGroup, statTile, vitalStatus } from './results.js';
 import { announce, errorMessage, errorText, escapeHtml, focusHeading, formatBytes, hostOf, setFormBusy, showStage } from './util.js';
@@ -161,6 +162,9 @@ export function renderAnalysis(data, url, ref = {}, { moveFocus = false } = {}) 
     noneFound.textContent = 'No slow resources found.';
     resultDiv.appendChild(noneFound);
   }
+
+  const network = renderNetwork(data.network);
+  if (network) resultDiv.appendChild(network);
 
   if (data.seo && data.seo.checks.length) {
     resultDiv.appendChild(renderCheckSection('SEO checks', data.seo));

@@ -34,6 +34,7 @@ class Website(db.Model):
     user_id = db.Column(db.Integer, index=True)  # the owner; None for data made before accounts existed
     report_id = db.Column(db.String(24))  # the Job report this run came from (that report is pruned sooner)
     created_at = db.Column(db.DateTime, default=_utcnow)
+    network_json = db.Column(db.Text)  # what the headless browser downloaded (see browser_metrics); None for older analyses
     slow_resources = db.relationship('SlowResource', backref='website', lazy=True)
     checks = db.relationship('Check', backref='website', lazy=True)
     recommendations = db.relationship('Recommendation', backref='website', lazy=True)

@@ -3,6 +3,7 @@ import { analyzeAgain } from './analyze.js';
 import { p75, renderHistoryChart, renderMetricChart, sparkline, HISTORY_CHART_SERIES } from './charts.js';
 import { VIEWER } from './core.js';
 import { loadingBlock } from './icons.js';
+import { renderNetwork } from './network.js';
 import { errorMessage, errorText, escapeHtml, formatBytes, formatDate, scoreOrNa } from './util.js';
 
 const container = document.getElementById('overview');
@@ -62,8 +63,12 @@ function measureTile(measure, value, target, targetName) {
 async function showSite(site, request) {
   const detail = container.querySelector('.site-detail');
   detail.innerHTML = loadingBlock('Loading history...');
-  const response = await fetch(`/history?url=${encodeURIComponent(site.url)}&limit=${RUNS_SHOWN}`);
+  const [response, networkResponse] = await Promise.all([
+    fetch(`/history?url=${encodeURIComponent(site.url)}&limit=${RUNS_SHOWN}`),
+    fetch(`/network?url=${encodeURIComponent(site.url)}`),
+  ]);
   const rows = await response.json();
+  const network = renderNetwork(networkResponse.ok ? await networkResponse.json() : null);
   if (request !== latestRequest) return;
   if (!response.ok) {
     detail.innerHTML = errorMessage(rows.error || `Error: ${response.status}`);
@@ -98,6 +103,7 @@ async function showSite(site, request) {
     ${body}
     ${typicalLcp == null ? '<p class="tracked-meta">Core Web Vitals were not measured for these runs.</p>' : ''}
     <div class="history-list" role="region" aria-label="Past runs, newest first" tabindex="0">${[...rows].reverse().map(historyRow).join('')}</div>`;
+  if (network) detail.insertBefore(network, detail.querySelector('.history-list'));
   if (single) {
     detail.querySelector('.run-again').addEventListener('click', () => analyzeAgain(site.url));
     return;

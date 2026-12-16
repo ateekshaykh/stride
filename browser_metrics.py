@@ -60,6 +60,54 @@ def _block_non_public_requests(route):
         route.continue_()
 
 
+MAX_LISTED_REQUESTS = 200  # the waterfall lists this many; the totals by type count every one
+MAX_MEASURED_REQUESTS = 1000
+MAX_URL_LENGTH = 300
+# Playwright's resource types, folded into the few a reader cares about.
+TYPE_NAMES = {'document': 'document', 'script': 'script', 'stylesheet': 'stylesheet', 'image': 'image', 'font': 'font',
+              'media': 'media', 'xhr': 'data', 'fetch': 'data'}
+
+
+def _summarise_requests(finished, failed):
+    """What the browser downloaded: each request's type, size and timing (in milliseconds from the first one), and the
+    totals by type. None when nothing was recorded. Like the audit, an extra that must never cost the page its vitals."""
+    measured = []
+    for request in finished[:MAX_MEASURED_REQUESTS]:
+        try:
+            if not request.url.startswith(('http://', 'https://')):
+                continue  # data: and blob: addresses are not downloads
+            timing = request.timing
+            sizes = request.sizes()
+            response = request.response()
+            measured.append({
+                'url': request.url[:MAX_URL_LENGTH],
+                'type': TYPE_NAMES.get(request.resource_type, 'other'),
+                'status': response.status if response else None,
+                'start': timing['startTime'],
+                'duration': max(0, round(timing['responseEnd'])),
+                'bytes': max(0, sizes['responseBodySize']) + max(0, sizes['responseHeadersSize']),
+            })
+        except Exception:
+            logger.debug('A request could not be measured', exc_info=True)
+    if not measured:
+        return None
+    first = min(item['start'] for item in measured)
+    by_type = {}
+    for item in measured:
+        item['start'] = round(item['start'] - first)
+        total = by_type.setdefault(item['type'], {'type': item['type'], 'count': 0, 'bytes': 0})
+        total['count'] += 1
+        total['bytes'] += item['bytes']
+    measured.sort(key=lambda item: item['start'])
+    return {
+        'totalRequests': len(measured),
+        'totalBytes': sum(item['bytes'] for item in measured),
+        'failedRequests': failed,
+        'byType': sorted(by_type.values(), key=lambda total: -total['bytes']),
+        'requests': measured[:MAX_LISTED_REQUESTS],
+    }
+
+
 def _run_accessibility_audit(page):
     """axe-core's violations and passing rules for the loaded page, or None if the audit could not run. The audit is an
     extra: whatever goes wrong here must never cost the page its Core Web Vitals."""
@@ -94,6 +142,9 @@ def measure_core_web_vitals(url):
             context.route('**/*', _block_non_public_requests)
             page = context.new_page()
             page.add_init_script(INIT_SCRIPT)
+            finished, failed = [], []
+            page.on('requestfinished', lambda request: finished.append(request))
+            page.on('requestfailed', lambda request: failed.append(request))
             try:
                 page.goto(url, wait_until='load', timeout=NAV_TIMEOUT_MS)
             except PlaywrightTimeoutError:
@@ -104,6 +155,7 @@ def measure_core_web_vitals(url):
 
             rendered_words = len(page.inner_text('body').split())
             vitals = page.evaluate('() => window.__vitals')
+            network = _summarise_requests(finished, len(failed))  # before the audit and the click add their own
             accessibility = _run_accessibility_audit(page)  # before the click below, which can change the page
 
             # The click below can land on a link; cancelling navigation keeps the page
@@ -126,4 +178,5 @@ def measure_core_web_vitals(url):
         'inp': vitals.get('maxEventDuration') or None,
         'renderedWordCount': rendered_words,
         'accessibility': accessibility,
+        'network': network,
     }

@@ -388,6 +388,7 @@ def export_account(user):
             'a11yScore': site.a11y_score,
             'reportId': site.report_id,
             'slowResources': [{'url': r.url, 'loadTime': r.load_time} for r in site.slow_resources],
+            'network': json.loads(site.network_json) if site.network_json else None,
             'checks': [{'category': c.category, 'id': c.check_id, 'label': c.label, 'status': c.status,
                         'detail': c.detail} for c in site.checks],
             'recommendations': [{'priority': r.priority, 'issue': r.issue, 'impact': r.impact, 'fix': r.fix}

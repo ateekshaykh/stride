@@ -80,7 +80,9 @@ the system's reduced-motion setting, and reads in full with scripts off.
 - **Dashboard:** track URLs daily or weekly (with an optional webhook alert when a score drops or a
   check regresses). The overview at the top lists every URL you have analyzed; pick one to see each score and what moved since
   the run before, charts of Largest Contentful Paint, load time, page weight and requests against your budget (or Google's
-  "good" LCP), and every past run. A URL analyzed only once shows its figures against
+  "good" LCP), and every past run. It also shows the newest run's weight by type (images,
+  scripts, fonts, ...) and a waterfall of its requests, as does each report; these come from the headless browser, so they
+  count what scripts load too and differ from the request count above them. A URL analyzed only once shows its figures against
   those targets, with a button to run it again. Paste a Slack or Discord incoming-webhook
   address and the alert arrives as a readable message there (the issues and the three scores); any other
   address gets the signed JSON described below. When a score drops, the alert also says why: which SEO or AI-search checks got
@@ -478,5 +480,5 @@ are not going away). This works the same way on SQLite and Postgres.
 | `migrations/` | Alembic migrations for the schema; see [Schema changes](#schema-changes) below |
 | `templates/` | The pages: `index.html` (the app, with its styles), `landing.html` (what visitors who are not signed in see at `/`), and the small sign-in pages: `login.html`, `signup.html`, `account.html`, `security.html` and friends |
 | `static/css/landing.css`, `static/js/landing.js`, `static/js/landing-boot.js`, `static/fonts/` | The landing page's stylesheet (plain modern CSS: layers, nesting, container queries, scroll-driven animation; no build step), its small script (plays the sample report and adds the hover light; the page is complete without it) and the fonts it serves itself: Instrument Serif (the hero headline and the closing heading only), Geist (everything else, in bold for headings) and Geist Mono, under the SIL Open Font License (texts alongside) |
-| `static/js/*.js` | The page's behaviour as ES modules: `main.js` is the entry point; `core.js` (tabs, sign-in redirect), `util.js`, `markdown.js`, `charts.js`, `results.js` (score rings, checks, recommendations), `reports.js` (polling, share toolbar, print), `analyze.js`, `chat.js`, `compare.js`, `dashboard.js` (tracked URLs), `overview.js` (every analyzed site, its trends and charts), `shared.js` (opening a `/r/<id>` link) |
+| `static/js/*.js` | The page's behaviour as ES modules: `main.js` is the entry point; `core.js` (tabs, sign-in redirect), `util.js`, `markdown.js`, `charts.js`, `network.js` (weight by type and the waterfall), `results.js` (score rings, checks, recommendations), `reports.js` (polling, share toolbar, print), `analyze.js`, `chat.js`, `compare.js`, `dashboard.js` (tracked URLs), `overview.js` (every analyzed site, its trends and charts), `shared.js` (opening a `/r/<id>` link) |
 | `manage.py`, `wsgi.py` | Account and migration commands, and the production entry point |

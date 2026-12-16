@@ -542,6 +542,39 @@ def test_compare_sets_the_measurements_side_by_side(page):
     assert violations(page) == []
 
 
+def network_of(count):
+    requests = [{'url': f'https://example.com/assets/file{i}.js', 'type': 'script', 'status': 200, 'start': i * 10,
+                 'duration': 40, 'bytes': 1000} for i in range(count)]
+    requests[0].update(url='https://example.com/<img src=x onerror=alert(1)>', type='image', status=404, bytes=3000)
+    return {'totalRequests': count, 'totalBytes': (count - 1) * 1000 + 3000, 'failedRequests': 0,
+            'byType': [{'type': 'script', 'count': count - 1, 'bytes': (count - 1) * 1000},
+                       {'type': 'image', 'count': 1, 'bytes': 3000}],
+            'requests': requests}
+
+
+def test_a_report_shows_weight_by_type_and_a_waterfall(page):
+    run_analysis(page, {**FULL_RESULT, 'network': network_of(30)})
+    weight = page.inner_text('.weight-table')
+    assert 'Scripts' in weight and 'Images' in weight and '91%' in weight
+    rows = page.locator('.waterfall tbody tr')
+    assert rows.count() == 25 and 'HTTP 404' in rows.first.inner_text()
+    assert page.locator('.waterfall img').count() == 0  # the address is text, never markup
+    page.click('.network-more')
+    assert rows.count() == 30 and page.locator('.network-more').count() == 0
+    assert violations(page) == []
+
+
+def test_the_overview_shows_the_latest_waterfall(page):
+    stub_json(page, '**/network?*', network_of(3))
+    open_overview(page, two_runs())
+    assert page.locator('.site-detail .waterfall tbody tr').count() == 3
+
+
+def test_narrow_waterfall_does_not_scroll_the_page_sideways(narrow):
+    run_analysis(narrow, {**FULL_RESULT, 'network': network_of(5)})
+    assert not has_horizontal_scroll(narrow)
+
+
 # ---- login and the read-only shared-report view
 
 EMAIL, PASSWORD = 'alice@example.com', 'correct horse battery'

@@ -154,6 +154,7 @@ def _persist_analysis(url, result, progress=None, report_id=None, user_id=None):
         seo_score=seo['score'],
         geo_score=geo['score'],
         a11y_score=(result.get('a11y') or {}).get('score'),
+        network_json=json.dumps(result['network']) if result.get('network') else None,
     )
     db.session.add(website)
     for resource in result['slowResources']:

@@ -48,6 +48,14 @@
       --series-geo: #2dd4bf;
       --series-pagespeed: #f472b6;
       --series-a11y: #facc15;
+      --type-image: #338ced;
+      --type-script: #e76624;
+      --type-stylesheet: #9887ef;
+      --type-font: #00a888;
+      --type-document: #d28e05;
+      --type-data: #e24d8b;
+      --type-media: #0aac23;
+      --type-other: #8a8a8a;
       color-scheme: dark;
     }
 
@@ -2087,6 +2095,18 @@
       .result-summary .result-summary-counts { grid-column: 1; }
       .result-summary .score-rings { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding: 0; border: 0; }
     }
+
+    .network-note { margin: 0 0 8px; font-size: 13px; color: var(--text-muted); }
+    .weight-bar { display: flex; gap: 2px; height: 16px; margin-bottom: 8px; }
+    .weight-bar span { min-width: 2px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .type-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
+    .site-table tbody th { font-size: 13px; font-weight: 600; color: var(--text); }
+    .waterfall th, .waterfall td { padding: 5px 8px; font-size: 12px; }
+    .waterfall tbody th { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+    .waterfall td.request-timeline, .waterfall th.request-timeline { width: 100%; min-width: 160px; }
+    .request-timeline span { display: block; height: 10px; border-radius: 2px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .request-error { color: var(--fail); font-weight: 600; }
+    .network-more { margin-bottom: 12px; }
 
     /* Ink surfaces: everything that shows a score or status. Bright yellow/green/red only
        appear on these, where they are 6-11:1. Re-scoping the tokens here lets the existing

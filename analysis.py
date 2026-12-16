@@ -196,6 +196,21 @@ def history():
     ])
 
 
+@analysis.route('/network', methods=['GET'])
+def network():
+    """What the browser downloaded on the newest run of a URL that recorded it, for the Dashboard's waterfall."""
+    url = (request.args.get('url') or '').strip()
+    if not url:
+        return jsonify({'error': 'Provide a url query parameter.'}), 400
+    website = (Website.query.filter(Website.user_id == _current_user_id(), Website.url == url,
+                                    Website.network_json.isnot(None))
+               .order_by(Website.id.desc()).first())
+    if website is None:
+        return jsonify(None)
+    return jsonify({**json.loads(website.network_json),
+                    'analyzedAt': website.created_at.isoformat() if website.created_at else None})
+
+
 OVERVIEW_MAX_SITES = 100
 
 

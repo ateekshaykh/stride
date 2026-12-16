@@ -196,6 +196,8 @@ def _analyze_directly(url, progress=None):
         logger.warning('Core Web Vitals measurement failed for %s', url, exc_info=True)
         core_web_vitals = {'lcp': None, 'cls': None, 'inp': None, 'renderedWordCount': None}
 
+    network = core_web_vitals.pop('network', None)
+
     a11y = None
     try:
         a11y = run_a11y_checks(core_web_vitals.pop('accessibility', None))
@@ -230,6 +232,7 @@ def _analyze_directly(url, progress=None):
         'seo': seo,
         'geo': geo,
         'a11y': a11y,
+        'network': network,
         'technology': technology,
     }
 
