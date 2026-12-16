@@ -78,7 +78,10 @@ the system's reduced-motion setting, and reads in full with scripts off.
   steadiest numbers or are on a small machine. In the Docker image, a four-site Compare peaked around 0.55 GiB, and two Compares at once
   (four Chromiums, the worst case) around 0.8 GiB, so the default of 2 suits a container of about 1 GiB or more; use 1 below that.
 - **Dashboard:** track URLs daily or weekly (with an optional webhook alert when a score drops or a
-  check regresses) and look at the score history of any analyzed URL. Paste a Slack or Discord incoming-webhook
+  check regresses). The overview at the top lists every URL you have analyzed; pick one to see each score and what moved since
+  the run before, charts of Largest Contentful Paint, load time, page weight and requests against your budget (or Google's
+  "good" LCP), and every past run. A URL analyzed only once shows its figures against
+  those targets, with a button to run it again. Paste a Slack or Discord incoming-webhook
   address and the alert arrives as a readable message there (the issues and the three scores); any other
   address gets the signed JSON described below. When a score drops, the alert also says why: which SEO or AI-search checks got
   worse, or which measurements (LCP, load time, weight, ...) got 20% or more worse behind a PageSpeed drop. It says so plainly when
@@ -462,7 +465,7 @@ are not going away). This works the same way on SQLite and Postgres.
 | `app.py` | Starts the server and registers the blueprints (`python app.py`); `wsgi.py` is the production entry |
 | `core.py`, `config.py` | The Flask `app` and `db`; settings read from the environment (use them as `config.NAME`) |
 | `models.py`, `schema.py` | Database tables; creating and upgrading the schema at startup |
-| `auth.py`, `account_security.py`, `pages.py`, `analysis.py`, `tracking.py` | The routes, as Flask blueprints: sign-in and passwords; devices and two-factor; pages and `/healthz`; analyses, reports, Ask AI, history; tracked URLs and alerts |
+| `auth.py`, `account_security.py`, `pages.py`, `analysis.py`, `tracking.py` | The routes, as Flask blueprints: sign-in and passwords; devices and two-factor; pages and `/healthz`; analyses, reports, Ask AI, history and the overview; tracked URLs and alerts |
 | `accounts.py`, `totp.py`, `security.py`, `limits.py` | Who is signed in, sessions, account management; the authenticator codes; per-request checks and security headers; rate limits and spend caps |
 | `jobs.py`, `maintenance.py`, `logs.py` | Background analyses; retention, backups and the scheduler; JSON logging |
 | `performance_analyzer.py` | The analysis pipeline and the blocked-site fallback |
@@ -475,5 +478,5 @@ are not going away). This works the same way on SQLite and Postgres.
 | `migrations/` | Alembic migrations for the schema; see [Schema changes](#schema-changes) below |
 | `templates/` | The pages: `index.html` (the app, with its styles), `landing.html` (what visitors who are not signed in see at `/`), and the small sign-in pages: `login.html`, `signup.html`, `account.html`, `security.html` and friends |
 | `static/css/landing.css`, `static/js/landing.js`, `static/js/landing-boot.js`, `static/fonts/` | The landing page's stylesheet (plain modern CSS: layers, nesting, container queries, scroll-driven animation; no build step), its small script (plays the sample report and adds the hover light; the page is complete without it) and the fonts it serves itself: Instrument Serif (the hero headline and the closing heading only), Geist (everything else, in bold for headings) and Geist Mono, under the SIL Open Font License (texts alongside) |
-| `static/js/*.js` | The page's behaviour as ES modules: `main.js` is the entry point; `core.js` (tabs, sign-in redirect), `util.js`, `markdown.js`, `charts.js`, `results.js` (score rings, checks, recommendations), `reports.js` (polling, share toolbar, print), `analyze.js`, `chat.js`, `compare.js`, `dashboard.js` (tracked URLs and history), `shared.js` (opening a `/r/<id>` link) |
+| `static/js/*.js` | The page's behaviour as ES modules: `main.js` is the entry point; `core.js` (tabs, sign-in redirect), `util.js`, `markdown.js`, `charts.js`, `results.js` (score rings, checks, recommendations), `reports.js` (polling, share toolbar, print), `analyze.js`, `chat.js`, `compare.js`, `dashboard.js` (tracked URLs), `overview.js` (every analyzed site, its trends and charts), `shared.js` (opening a `/r/<id>` link) |
 | `manage.py`, `wsgi.py` | Account and migration commands, and the production entry point |

@@ -18,6 +18,14 @@ function appendChatBubble(role, text) {
   return bubble;
 }
 
+document.querySelectorAll('.ask-suggestions button').forEach(button => {
+  button.addEventListener('click', () => {
+    if (chatForm.querySelector('button[type="submit"]').disabled) return;  // still answering the last one
+    document.getElementById('chatQuestion').value = button.textContent;
+    chatForm.requestSubmit();
+  });
+});
+
 chatForm.addEventListener('submit', async function (event) {
   event.preventDefault();
   const questionInput = document.getElementById('chatQuestion');

@@ -74,7 +74,7 @@ def test_the_home_page_shows_the_landing_page_not_the_analyzer(locked):
 
 
 @pytest.mark.parametrize('method,path', [
-    ('get', '/tracked'), ('get', '/history?url=https://example.com'), ('get', '/jobs/1'),
+    ('get', '/tracked'), ('get', '/history?url=https://example.com'), ('get', '/overview'), ('get', '/jobs/1'),
     ('post', '/analyze'), ('post', '/compare'), ('post', '/ask'), ('post', '/tracked'),
     ('delete', '/tracked/1'), ('post', '/tracked/1/run-now'), ('get', '/account'),
     ('post', '/account/password'),
@@ -303,6 +303,15 @@ def test_history_is_per_account(two_users, app_ctx):
     add_site(app_ctx, bob, seo=22)
     assert [r['seoScore'] for r in a.get(f'/history?url={PUBLIC}').get_json()] == [11]
     assert [r['seoScore'] for r in b.get(f'/history?url={PUBLIC}').get_json()] == [22]
+
+
+def test_the_overview_is_per_account(two_users, app_ctx):
+    alice, bob, a, b = two_users
+    add_site(app_ctx, alice, seo=11)
+    add_site(app_ctx, bob, seo=22)
+    add_site(app_ctx, bob, url='https://only-bob.test/', seo=33)
+    assert [s['latest']['seoScore'] for s in a.get('/overview').get_json()] == [11]
+    assert [s['latest']['seoScore'] for s in b.get('/overview').get_json()] == [33, 22]
 
 
 def test_tracked_urls_are_per_account_and_each_can_track_the_same_site(two_users, app_ctx):

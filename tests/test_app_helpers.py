@@ -90,7 +90,8 @@ def test_history_lists_runs_oldest_first(client, add_site):
     add_site(url='https://other.test/', seo=1)
     rows = client.get('/history', query_string={'url': 'https://x.test/'}).get_json()
     assert [r['seoScore'] for r in rows] == [50, 60]
-    assert set(rows[0]) == {'id', 'reportId', 'analyzedAt', 'loadTime', 'seoScore', 'geoScore', 'pagespeedScore'}
+    assert set(rows[0]) == {'id', 'reportId', 'analyzedAt', 'loadTime', 'seoScore', 'geoScore', 'pagespeedScore',
+                            'a11yScore', 'lcp', 'cls', 'inp', 'ttfb', 'totalWeight', 'requestCount'}
     assert client.get('/history', query_string={'url': 'https://none.test/'}).get_json() == []
 
 

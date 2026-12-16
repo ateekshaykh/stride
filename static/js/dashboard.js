@@ -1,22 +1,12 @@
-import { HISTORY_CHART_SERIES, renderHistoryChart } from './charts.js';
 import { buildBudgetPanel } from './budgets.js';
 import { buildCompetitorsPanel } from './competitors.js';
 import { VIEWER } from './core.js';
 import { icon, loadingBlock, spinnerHTML } from './icons.js';
-import { scoreBadge } from './results.js';
-import { errorMessage, errorText, escapeHtml, formatDate, scoreOrNa, setFormBusy } from './util.js';
+import { loadOverview } from './overview.js';
+import { errorMessage, errorText, escapeHtml, formatDate, setFormBusy } from './util.js';
 
 const trackForm = document.getElementById('trackForm');
 const trackedListDiv = document.getElementById('trackedList');
-const historyForm = document.getElementById('historyForm');
-const historyResultDiv = document.getElementById('historyResult');
-
-function historyRow(r) {
-  const scores = HISTORY_CHART_SERIES.map(series =>
-    `<span class="history-row-score"><span class="history-legend-dot" style="background:${series.color}"></span>${scoreOrNa(r[series.key])}</span>`
-  ).join('');
-  return `<div class="history-row"><span class="history-row-date">${escapeHtml(formatDate(r.analyzedAt) || '?')}</span><span class="history-row-scores">${scores}</span><span class="history-row-load">${r.loadTime.toFixed(2)}s</span>${r.reportId ? `<a class="history-row-link" href="/r/${encodeURIComponent(r.reportId)}">Full report</a>` : ''}</div>`;
-}
 
 // Polls /tracked until this URL's lastRunAt changes. Resolves false if it never does.
 async function waitForTrackedRun(trackedId, previousLastRunAt, { intervalMs = 5000, timeoutMs = 300000 } = {}) {
@@ -61,11 +51,6 @@ async function loadTrackedUrls() {
       const row = document.createElement('div');
       row.className = 'tracked-row';
 
-      const latest = t.scoreHistory[t.scoreHistory.length - 1];
-      const historyText = t.scoreHistory
-        .map(h => `${scoreOrNa(h.seoScore)}/${scoreOrNa(h.geoScore)}/${scoreOrNa(h.pagespeedScore)}`)
-        .join('  →  ');
-
       const header = document.createElement('div');
       header.className = 'tracked-head';
       header.innerHTML = `<span class="tracked-url">${escapeHtml(t.url)}</span><span class="tracked-freq">${escapeHtml(t.frequency)}</span>`;
@@ -82,21 +67,6 @@ async function loadTrackedUrls() {
         failure.setAttribute('role', 'status');
         failure.innerHTML = `${icon('warning-circle', { size: 16 })}<span>Last run failed. ${escapeHtml(t.lastError || '')}</span>`;
         row.appendChild(failure);
-      }
-
-      if (latest) {
-        const badges = document.createElement('div');
-        badges.className = 'score-badges';
-        badges.innerHTML = scoreBadge('SEO', latest.seoScore) + scoreBadge('GEO', latest.geoScore) + scoreBadge('PageSpeed', latest.pagespeedScore) +
-          (latest.a11yScore != null ? scoreBadge('Accessibility', latest.a11yScore) : '');
-        row.appendChild(badges);
-      }
-
-      if (t.scoreHistory.length > 1) {
-        const historyP = document.createElement('p');
-        historyP.className = 'tracked-meta';
-        historyP.textContent = `History: ${historyText}`;
-        row.appendChild(historyP);
       }
 
       const actions = document.createElement('div');
@@ -130,6 +100,7 @@ async function loadTrackedUrls() {
           const finished = await waitForTrackedRun(t.id, t.lastRunAt);
           if (finished) {
             loadTrackedUrls();
+            loadOverview();
             return;
           }
           status.textContent = 'Still running after several minutes. Reload this list later to see the result.';
@@ -148,6 +119,7 @@ async function loadTrackedUrls() {
       untrackBtn.addEventListener('click', async () => {
         await fetch(`/tracked/${t.id}`, { method: 'DELETE' });
         loadTrackedUrls();
+        loadOverview();
       });
 
       actions.appendChild(runNowBtn);
@@ -186,42 +158,11 @@ trackForm.addEventListener('submit', async function (event) {
     document.getElementById('trackUrl').value = '';
     document.getElementById('trackWebhook').value = '';
     loadTrackedUrls();
+    loadOverview();
   } catch (error) {
     trackErrorDiv.innerHTML = errorMessage(errorText(error));
   } finally {
     setFormBusy(trackForm, false);
-  }
-});
-
-historyForm.addEventListener('submit', async function (event) {
-  event.preventDefault();
-  const url = document.getElementById('historyUrl').value.trim();
-
-  historyResultDiv.innerHTML = loadingBlock('Loading history...');
-  setFormBusy(historyForm, true);
-  try {
-    const response = await fetch(`/history?url=${encodeURIComponent(url)}`);
-    const rows = await response.json();
-    if (!response.ok) {
-      historyResultDiv.innerHTML = errorMessage(rows.error || `Error: ${response.status}`);
-      return;
-    }
-    if (rows.length === 0) {
-      historyResultDiv.innerHTML = '<p class="empty-state">No analyses stored for this URL yet.</p>';
-      return;
-    }
-
-    historyResultDiv.innerHTML = '';
-    historyResultDiv.appendChild(renderHistoryChart(rows));
-
-    const list = document.createElement('div');
-    list.className = 'history-list';
-    list.innerHTML = rows.map(historyRow).join('');
-    historyResultDiv.appendChild(list);
-  } catch (error) {
-    historyResultDiv.innerHTML = errorMessage(errorText(error));
-  } finally {
-    setFormBusy(historyForm, false);
   }
 });
 

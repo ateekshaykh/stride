@@ -446,18 +446,99 @@ def test_narrow_compare_badge_labels_stay_on_one_line(narrow):
     assert max(heights) < 16  # a wrapped label would be two lines tall
 
 
+def open_overview(page, rows, **site):
+    latest, previous = rows[-1], rows[-2] if len(rows) > 1 else None
+    stub_json(page, '**/overview', [{'url': 'https://example.com', 'runs': len(rows), 'analyzedAt': latest['analyzedAt'],
+                                     'reportId': None, 'failingChecks': 2, 'tracked': False, 'budget': {},
+                                     'latest': latest, 'previous': previous, **site}])
+    stub_json(page, '**/history?*', rows)
+    page.click('#tab-dashboard')
+    page.wait_for_selector('.history-row')
+
+
 def test_history_rows_link_to_their_full_report(page):
-    stub_json(page, '**/history?*', [
+    open_overview(page, [
         {'id': 1, 'analyzedAt': '2026-03-04T10:00:00', 'loadTime': 1.2, 'seoScore': 80, 'geoScore': 60,
          'pagespeedScore': None, 'reportId': 'abc123'},
         {'id': 2, 'analyzedAt': '2026-03-05T10:00:00', 'loadTime': 1.1, 'seoScore': 82, 'geoScore': 61,
          'pagespeedScore': None, 'reportId': None}])
-    page.click('#tab-dashboard')
-    page.fill('#historyUrl', 'https://example.com')
-    page.click('#historyForm button[type=submit]')
-    page.wait_for_selector('.history-row')
     assert page.locator('.history-row-link').count() == 1
     assert page.get_attribute('.history-row-link', 'href') == '/r/abc123'
+
+
+def two_runs():
+    base = {'loadTime': 1.2, 'ttfb': 0.3, 'totalWeight': 150000, 'requestCount': 12, 'pagespeedScore': None,
+            'geoScore': 60, 'a11yScore': 90, 'cls': 0.02, 'inp': 90, 'reportId': None}
+    return [{**base, 'id': 1, 'analyzedAt': '2026-03-04T10:00:00', 'seoScore': 80, 'lcp': 2000},
+            {**base, 'id': 2, 'analyzedAt': '2026-03-05T10:00:00', 'seoScore': 76, 'lcp': 3000}]
+
+
+def test_the_overview_says_what_moved_and_charts_each_measurement(page):
+    open_overview(page, two_runs())
+    tiles = page.inner_text('.kpi-grid')
+    assert 'down 4, worse' in tiles and 'no change' in tiles and 'no earlier run to compare' in tiles
+    charts = page.locator('.metric-chart svg')
+    assert charts.count() == 4
+    lcp = charts.first.get_attribute('aria-label')
+    assert 'latest 3000 ms' in lcp and 'typical (p75) 3000 ms' in lcp and 'Google "good" 2500 ms' in lcp
+
+
+def test_the_overview_draws_your_budget_instead_of_the_default_target(page):
+    open_overview(page, two_runs(), tracked=True, budget={'lcp': 1500, 'requests': 10})
+    labels = [c.get_attribute('aria-label') for c in page.locator('.metric-chart svg').all()]
+    assert 'your budget 1500 ms' in labels[0] and 'your budget 10' in labels[3]
+
+
+def test_the_overview_of_a_new_account_points_at_analyze(page):
+    stub_json(page, '**/overview', [])
+    page.click('#tab-dashboard')
+    page.click('#overview a[href="#analyze"]')
+    assert page.is_visible('#param')
+
+
+def test_the_sections_are_a_sidebar_on_a_wide_screen_and_a_row_on_a_narrow_one(page):
+    page.set_viewport_size({'width': 1280, 'height': 800})
+    first, second = (page.locator(f'#tab-{name}').bounding_box() for name in ('analyze', 'ask'))
+    assert second['y'] > first['y'] and first['x'] == second['x']
+    assert page.get_attribute('.tabs', 'aria-orientation') == 'vertical'
+    page.set_viewport_size({'width': 700, 'height': 800})
+    first, second = (page.locator(f'#tab-{name}').bounding_box() for name in ('analyze', 'ask'))
+    assert second['x'] > first['x'] and second['y'] == first['y']
+
+
+def test_one_run_shows_figures_against_targets_and_offers_a_second(page):
+    open_overview(page, two_runs()[1:])
+    detail = page.inner_text('.site-detail')
+    assert 'over Google "good" 2500 ms' in detail and 'One run so far' in detail
+    assert page.locator('.metric-chart').count() == 0 and page.locator('.history-chart').count() == 0
+    sent = []
+    page.route('**/analyze', lambda route: (sent.append(route.request.post_data_json), route.fulfill(
+        status=202, content_type='application/json', body=json.dumps({'jobId': 1, 'status': 'queued'}))))
+    stub_json(page, '**/jobs/1', {'jobId': 1, 'status': 'done', 'result': FULL_RESULT})
+    page.click('.run-again')
+    page.wait_for_selector('#result .result-summary')
+    assert sent == [{'param_name': 'https://example.com', 'refresh': True}]  # a new scan, not the reused report
+
+
+def test_a_suggested_question_is_asked(page):
+    asked = []
+    page.route('**/ask', lambda route: (asked.append(route.request.post_data_json['question']), route.fulfill(
+        content_type='application/json', body=json.dumps({'answer': 'Start with the title.'}))))
+    page.click('#tab-ask')
+    page.click('.ask-suggestions >> text=What should I fix first?')
+    page.wait_for_selector('text=Start with the title.')
+    assert asked == ['What should I fix first?']
+
+
+def test_compare_sets_the_measurements_side_by_side(page):
+    first, second = entry('https://a.example', 90, 40), entry('https://b.example', 70, 80)
+    first['result'].update(loadTime=1.0, requestCount=40)
+    second['result'].update(loadTime=2.5, requestCount=12)
+    run_compare(page, [first, second])
+    rows = page.locator('.compare-measures tbody tr')
+    assert '1.00 s lowest' in rows.filter(has_text='Load time').inner_text()
+    assert '12 lowest' in rows.filter(has_text='Requests').inner_text()
+    assert violations(page) == []
 
 
 # ---- login and the read-only shared-report view
@@ -612,19 +693,15 @@ def test_compare_has_headings_and_says_which_score_is_highest(page):
 
 
 def test_the_history_chart_has_a_text_alternative(page):
-    stub_json(page, '**/history?*', [
+    open_overview(page, [
         {'id': 1, 'analyzedAt': '2026-03-04T10:00:00', 'loadTime': 1.2, 'seoScore': 80, 'geoScore': 60,
          'pagespeedScore': None, 'reportId': None},
         {'id': 2, 'analyzedAt': '2026-03-05T10:00:00', 'loadTime': 1.1, 'seoScore': 82, 'geoScore': 61,
          'pagespeedScore': 70, 'reportId': None}])
-    page.click('#tab-dashboard')
-    page.fill('#historyUrl', 'https://example.com')
-    page.click('#historyForm button[type=submit]')
-    page.wait_for_selector('.history-chart')
     label = page.get_attribute('.history-chart', 'aria-label')
     assert '2 runs' in label and 'SEO 82' in label and 'GEO 61' in label and 'PageSpeed 70' in label
     assert 'All values are listed below' in label
-    assert '80' in page.inner_text('#historyResult')  # and the values really are listed as text
+    assert '80' in page.inner_text('.history-list')  # and the values really are listed as text
 
 
 def test_tracked_list_buttons_say_which_url_they_act_on(page):
@@ -1469,15 +1546,15 @@ def test_the_accessibility_findings_count_in_the_summary_and_the_page_has_no_axe
     assert violations(page) == []
 
 
-def test_a_tracked_row_shows_the_latest_accessibility_score(page):
+def test_a_tracked_row_does_not_repeat_the_scores_the_overview_shows(page):
     stub_json(page, '**/tracked', [{'id': 5, 'url': 'https://tracked.example', 'frequency': 'daily', 'webhookUrl': None,
                                     'lastRunAt': None, 'lastStatus': 'ok', 'lastError': None,
                                     'scoreHistory': [{'seoScore': 80, 'geoScore': 70, 'pagespeedScore': 90, 'a11yScore': 61}]}])
     page.reload()
     page.click('#tab-dashboard')
     page.wait_for_selector('text=tracked.example')
-    badges = page.inner_text('#trackedList .score-badges')
-    assert 'accessibility' in badges.lower() and '61' in badges
+    assert page.locator('#trackedList .score-badges').count() == 0
+    assert '61' not in page.inner_text('#trackedList')
 
 
 # ---- performance budgets under a tracked URL

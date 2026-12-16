@@ -47,6 +47,7 @@
       --series-seo: #6c9bff;
       --series-geo: #2dd4bf;
       --series-pagespeed: #f472b6;
+      --series-a11y: #facc15;
       color-scheme: dark;
     }
 
@@ -344,38 +345,6 @@
       color: var(--fail);
     }
 
-    .feature-strip {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 20px;
-      margin-bottom: 20px;
-      padding-top: 20px;
-      border-top: 1px solid var(--border);
-    }
-
-    .feature-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 4px 14px 4px 5px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      box-shadow: var(--shadow-sm);
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    .feature-chip .icon {
-      box-sizing: content-box;
-      padding: 4px;
-      border-radius: 50%;
-      color: var(--accent-text);
-      background: color-mix(in srgb, var(--primary) 14%, transparent);
-    }
-
     form {
       display: flex;
       flex-direction: column;
@@ -513,7 +482,7 @@
       }
     }
 
-    #result, #compareResult, #historyResult, #trackedList {
+    #result, #compareResult, #trackedList {
       margin-top: 16px;
       font-size: 14px;
     }
@@ -627,7 +596,6 @@
     body[data-viewer] .tabs,
     body[data-viewer] form,
     body[data-viewer] .quick-picks,
-    body[data-viewer] .feature-strip,
     body[data-viewer] .tab-panel:not(.active) {
       display: none !important;
     }
@@ -745,6 +713,7 @@
         --series-seo: #1244b8;
         --series-geo: #0f766e;
         --series-pagespeed: #be185d;
+        --series-a11y: #a16207;
         --shadow-sm: none;
         --shadow-md: none;
         color-scheme: light;
@@ -761,7 +730,6 @@
       .viewer-note,
       .account-bar,
       .quick-picks,
-      .feature-strip,
       .report-toolbar,
       .no-print,
       .tagline,
@@ -1728,7 +1696,7 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-      height: 420px;
+      height: clamp(320px, 100vh - 330px, 680px);
       overflow-y: auto;
       padding: 14px;
       margin-bottom: 14px;
@@ -2043,6 +2011,83 @@
       color: var(--text-muted);
     }
 
+    .dashboard-stack { display: flex; flex-direction: column; gap: 20px; }
+    .dashboard-stack .visibility-section { margin-top: 0; }
+    #overview { font-size: 14px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, calc(50% - 5px)), 1fr)); gap: 10px; }
+    .kpi { padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+    .kpi-label { font-size: 12px; color: var(--text-muted); }
+    .kpi-value { font-size: 30px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+    .kpi .sparkline { display: block; width: 100%; height: 28px; margin-top: 6px; }
+    .delta { font-size: 12px; color: var(--text-muted); }
+    .delta-better { color: var(--success); }
+    .delta-worse { color: var(--fail); }
+
+    .table-scroll { overflow-x: auto; margin-bottom: 20px; }
+    .site-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .site-table th, .site-table td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .site-table th { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .site-table td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: 200px; }
+    .site-table tr[aria-selected="true"] { background: color-mix(in srgb, var(--primary) 16%, transparent); }
+    .site-table button.site-pick { padding: 4px 0; min-height: 28px; background: none; box-shadow: none; color: var(--accent-text); text-align: left; overflow-wrap: anywhere; }
+    .site-table button.site-pick:hover, .site-table button.site-pick:active { background: none; box-shadow: none; transform: none; text-decoration: underline; }
+
+    .site-detail h3 { margin: 0 0 10px; font-size: 16px; overflow-wrap: anywhere; }
+    .site-detail h3 a { margin-left: 10px; font-size: 13px; color: var(--accent-text); }
+    .chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 10px; margin: 10px 0; }
+    .metric-chart { margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+    .metric-chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: 13px; font-weight: 600; }
+    .metric-chart figcaption span { font-weight: 400; color: var(--text-muted); }
+    .metric-chart svg, .score-chart .history-chart { display: block; width: 100%; height: auto; }
+    .chart-target { stroke: var(--text-muted); stroke-dasharray: 6 4; stroke-width: 1.5; }
+    .score-chart { margin-top: 10px; }
+
+    /* Wide screens: the sections move into a sidebar and the content gets the rest of the width. */
+    @media screen and (min-width: 900px) {
+      body:not([data-viewer]) .app-shell {
+        max-width: 1320px;
+        display: grid;
+        grid-template-columns: 210px minmax(0, 1fr);
+        grid-template-rows: auto 1fr;
+        column-gap: 24px;
+        align-items: start;
+      }
+
+      body:not([data-viewer]) .app-header { grid-area: 1 / 1; text-align: left; }
+      body:not([data-viewer]) .app-header h1 { flex-direction: column; align-items: flex-start; justify-content: flex-start; font-size: 18px; gap: 8px; }
+      body:not([data-viewer]) .tagline { font-size: 12px; }
+      body:not([data-viewer]) .account-bar { justify-content: flex-start; font-size: 12px; }
+      body:not([data-viewer]) .tabs { grid-area: 2 / 1; grid-template-columns: 1fr; margin: 0; }
+      body:not([data-viewer]) .tabs .tab-btn { justify-content: flex-start; }
+      body:not([data-viewer]) main { grid-area: 1 / 2 / 3 / 3; min-width: 0; }
+    }
+
+    /* Analyze, Ask AI and Compare sit straight on the page: the things inside them have their own outlines. */
+    .tab-panel > .card { background: none; border: 0; box-shadow: none; padding: 0; }
+    .tab-panel > .card > h2 { font-size: 24px; margin-bottom: 16px; }
+    .tab-panel > .card > p:first-of-type { margin-top: -8px; }
+    .stat-columns { margin-top: 20px; }
+    .stat-columns .stat-tile-value { font-size: 22px; }
+    .compare-grid { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+    .compare-card .score-badges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .compare-card .score-badge-value { font-size: 30px; }
+    .compare-measures { margin: 16px 0 0; }
+    .compare-measures tbody th { font-size: 13px; color: var(--text); }
+    .best { font-weight: 700; }
+    .best-note { font-size: 11px; font-weight: 600; color: var(--success); }
+    .ask-suggestions { margin-top: 12px; }
+    .kpi-grid-spaced { margin-top: 10px; }
+    .one-run { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0; padding: 12px 14px; border: 1px dashed var(--border); border-radius: 10px; }
+    .one-run p { margin: 0; color: var(--text-muted); }
+
+    @media screen and (min-width: 900px) {
+      .result-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; align-items: center; }
+      .result-summary .result-summary-head { justify-content: flex-start; }
+      .result-summary .result-summary-counts { grid-column: 1; }
+      .result-summary .score-rings { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding: 0; border: 0; }
+    }
+
     /* Ink surfaces: everything that shows a score or status. Bright yellow/green/red only
        appear on these, where they are 6-11:1. Re-scoping the tokens here lets the existing
        text, border and ring rules inside pick up light-on-dark colors automatically. */
@@ -2162,6 +2207,7 @@
     <main>
       <section class="tab-panel active" id="panel-analyze" role="tabpanel" aria-labelledby="tab-analyze" data-panel="analyze">
         <div class="card">
+          <h2>Analyze a page</h2>
           <form id="myForm">
             <label for="param">Enter a URL to analyze</label>
             <div class="composer">
@@ -2170,12 +2216,6 @@
             </div>
           </form>
           <div class="quick-picks" id="quickPicks"></div>
-          <div class="feature-strip">
-            <span class="feature-chip"><svg class="icon" viewBox="0 0 256 256" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M207.06,72.67A111.24,111.24,0,0,0,128,40h-.4C66.07,40.21,16,91,16,153.13V176a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V152A111.25,111.25,0,0,0,207.06,72.67ZM224,176H119.71l54.76-75.3a8,8,0,0,0-12.94-9.42L99.92,176H32V153.13c0-3.08.15-6.12.43-9.13H56a8,8,0,0,0,0-16H35.27c10.32-38.86,44-68.24,84.73-71.66V80a8,8,0,0,0,16,0V56.33A96.14,96.14,0,0,1,221,128H200a8,8,0,0,0,0,16h23.67c.21,2.65.33,5.31.33,8Z"/></svg>Performance &amp; Core Web Vitals</span>
-            <span class="feature-chip"><svg class="icon" viewBox="0 0 256 256" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></svg>Classic SEO checks</span>
-            <span class="feature-chip"><svg class="icon" viewBox="0 0 256 256" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M232.07,186.76a80,80,0,0,0-62.5-114.17A80,80,0,1,0,23.93,138.76l-7.27,24.71a16,16,0,0,0,19.87,19.87l24.71-7.27a80.39,80.39,0,0,0,25.18,7.35,80,80,0,0,0,108.34,40.65l24.71,7.27a16,16,0,0,0,19.87-19.86ZM62,159.5a8.28,8.28,0,0,0-2.26.32L32,168l8.17-27.76a8,8,0,0,0-.63-6,64,64,0,1,1,26.26,26.26A8,8,0,0,0,62,159.5Zm153.79,28.73L224,216l-27.76-8.17a8,8,0,0,0-6,.63,64.05,64.05,0,0,1-85.87-24.88A79.93,79.93,0,0,0,174.7,89.71a64,64,0,0,1,41.75,92.48A8,8,0,0,0,215.82,188.23Z"/></svg>GEO/AEO — AI search readiness</span>
-            <span class="feature-chip"><svg class="icon" viewBox="0 0 256 256" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"/></svg>AI-written recommendations</span>
-          </div>
           <div id="result"></div>
         </div>
       </section>
@@ -2184,11 +2224,6 @@
         <div class="card">
           <h2><svg class="icon" viewBox="0 0 256 256" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M232.07,186.76a80,80,0,0,0-62.5-114.17A80,80,0,1,0,23.93,138.76l-7.27,24.71a16,16,0,0,0,19.87,19.87l24.71-7.27a80.39,80.39,0,0,0,25.18,7.35,80,80,0,0,0,108.34,40.65l24.71,7.27a16,16,0,0,0,19.87-19.86ZM62,159.5a8.28,8.28,0,0,0-2.26.32L32,168l8.17-27.76a8,8,0,0,0-.63-6,64,64,0,1,1,26.26,26.26A8,8,0,0,0,62,159.5Zm153.79,28.73L224,216l-27.76-8.17a8,8,0,0,0-6,.63,64.05,64.05,0,0,1-85.87-24.88A79.93,79.93,0,0,0,174.7,89.71a64,64,0,0,1,41.75,92.48A8,8,0,0,0,215.82,188.23Z"/></svg>Ask the AI agent</h2>
           <p>Ask about a URL you've already analyzed.</p>
-          <div class="feature-strip">
-            <span class="feature-chip"><svg class="icon" viewBox="0 0 256 256" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M232.07,186.76a80,80,0,0,0-62.5-114.17A80,80,0,1,0,23.93,138.76l-7.27,24.71a16,16,0,0,0,19.87,19.87l24.71-7.27a80.39,80.39,0,0,0,25.18,7.35,80,80,0,0,0,108.34,40.65l24.71,7.27a16,16,0,0,0,19.87-19.86ZM62,159.5a8.28,8.28,0,0,0-2.26.32L32,168l8.17-27.76a8,8,0,0,0-.63-6,64,64,0,1,1,26.26,26.26A8,8,0,0,0,62,159.5Zm153.79,28.73L224,216l-27.76-8.17a8,8,0,0,0-6,.63,64.05,64.05,0,0,1-85.87-24.88A79.93,79.93,0,0,0,174.7,89.71a64,64,0,0,1,41.75,92.48A8,8,0,0,0,215.82,188.23Z"/></svg>Remembers your conversation</span>
-            <span class="feature-chip"><svg class="icon" viewBox="0 0 256 256" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></svg>Looks up your real analysis data</span>
-            <span class="feature-chip"><svg class="icon" viewBox="0 0 256 256" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"/></svg>Explains any score or check</span>
-          </div>
           <div id="chatMessages" class="chat-messages" role="log" aria-label="Conversation" aria-live="polite">
             <p class="chat-empty"><svg class="icon" viewBox="0 0 256 256" width="28" height="28" fill="currentColor" aria-hidden="true" focusable="false"><path d="M232.07,186.76a80,80,0,0,0-62.5-114.17A80,80,0,1,0,23.93,138.76l-7.27,24.71a16,16,0,0,0,19.87,19.87l24.71-7.27a80.39,80.39,0,0,0,25.18,7.35,80,80,0,0,0,108.34,40.65l24.71,7.27a16,16,0,0,0,19.87-19.86ZM62,159.5a8.28,8.28,0,0,0-2.26.32L32,168l8.17-27.76a8,8,0,0,0-.63-6,64,64,0,1,1,26.26,26.26A8,8,0,0,0,62,159.5Zm153.79,28.73L224,216l-27.76-8.17a8,8,0,0,0-6,.63,64.05,64.05,0,0,1-85.87-24.88A79.93,79.93,0,0,0,174.7,89.71a64,64,0,0,1,41.75,92.48A8,8,0,0,0,215.82,188.23Z"/></svg><span>No messages yet — ask something about a site you've analyzed.</span></p>
           </div>
@@ -2196,6 +2231,13 @@
             <input type="text" id="chatQuestion" aria-label="Your question" placeholder="e.g. Why is the LCP bad on https://example.com?" autocomplete="off">
             <button type="submit" class="composer-send" aria-label="Ask"><svg class="icon" viewBox="0 0 256 256" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M227.32,28.68a16,16,0,0,0-15.66-4.08l-.15,0L19.57,82.84a16,16,0,0,0-2.49,29.8L102,154l41.3,84.87A15.86,15.86,0,0,0,157.74,248q.69,0,1.38-.06a15.88,15.88,0,0,0,14-11.51l58.2-191.94c0-.05,0-.1,0-.15A16,16,0,0,0,227.32,28.68ZM157.83,231.85l-.05.14,0-.07-40.06-82.3,48-48a8,8,0,0,0-11.31-11.31l-48,48L24.08,98.25l-.07,0,.14,0L216,40Z"/></svg></button>
           </form>
+          <div class="quick-picks ask-suggestions">
+            <span class="quick-picks-label">Try asking</span>
+            <button type="button" class="quick-pick">Which of my sites has the weakest AI-search score?</button>
+            <button type="button" class="quick-pick">What should I fix first?</button>
+            <button type="button" class="quick-pick">Why is my Largest Contentful Paint slow?</button>
+            <button type="button" class="quick-pick">What changed since the last run?</button>
+          </div>
         </div>
       </section>
 
@@ -2207,44 +2249,33 @@
             <input type="text" id="compareUrls" aria-label="URLs to compare, comma-separated" placeholder="https://a.com, https://b.com" autocapitalize="off" autocomplete="off" spellcheck="false">
             <button type="submit" class="composer-send" aria-label="Compare"><svg class="icon" viewBox="0 0 256 256" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M239.43,133l-32-80h0a8,8,0,0,0-9.16-4.84L136,62V40a8,8,0,0,0-16,0V65.58L54.26,80.19A8,8,0,0,0,48.57,85h0v.06L16.57,165a7.92,7.92,0,0,0-.57,3c0,23.31,24.54,32,40,32s40-8.69,40-32a7.92,7.92,0,0,0-.57-3L66.92,93.77,120,82V208H104a8,8,0,0,0,0,16h48a8,8,0,0,0,0-16H136V78.42L187,67.1,160.57,133a7.92,7.92,0,0,0-.57,3c0,23.31,24.54,32,40,32s40-8.69,40-32A7.92,7.92,0,0,0,239.43,133ZM56,184c-7.53,0-22.76-3.61-23.93-14.64L56,109.54l23.93,59.82C78.76,180.39,63.53,184,56,184Zm144-32c-7.53,0-22.76-3.61-23.93-14.64L200,77.54l23.93,59.82C222.76,148.39,207.53,152,200,152Z"/></svg></button>
           </form>
-          <div class="feature-strip">
-            <span class="feature-chip"><svg class="icon" viewBox="0 0 256 256" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"/></svg>Side-by-side scores</span>
-            <span class="feature-chip"><svg class="icon" viewBox="0 0 256 256" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M232.07,186.76a80,80,0,0,0-62.5-114.17A80,80,0,1,0,23.93,138.76l-7.27,24.71a16,16,0,0,0,19.87,19.87l24.71-7.27a80.39,80.39,0,0,0,25.18,7.35,80,80,0,0,0,108.34,40.65l24.71,7.27a16,16,0,0,0,19.87-19.86ZM62,159.5a8.28,8.28,0,0,0-2.26.32L32,168l8.17-27.76a8,8,0,0,0-.63-6,64,64,0,1,1,26.26,26.26A8,8,0,0,0,62,159.5Zm153.79,28.73L224,216l-27.76-8.17a8,8,0,0,0-6,.63,64.05,64.05,0,0,1-85.87-24.88A79.93,79.93,0,0,0,174.7,89.71a64,64,0,0,1,41.75,92.48A8,8,0,0,0,215.82,188.23Z"/></svg>AI comparative summary</span>
-          </div>
           <div id="compareResult"></div>
         </div>
       </section>
 
       <section class="tab-panel" id="panel-dashboard" role="tabpanel" aria-labelledby="tab-dashboard" data-panel="dashboard">
-        <div class="card">
-          <div class="dashboard-grid">
-            <div class="dashboard-section">
-              <h2><svg class="icon" viewBox="0 0 256 256" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z"/></svg>Monitoring</h2>
-              <p>Automatic daily/weekly re-analysis, with a webhook alert (Slack and Discord addresses work as they are) if a score drops or a check regresses.</p>
-              <form id="trackForm">
-                <div class="form-row">
-                  <input type="text" id="trackUrl" aria-label="URL to track" placeholder="https://example.com" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false">
-                  <select id="trackFrequency" aria-label="Re-analysis frequency">
-                    <option value="daily">Daily</option>
-                    <option value="weekly">Weekly</option>
-                  </select>
-                </div>
-                <input type="text" id="trackWebhook" aria-label="Webhook URL (optional)" title="Optional. A Slack or Discord webhook address, or any URL that accepts JSON. Overrides the default webhook set in .env." placeholder="Webhook URL (optional)" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false">
-                <button type="submit" class="form-submit-center"><svg class="icon" viewBox="0 0 256 256" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm48-88a8,8,0,0,1-8,8H136v32a8,8,0,0,1-16,0V136H88a8,8,0,0,1,0-16h32V88a8,8,0,0,1,16,0v32h32A8,8,0,0,1,176,128Z"/></svg>Track</button>
-              </form>
-              <div id="trackError" role="alert"></div>
-              <div id="trackedList"></div>
-            </div>
-
-            <div class="dashboard-section">
-              <h2><svg class="icon" viewBox="0 0 256 256" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z"/></svg>History</h2>
-              <p>See every past analysis of a URL (score over time).</p>
-              <form id="historyForm" class="composer">
-                <input type="text" id="historyUrl" aria-label="URL to show history for" placeholder="https://example.com" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false">
-                <button type="submit" class="composer-send" aria-label="Show history"><svg class="icon" viewBox="0 0 256 256" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z"/></svg></button>
-              </form>
-              <div id="historyResult"><p class="empty-state">Enter a URL above to see its past scores.</p></div>
-            </div>
+        <div class="dashboard-stack">
+          <div class="dashboard-section overview-section">
+            <h2>Overview</h2>
+            <p>Every site you have analyzed, what moved since the run before, and how fast it loads over time.</p>
+            <div id="overview"></div>
+          </div>
+          <div class="dashboard-section">
+            <h2><svg class="icon" viewBox="0 0 256 256" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z"/></svg>Monitoring</h2>
+            <p>Automatic daily/weekly re-analysis, with a webhook alert (Slack and Discord addresses work as they are) if a score drops or a check regresses.</p>
+            <form id="trackForm">
+              <div class="form-row">
+                <input type="text" id="trackUrl" aria-label="URL to track" placeholder="https://example.com" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false">
+                <select id="trackFrequency" aria-label="Re-analysis frequency">
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                </select>
+              </div>
+              <input type="text" id="trackWebhook" aria-label="Webhook URL (optional)" title="Optional. A Slack or Discord webhook address, or any URL that accepts JSON. Overrides the default webhook set in .env." placeholder="Webhook URL (optional)" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false">
+              <button type="submit" class="form-submit-center"><svg class="icon" viewBox="0 0 256 256" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm48-88a8,8,0,0,1-8,8H136v32a8,8,0,0,1-16,0V136H88a8,8,0,0,1,0-16h32V88a8,8,0,0,1,16,0v32h32A8,8,0,0,1,176,128Z"/></svg>Track</button>
+            </form>
+            <div id="trackError" role="alert"></div>
+            <div id="trackedList"></div>
           </div>
           <div class="dashboard-section visibility-section" id="visibilitySection">
             <h2>AI visibility</h2>

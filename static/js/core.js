@@ -36,6 +36,12 @@ tabButtons.forEach(btn => {
   });
 });
 
+// The tabs are a sidebar on wide screens (see the stylesheet), which screen readers should be told.
+const sidebar = window.matchMedia('(min-width: 900px)');
+const orientTabs = () => document.querySelector('.tabs').setAttribute('aria-orientation', sidebar.matches ? 'vertical' : 'horizontal');
+sidebar.addEventListener('change', orientTabs);
+orientTabs();
+
 // Arrow keys, Home and End move between tabs (the ARIA tablist pattern), activating as they go.
 document.querySelector('.tabs').addEventListener('keydown', event => {
   const tabs = [...tabButtons];
@@ -44,6 +50,8 @@ document.querySelector('.tabs').addEventListener('keydown', event => {
   const target = {
     ArrowRight: (current + 1) % tabs.length,
     ArrowLeft: (current - 1 + tabs.length) % tabs.length,
+    ArrowDown: (current + 1) % tabs.length,
+    ArrowUp: (current - 1 + tabs.length) % tabs.length,
     Home: 0,
     End: tabs.length - 1,
   }[event.key];

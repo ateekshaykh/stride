@@ -116,7 +116,10 @@ export function renderAnalysis(data, url, ref = {}, { moveFocus = false } = {}) 
     a11y: data.a11y ? data.a11y.score : null,
   }, [data.seo, data.geo, data.a11y]));
 
+  if (!isPartial) resultDiv.appendChild(renderRecommendations(data.recommendations, data.recommendationsStatus));
+
   const statsDiv = document.createElement('div');
+  statsDiv.className = 'stat-columns';
   const vitalsNote = vitals.unavailableReason
     ? `<p class="stat-note">${icon('warning-circle', { size: 14 })}${escapeHtml(vitals.unavailableReason)}</p>`
     : '';
@@ -168,7 +171,6 @@ export function renderAnalysis(data, url, ref = {}, { moveFocus = false } = {}) 
   if (data.a11y && data.a11y.checks.length) {
     resultDiv.appendChild(renderCheckSection('Accessibility checks', data.a11y, ACCESSIBILITY_NOTE));
   }
-  if (!isPartial) resultDiv.appendChild(renderRecommendations(data.recommendations, data.recommendationsStatus));
   resultDiv.prepend(printMeta(ref.reportId, data.analyzedAt));
   resultDiv.prepend(reportToolbar(ref.reportId, {
     analyzedAt: data.analyzedAt,
@@ -184,6 +186,15 @@ export function renderAnalysis(data, url, ref = {}, { moveFocus = false } = {}) 
     (pill ? ` Overall score ${pill.querySelector('strong').textContent} out of 100.` : '') +
     (counts.length ? ` ${counts.join(', ')}.` : ''));
   if (moveFocus) focusHeading(resultDiv.querySelector('.result-summary-url'));
+}
+
+// Analyzes a URL afresh from elsewhere in the app (the Dashboard), on the Analyze tab where its progress shows.
+export function analyzeAgain(url) {
+  window.location.hash = 'analyze';
+  if (form.querySelector('button[type="submit"]').disabled) return;  // one is already running; it is on screen
+  document.getElementById('param').value = url;
+  forceRefresh = true;
+  form.requestSubmit();
 }
 
 form.addEventListener('submit', async function (event) {

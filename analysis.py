@@ -2,8 +2,10 @@
 import json
 
 from flask import Blueprint, Response, jsonify, request
+from sqlalchemy import func
 
 import agent
+import budgets
 import config
 import limits
 import url_safety
@@ -19,7 +21,7 @@ from jobs import (
     _run_compare_job,
     executor,
 )
-from models import Job, Website
+from models import Check, Job, TrackedUrl, Website
 
 analysis = Blueprint('analysis', __name__)
 
@@ -182,6 +184,56 @@ def history():
             'seoScore': w.seo_score,
             'geoScore': w.geo_score,
             'pagespeedScore': w.pagespeed_score,
+            'a11yScore': w.a11y_score,
+            'lcp': w.lcp,
+            'cls': w.cls,
+            'inp': w.inp,
+            'ttfb': w.ttfb,
+            'totalWeight': w.total_weight,
+            'requestCount': w.request_count,
         }
         for w in rows
     ])
+
+
+OVERVIEW_MAX_SITES = 100
+
+
+def _overview_run(website):
+    return {'seoScore': website.seo_score, 'geoScore': website.geo_score, 'pagespeedScore': website.pagespeed_score,
+            'a11yScore': website.a11y_score, 'lcp': website.lcp}
+
+
+@analysis.route('/overview', methods=['GET'])
+def overview():
+    """One line per URL this account has analyzed, the most recently analyzed first: the latest run, the one before
+    it (so the page can show what moved), and how many checks the latest run fails."""
+    mine = _current_user_id()
+    groups = (db.session.query(Website.url, func.count(Website.id), func.max(Website.id))
+              .filter(Website.user_id == mine).group_by(Website.url)
+              .order_by(func.max(Website.id).desc()).limit(OVERVIEW_MAX_SITES).all())
+    latest_ids = [latest_id for _url, _runs, latest_id in groups]
+    latest = {w.id: w for w in Website.query.filter(Website.id.in_(latest_ids))}
+    failing = dict(db.session.query(Check.website_id, func.count(Check.id))
+                   .filter(Check.website_id.in_(latest_ids), Check.status == 'fail').group_by(Check.website_id).all())
+    tracked = {t.url: t for t in TrackedUrl.query.filter_by(user_id=mine)}
+    live = {pid for (pid,) in db.session.query(Job.public_id)
+            .filter(Job.public_id.in_([w.report_id for w in latest.values() if w.report_id]))}
+
+    sites = []
+    for url, runs, latest_id in groups:
+        website = latest[latest_id]
+        previous = (Website.query.filter(Website.user_id == mine, Website.url == url, Website.id < latest_id)
+                    .order_by(Website.id.desc()).first())
+        sites.append({
+            'url': url,
+            'runs': runs,
+            'analyzedAt': website.created_at.isoformat() if website.created_at else None,
+            'reportId': website.report_id if website.report_id in live else None,
+            'failingChecks': failing.get(latest_id, 0),
+            'tracked': url in tracked,
+            'budget': budgets.load(tracked[url]) if url in tracked else {},
+            'latest': _overview_run(website),
+            'previous': _overview_run(previous) if previous else None,
+        })
+    return jsonify(sites)

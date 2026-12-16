@@ -461,6 +461,42 @@ def test_history_returns_only_the_newest_rows_oldest_first(client, app_ctx):
     assert len(client.get(f'/history?url={PUBLIC}&limit=0').get_json()) == 1  # clamped to at least one
 
 
+def test_the_overview_lists_each_site_once_with_its_latest_and_previous_run(client, app_ctx):
+    def run(url, seo, checks=()):
+        website = app_ctx.Website(url=url, load_time=1, ttfb=1, page_weight=1, total_weight=1, request_count=1,
+                                  seo_score=seo, lcp=seo * 10)
+        app_ctx.db.session.add(website)
+        for status in checks:
+            app_ctx.db.session.add(app_ctx.Check(category='seo', check_id=status, label=status, status=status, website=website))
+        app_ctx.db.session.commit()
+
+    assert client.get('/overview').get_json() == []
+    run(PUBLIC, 50, checks=('fail', 'fail'))  # an older run's failures are not counted
+    run('https://other.example/', 90)
+    run(PUBLIC, 60, checks=('fail', 'warn', 'pass'))
+    first, second = client.get('/overview').get_json()
+    assert (first['url'], first['runs'], first['failingChecks'], first['tracked']) == (PUBLIC, 2, 1, False)
+    assert first['latest']['seoScore'] == 60 and first['latest']['lcp'] == 600 and first['previous']['seoScore'] == 50
+    assert (second['url'], second['runs'], second['previous']) == ('https://other.example/', 1, None)
+
+
+def test_the_overview_carries_the_budget_of_a_tracked_site(client, app_ctx):
+    app_ctx.db.session.add(app_ctx.Website(url=PUBLIC, load_time=1, ttfb=1, page_weight=1, total_weight=1, request_count=1))
+    app_ctx.db.session.add(app_ctx.TrackedUrl(url=PUBLIC, frequency='daily', budget_json='{"lcp": 2000}'))
+    app_ctx.db.session.commit()
+    (site,) = client.get('/overview').get_json()
+    assert site['tracked'] is True and site['budget'] == {'lcp': 2000}
+
+
+def test_history_carries_the_measurements_the_charts_draw(client, app_ctx):
+    app_ctx.db.session.add(app_ctx.Website(url=PUBLIC, load_time=1.5, ttfb=0.3, page_weight=10, total_weight=2000,
+                                           request_count=12, lcp=1800, cls=0.02, inp=90, a11y_score=94))
+    app_ctx.db.session.commit()
+    (row,) = client.get(f'/history?url={PUBLIC}').get_json()
+    assert {k: row[k] for k in ('lcp', 'cls', 'inp', 'ttfb', 'totalWeight', 'requestCount', 'a11yScore')} == {
+        'lcp': 1800, 'cls': 0.02, 'inp': 90, 'ttfb': 0.3, 'totalWeight': 2000, 'requestCount': 12, 'a11yScore': 94}
+
+
 def test_history_links_a_run_to_its_full_report_only_while_the_report_exists(client, app_ctx):
     job = finished_job(app_ctx)
     for report_id in (job.public_id, 'pruned-long-ago', None):
