@@ -314,12 +314,16 @@ def compare_websites(summaries: list[dict[str, Any]]) -> str | None:
 
 
 def answer_question(question: str, tool_impls: dict[str, Callable[..., Any]],
-                    history: list[dict[str, Any]] | None = None) -> str | None:
+                    history: list[dict[str, Any]] | None = None, open_url: str | None = None) -> str | None:
     client = _get_client()
     if client is None:
         return "The AI agent isn't configured (no OPENAI_API_KEY set)."
 
     messages: list[Any] = [{'role': 'system', 'content': CHAT_SYSTEM_PROMPT}]
+    if open_url:
+        messages.append({'role': 'system', 'content': (
+            f'The user has the report for {open_url} open on screen. When the question names no site, '
+            'it is about this one: look up its latest analysis and answer from that.')})
     for turn in (history or []):
         if turn.get('role') in ('user', 'assistant') and turn.get('content'):
             messages.append({'role': turn['role'], 'content': turn['content']})

@@ -103,6 +103,7 @@ export function renderAnalysis(data, url, ref = {}, { moveFocus = false } = {}) 
   }
 
   resultDiv.innerHTML = '';
+  resultDiv.dataset.reportUrl = url;  // Ask AI answers about this page when a question names no other
   if (isPartial) {
     const banner = document.createElement('div');
     banner.className = 'partial-banner';

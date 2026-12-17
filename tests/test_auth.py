@@ -390,7 +390,7 @@ def test_the_ai_assistant_can_only_see_the_signed_in_accounts_analyses(two_users
     add_site(app_ctx, bob, url='https://bob-only.example', seo=22)
     seen = {}
 
-    def fake_agent(question, tools, history=None):
+    def fake_agent(question, tools, history=None, open_url=None):
         seen['recent'] = tools['list_recent_analyses']()
         seen['alice_site'] = tools['get_latest_analysis']('https://alice-only.example')
         return 'ok'

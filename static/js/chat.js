@@ -43,7 +43,7 @@ chatForm.addEventListener('submit', async function (event) {
     const response = await fetch('/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question, history: chatHistory })
+      body: JSON.stringify({ question, history: chatHistory, reportUrl: document.getElementById('result').dataset.reportUrl || '' })
     });
     const data = await response.json();
 

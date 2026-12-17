@@ -318,3 +318,16 @@ def test_recommendations_are_sent_the_ratings_and_units(use_client):
     performance = json.loads(client.calls[0]['messages'][1]['content'])['performance']
     assert performance['ratings'] == {'ttfb': 'good', 'lcp': 'poor'}
     assert performance['units']['lcp'] == 'milliseconds' and performance['units']['ttfb'] == 'seconds'
+
+
+def test_chat_tells_the_model_which_report_is_open(use_client):
+    client = use_client(FakeClient(text('ok')))
+    agent.answer_question('what should I fix first?', {}, open_url='https://x.test/')
+    system = [m['content'] for m in client.calls[0]['messages'] if m['role'] == 'system']
+    assert len(system) == 2 and 'https://x.test/' in system[1]
+
+
+def test_chat_adds_nothing_when_no_report_is_open(use_client):
+    client = use_client(FakeClient(text('ok')))
+    agent.answer_question('hi', {})
+    assert [m['role'] for m in client.calls[0]['messages']].count('system') == 1

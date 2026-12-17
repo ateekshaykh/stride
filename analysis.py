@@ -151,10 +151,16 @@ def ask():
         and isinstance(turn.get('content'), str)
     ][-20:]
 
+    # The page the user has open, so "what should I fix first?" needs no URL. Only a plain http(s) address is passed on.
+    report_url = data.get('reportUrl')
+    open_url = report_url.strip() if isinstance(report_url, str) and len(report_url) <= 2048 else ''
+    if not open_url.startswith(('http://', 'https://')) or any(c.isspace() or ord(c) < 32 for c in open_url):
+        open_url = ''
+
     answer = agent.answer_question(question, {
         'get_latest_analysis': _get_latest_analysis,
         'list_recent_analyses': _list_recent_analyses,
-    }, history=history)
+    }, history=history, open_url=open_url or None)
     return jsonify({'answer': answer})
 
 

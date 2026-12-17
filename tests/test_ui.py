@@ -113,6 +113,20 @@ def test_markdown_lists_headings_and_paragraphs(page):
                     '<ol><li>first</li><li>second</li></ol><p>plain <em>text</em></p>')
 
 
+def test_markdown_numbering_runs_on_when_bullets_or_blank_lines_split_a_list(page):
+    # The model writes "1." for every item and puts a "Fix" bullet under each one.
+    html = render(page, '1. Title\n- Fix: a\n1. Description\n- Fix: b\n1. Sitemap')
+    assert html == ('<ol><li>Title</li></ol><ul><li>Fix: a</li></ul><ol start="2"><li>Description</li></ol>'
+                    '<ul><li>Fix: b</li></ul><ol start="3"><li>Sitemap</li></ol>')
+    blank = render(page, '1. one\n\n1. two\n\n1. three')
+    assert blank == '<ol><li>one</li></ol><ol start="2"><li>two</li></ol><ol start="3"><li>three</li></ol>'
+
+
+def test_markdown_numbering_starts_again_after_a_paragraph_or_heading(page):
+    html = render(page, '1. one\n2. two\n\nSo much for that.\n\n1. again')
+    assert html.endswith('<p>So much for that.</p><ol><li>again</li></ol>')
+
+
 # ---- history chart
 
 def chart_labels(page, rows):

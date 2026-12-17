@@ -67,7 +67,7 @@ def test_ask_endpoint_wires_both_tools_to_the_agent(client, app_ctx, monkeypatch
     add_site(url='https://x.test/', seo=77)
     captured = {}
 
-    def fake_answer(question, tool_impls, history=None):
+    def fake_answer(question, tool_impls, history=None, open_url=None):
         captured['tools'] = tool_impls
         return 'ok'
 
