@@ -1,5 +1,5 @@
 {
-  "name": "website-performance-analyzer-dev",
+  "name": "stride-dev",
   "private": true,
   "type": "module",
   "description": "Development tooling only (JavaScript lint). The app itself has no JavaScript build step.",
