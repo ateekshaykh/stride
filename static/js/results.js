@@ -1,7 +1,7 @@
 import { icon } from './icons.js';
 import { escapeHtml } from './util.js';
 
-// Bright status colors; they are only ever drawn on dark "ink" surfaces.
+// Status colors are tokens (theme.css), so they follow the light and dark themes.
 function scoreRingColor(score) {
   if (score == null) return 'var(--score-none)';
   if (score >= 80) return 'var(--st-good)';
@@ -19,38 +19,51 @@ export function scoreBadge(label, score, isWinner) {
   return `<div class="score-badge${winnerClass}"><div class="score-badge-value" style="color:${color}">${escapeHtml(value)}</div><div class="score-badge-label">${labelContent}</div></div>`;
 }
 
-function buildScoreRing(label, score) {
-  const radius = 42;
-  const circumference = 2 * Math.PI * radius;
-  const pct = score == null ? 0 : Math.max(0, Math.min(100, score));
-  const offset = circumference * (1 - pct / 100);
-  const color = scoreRingColor(score);
-  const displayValue = score == null ? 'N/A' : String(score);
+const STATE_WORDS = { good: 'Good', ok: 'Needs work', poor: 'Poor' };
+const STATE_ICONS = { good: 'check-circle', ok: 'warning-circle', poor: 'x-circle' };
 
-  const wrap = document.createElement('div');
-  wrap.className = 'score-ring-wrap';
-  wrap.innerHTML = `
-    <svg viewBox="0 0 100 100" class="score-ring" role="img" aria-label="${escapeHtml(label)} score: ${escapeHtml(displayValue)}">
-      <circle cx="50" cy="50" r="${radius}" fill="none" class="ring-track" stroke-width="10" />
-      <circle cx="50" cy="50" r="${radius}" fill="none" style="stroke:${color}" stroke-width="10"
-        stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"
-        stroke-linecap="round" transform="rotate(-90 50 50)" />
-      <text x="50" y="57" text-anchor="middle" font-size="24" font-weight="700" class="ring-value">${escapeHtml(displayValue)}</text>
-    </svg>
-    <div class="score-ring-label">${escapeHtml(label)}</div>
-  `;
-  return wrap;
+function scoreState(score) {
+  if (score == null) return null;
+  return score >= 80 ? 'good' : score >= 50 ? 'ok' : 'poor';
 }
 
-function renderScoreRings(scores) {
-  const row = document.createElement('div');
-  row.className = 'score-rings';
-  row.appendChild(buildScoreRing('SEO', scores.seo));
-  row.appendChild(buildScoreRing('GEO/AEO', scores.geo));
-  row.appendChild(buildScoreRing('PageSpeed', scores.pagespeed));
-  // Shown only when the audit ran (older reports, and pages the browser could not audit, have none).
-  if (scores.a11y != null) row.appendChild(buildScoreRing('Accessibility', scores.a11y));
-  return row;
+// "Good" with its icon: the state is always said in words as well as colour.
+function statusHtml(state, noDataWord = 'Not measured') {
+  if (!state) return `<span class="status">${escapeHtml(noDataWord)}</span>`;
+  return `<span class="status status-${state}">${icon(STATE_ICONS[state], { size: 14 })}${STATE_WORDS[state]}</span>`;
+}
+
+// One measurement on a bar split into zones (poor, needs work, good), with a marker where the value sits.
+// zones: [['poor', 50], ['ok', 30], ['good', 20]] (the widths are relative). position: 0 to 100, or null for no value.
+export function meterRow({ label, note = '', value, position, zones, state, noDataWord }) {
+  const bar = zones.map(([zone, width]) => `<span class="zone-${zone}" style="flex:${width}"></span>`).join('');
+  const marker = position == null ? '' : `<span class="meter-marker" style="left:${Math.max(0, Math.min(100, position)).toFixed(1)}%"></span>`;
+  return `<div class="meter-row">
+    <div class="meter-label">${escapeHtml(label)}${note ? `<span class="meter-note">${escapeHtml(note)}</span>` : ''}</div>
+    <div class="meter-value">${escapeHtml(String(value))}</div>
+    <div class="meter" aria-hidden="true"><div class="meter-zones">${bar}</div>${marker}</div>
+    ${statusHtml(state, noDataWord)}</div>`;
+}
+
+const SCORE_ZONES = [['poor', 50], ['ok', 30], ['good', 20]];
+
+function scoreMeter(label, score, note = '') {
+  return meterRow({
+    label, note, value: score == null ? 'N/A' : score, position: score, zones: SCORE_ZONES, state: scoreState(score),
+    noDataWord: 'Not available',
+  });
+}
+
+function renderScoreMeters(scores) {
+  const group = document.createElement('div');
+  group.className = 'score-meters';
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', 'Scores');
+  // The accessibility row is shown only when the audit ran (older reports, and pages the browser could not audit, have none).
+  group.innerHTML = scoreMeter('SEO', scores.seo) + scoreMeter('GEO/AEO', scores.geo, 'AI-search readiness') +
+    scoreMeter('PageSpeed', scores.pagespeed) +
+    (scores.a11y != null ? scoreMeter('Accessibility', scores.a11y, 'Not in the overall score') : '');
+  return group;
 }
 
 // Summary card at the top of the Analyze results: URL, an overall average of
@@ -59,7 +72,6 @@ function renderScoreRings(scores) {
 export function renderResultSummary(url, scores, checkGroups) {
   const present = [scores.seo, scores.geo, scores.pagespeed].filter(s => s != null);
   const overall = present.length ? Math.round(present.reduce((a, b) => a + b, 0) / present.length) : null;
-  const verdict = overall == null ? '' : overall >= 80 ? 'Good' : overall >= 50 ? 'Needs work' : 'Poor';
 
   const counts = { fail: 0, warn: 0, pass: 0 };
   checkGroups.filter(Boolean).forEach(group => {
@@ -70,7 +82,7 @@ export function renderResultSummary(url, scores, checkGroups) {
   card.className = 'result-summary';
 
   const overallHtml = overall == null ? '' :
-    `<span class="overall-pill" style="--overall-color:${scoreRingColor(overall)}"><span class="sr-only">Overall score </span><strong>${overall}</strong><span class="sr-only"> out of 100: </span>${escapeHtml(verdict)}</span>`;
+    `<span class="overall-pill"><span class="overall-label">Overall</span><span class="sr-only"> score </span><strong>${overall}</strong><span class="sr-only"> out of 100: </span>${statusHtml(scoreState(overall))}</span>`;
   const totalChecks = counts.fail + counts.warn + counts.pass;
   const countsHtml = totalChecks === 0 ? '' : CHECK_STATUS_ORDER.map(status =>
     `<span class="count-pill count-pill-${status}">${icon(CHECK_STATUS_META[status].icon, { size: 14 })}${counts[status]} ${status === 'fail' ? 'failing' : status === 'warn' ? 'warnings' : 'passing'}</span>`
@@ -83,7 +95,7 @@ export function renderResultSummary(url, scores, checkGroups) {
     </div>
     ${countsHtml ? `<div class="result-summary-counts">${countsHtml}</div>` : ''}`;
   // With no score at all (a blocked site with only field data) the rings would be three "N/A"s.
-  if (present.length) card.appendChild(renderScoreRings(scores));
+  if (present.length) card.appendChild(renderScoreMeters(scores));
   return card;
 }
 
@@ -315,6 +327,25 @@ export function vitalStatus(kind, value) {
   if (value == null) return '';
   const [good, ok] = VITAL_THRESHOLDS[kind];
   return value <= good ? 'good' : value <= ok ? 'ok' : 'poor';
+}
+
+const VITAL_GOOD_NOTES = { lcp: 'Good up to 2.5 s', cls: 'Good up to 0.1', inp: 'Good up to 200 ms' };
+
+// A Core Web Vital on its Google thresholds: the bar runs from zero to one and a half times the "poor" line.
+// `shown` is the value as text ("1800ms"), or the words to show when there is none ("no field data").
+export function vitalMeter(kind, label, value, shown, extraNote = '') {
+  const [good, ok] = VITAL_THRESHOLDS[kind];
+  const max = ok * 1.5;
+  const note = [VITAL_GOOD_NOTES[kind], extraNote].filter(Boolean).join('. ');
+  return meterRow({
+    label, note, value: shown, position: value == null ? null : (value / max) * 100,
+    zones: [['good', good], ['ok', ok - good], ['poor', max - ok]], state: vitalStatus(kind, value) || null,
+    noDataWord: 'No data',
+  });
+}
+
+export function meterGroup(title, rows) {
+  return `<div class="stat-group"><h3 class="stat-group-title">${escapeHtml(title)}</h3><div class="meter-group">${rows.join('')}</div></div>`;
 }
 
 // Values longer than this (e.g. a long Cache-Control header) get a full-width tile.

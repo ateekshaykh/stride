@@ -51,9 +51,9 @@ def test_every_file_the_page_and_stylesheet_use_is_served(client, landing):
     for address in references(html):
         if address.startswith('/static/'):
             assert client.get(address).status_code == 200, address
-    css = client.get('/static/css/landing.css').get_data(as_text=True)
+    css = client.get('/static/css/theme.css').get_data(as_text=True)  # the fonts are declared once, for every page
     fonts = re.findall(r"url\('\.\./(fonts/[^']+)'\)", css)
-    assert len(fonts) == 4
+    assert len(fonts) == 3
     for font in fonts:
         response = client.get(f'/static/{font}')
         assert response.status_code == 200 and len(response.data) > 5000, font
@@ -62,7 +62,7 @@ def test_every_file_the_page_and_stylesheet_use_is_served(client, landing):
 
 def test_the_fonts_ship_with_their_licences():
     folder = ROOT / 'static' / 'fonts'
-    for name in ('instrument-serif', 'geist', 'geist-mono'):
+    for name in ('schibsted-grotesk', 'ibm-plex-mono'):
         licence = (folder / f'LICENSE-{name}.txt').read_text(encoding='utf-8')
         assert 'SIL Open Font License' in licence, name
 
@@ -160,7 +160,7 @@ def test_the_page_describes_the_accessibility_audit_budgets_competitors_and_dige
     for phrase in ('Accessibility audit', 'axe-core', 'Performance budgets', 'Watch your competitors',
                    'A digest of what moved', 'accessibility and AI-search'):
         assert phrase in html, phrase
-    assert html.count('class="score-card"') == 4 and '>Accessibility</div>' in html  # the demo has the fourth ring too
+    assert html.count('class="score-card"') == 4 and '<span>Accessibility</span>' in html  # the demo has the fourth meter too
 
 
 def test_the_page_says_an_accessibility_score_is_not_proof(landing):

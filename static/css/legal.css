@@ -1,0 +1,17 @@
+/* Privacy policy and terms. Colours, fonts and the dark theme come from theme.css. */
+
+* { box-sizing: border-box; }
+
+body { margin: 0; padding: 24px 16px 64px; font-size: 16px; line-height: 1.65; }
+main { max-width: 720px; margin: 0 auto; }
+.legal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
+.legal-top .theme-toggle { width: auto; }
+.back { font-size: 14px; font-weight: 600; }
+h1 { margin: 0 0 4px; font-size: 34px; line-height: 1.15; font-weight: 800; letter-spacing: -0.025em; }
+.updated { margin: 0 0 32px; color: var(--text-muted); font-size: 14px; }
+h2 { margin: 36px 0 8px; font-size: 20px; line-height: 1.3; }
+p, li { color: var(--text-muted); }
+ul { padding-left: 22px; }
+li { margin: 4px 0; }
+nav.other { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 14px; }
+nav.other a { margin-right: 16px; font-weight: 600; }

@@ -318,7 +318,7 @@ def list_brands():
 
 def _site_facts(url):
     """What the page says about itself, for drafting questions."""
-    response = requests.get(url, timeout=15, headers={'User-Agent': 'Mozilla/5.0 (compatible; WebsitePerformanceAnalyzer/1.0)'})
+    response = requests.get(url, timeout=15, headers={'User-Agent': 'Mozilla/5.0 (compatible; Stride/1.0)'})
     response.raise_for_status()
     soup = BeautifulSoup(response.content[:600_000], 'html.parser')
     meta = soup.find('meta', attrs={'name': 'description'})

@@ -156,3 +156,10 @@ compareForm.addEventListener('submit', async function (event) {
     setFormBusy(compareForm, false);
   }
 });
+
+// The example buttons on the empty Compare page fill the field and leave the person to press Compare.
+document.querySelectorAll('[data-compare-fill]').forEach(button => button.addEventListener('click', () => {
+  const field = document.getElementById('compareUrls');
+  field.value = button.dataset.compareFill;
+  field.focus();
+}));

@@ -603,7 +603,7 @@ def test_the_landing_page_offers_sign_up_only_when_it_works(client, app_ctx, mon
 def test_signed_in_people_get_the_analyzer_at_the_home_address(locked):
     assert locked.post('/login', data={'email': 'alice@example.com', 'password': PASSWORD}).status_code == 302
     page = locked.get('/')
-    assert b'id="myForm"' in page.data and b'<h1>Website Performance Analyzer' not in page.data.replace(b'<h1><svg', b'')
+    assert b'id="myForm"' in page.data and b'<h1>Stride' not in page.data.replace(b'<h1><svg', b'')
 
 
 def test_open_single_user_mode_still_opens_straight_into_the_analyzer(client):

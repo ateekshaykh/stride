@@ -1,0 +1,107 @@
+/* Sign-in, account and security pages. Colours, fonts and the dark theme come from theme.css. */
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+main {
+  width: 100%;
+  max-width: 400px;
+  padding: 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.auth-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.auth-top .theme-toggle { width: auto; }
+
+h1 { margin: 0 0 4px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+p { margin: 0 0 16px; font-size: 14px; color: var(--text-muted); }
+label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+
+input[type=password], input[type=email], input[type=url], input[type=text], select {
+  margin-bottom: 14px;
+  width: 100%;
+  min-height: 44px;
+}
+
+button {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 14px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--on-fill);
+  background: var(--primary-fill);
+  border: 1px solid var(--primary-fill);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+button:hover { background: var(--primary-fill-hover); }
+button:focus-visible, a.button:focus-visible { outline: 2px solid var(--primary-strong); outline-offset: 2px; }
+
+.error, .notice {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: 8px;
+}
+
+.error { color: var(--fail); background: var(--zone-poor); border-left-color: var(--fail); }
+.notice { border-left-color: var(--text); }
+
+.secondary, button.secondary:hover {
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border-strong);
+}
+
+button.secondary:hover { background: var(--tint); }
+
+a.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 8px;
+}
+
+a.button.secondary:hover { background: var(--tint); }
+
+button.danger { color: #fff; background: #b91c1c; border-color: #b91c1c; }
+button.danger:hover { background: #991b1b; border-color: #991b1b; }
+
+h2 { margin: 28px 0 8px; padding-top: 20px; font-size: 16px; border-top: 1px solid var(--border); }
+h3 { margin: 20px 0 8px; font-size: 14px; }
+
+ul.sessions, ul.codes { margin: 0 0 14px; padding: 0; list-style: none; }
+ul.sessions li { margin-bottom: 10px; padding: 10px 12px; font-size: 14px; border: 1px solid var(--border); border-radius: 8px; }
+ul.sessions .meta { margin: 2px 0 0; font-size: 13px; color: var(--text-muted); }
+ul.sessions button { margin-top: 10px; }
+
+.badge { margin-left: 6px; padding: 2px 8px; font-size: 12px; font-weight: 600; color: var(--text); border: 1px solid var(--border-strong); border-radius: 999px; }
+
+.key, ul.codes li { font-family: var(--mono); color: var(--text); }
+.key { padding: 10px 12px; font-size: 15px; letter-spacing: 0.06em; overflow-wrap: break-word; background: var(--sunk); border: 1px solid var(--border); border-radius: 8px; }
+ul.codes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+ul.codes li { padding: 8px 10px; font-size: 14px; text-align: center; background: var(--sunk); border: 1px solid var(--border); border-radius: 8px; }
+
+label.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; color: var(--text-muted); }
+label.check input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; }
+
+.links { margin: 16px 0 0; font-size: 14px; }
+.links a { font-weight: 600; }

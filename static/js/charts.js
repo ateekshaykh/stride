@@ -35,7 +35,7 @@ export function renderHistoryChart(rows, { width = 360 } = {}) {
   const gridLines = [0, 25, 50, 75, 100].map(value => {
     const y = yFor(value);
     return `<line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" class="chart-grid-line" stroke-width="1" />` +
-      `<text x="${padding.left - 6}" y="${y + 3}" font-size="11" class="chart-axis-text" text-anchor="end">${value}</text>`;
+      `<text x="${padding.left - 6}" y="${y + 3}" font-size="12" class="chart-axis-text" text-anchor="end">${value}</text>`;
   }).join('');
 
   const maxLabels = 5;
@@ -56,7 +56,7 @@ export function renderHistoryChart(rows, { width = 360 } = {}) {
     lastLabelText = label;
     const anchor = n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle';
     const x = n === 1 ? xFor(i) : i === 0 ? padding.left : i === n - 1 ? width - padding.right : xFor(i);
-    return `<text x="${x.toFixed(1)}" y="${height - padding.bottom + 16}" font-size="11" class="chart-axis-text" text-anchor="${anchor}">${escapeHtml(label)}</text>`;
+    return `<text x="${x.toFixed(1)}" y="${height - padding.bottom + 16}" font-size="12" class="chart-axis-text" text-anchor="${anchor}">${escapeHtml(label)}</text>`;
   }).join('');
 
   const seriesSvg = HISTORY_CHART_SERIES.map(series => {
@@ -125,11 +125,11 @@ export function p75(values) {
 
 // One measurement over time, with a dashed line for the target when there is one. Zero-based, so a small
 // wobble does not look like a cliff.
-export function renderMetricChart(rows, { key, label, show, target = null, targetName = 'target' }) {
+// width is in the drawing's own units, as for the history chart: pass the space it will fill.
+export function renderMetricChart(rows, { key, label, show, target = null, targetName = 'target', width = 420 }) {
   const values = rows.map(row => row[key]);
   const known = values.filter(v => v != null);
   if (!known.length) return '';
-  const width = 420;
   const height = 130;
   const left = 62;
   const top = 10;
@@ -140,21 +140,21 @@ export function renderMetricChart(rows, { key, label, show, target = null, targe
 
   const grid = [0, max / 2, max].map(v =>
     `<line x1="${left}" y1="${yFor(v)}" x2="${width}" y2="${yFor(v)}" class="chart-grid-line" />` +
-    `<text x="${left - 6}" y="${yFor(v) + 4}" font-size="11" class="chart-axis-text" text-anchor="end">${escapeHtml(show(v))}</text>`).join('');
+    `<text x="${left - 6}" y="${yFor(v) + 4}" font-size="12" class="chart-axis-text" text-anchor="end">${escapeHtml(show(v))}</text>`).join('');
   const targetLine = target == null ? '' :
     `<line x1="${left}" y1="${yFor(target)}" x2="${width}" y2="${yFor(target)}" class="chart-target" />`;
   const dots = values.map((v, i) => (v == null ? '' :
-    `<circle cx="${xFor(i).toFixed(1)}" cy="${yFor(v).toFixed(1)}" r="3.5" style="fill:${target != null && v > target ? 'var(--fail)' : 'var(--series-seo)'}">` +
+    `<circle cx="${xFor(i).toFixed(1)}" cy="${yFor(v).toFixed(1)}" r="3.5" style="fill:${target != null && v > target ? 'var(--fail)' : 'var(--chart-main)'}">` +
     `<title>${escapeHtml(`${show(v)} (${formatDate(rows[i].analyzedAt) || 'unknown date'})`)}</title></circle>`)).join('');
   const first = shortDate(rows[0].analyzedAt);
   const last = shortDate(rows[rows.length - 1].analyzedAt);
-  const dates = `<text x="${left}" y="${height - 6}" font-size="11" class="chart-axis-text">${escapeHtml(first)}</text>` +
-    (rows.length > 1 && last !== first ? `<text x="${width}" y="${height - 6}" font-size="11" class="chart-axis-text" text-anchor="end">${escapeHtml(last)}</text>` : '');
+  const dates = `<text x="${left}" y="${height - 6}" font-size="12" class="chart-axis-text">${escapeHtml(first)}</text>` +
+    (rows.length > 1 && last !== first ? `<text x="${width}" y="${height - 6}" font-size="12" class="chart-axis-text" text-anchor="end">${escapeHtml(last)}</text>` : '');
 
   const latest = known[known.length - 1];
   const note = `typical (p75) ${show(p75(values))}` + (target == null ? '' : ` · ${targetName} ${show(target)}`);
   const summary = `${label} over ${known.length} ${known.length === 1 ? 'run' : 'runs'}: latest ${show(latest)}, ${note}.`;
   return `<figure class="metric-chart"><figcaption>${escapeHtml(label)}<span>${escapeHtml(note)}</span></figcaption>` +
     `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(summary)}">${grid}${targetLine}` +
-    `<path d="${linePath(values, xFor, yFor)}" fill="none" stroke-width="2" style="stroke:var(--series-seo)" />${dots}${dates}</svg></figure>`;
+    `<path d="${linePath(values, xFor, yFor)}" fill="none" stroke-width="2" style="stroke:var(--chart-main)" />${dots}${dates}</svg></figure>`;
 }

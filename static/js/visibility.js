@@ -273,6 +273,7 @@ async function load(attempt = 0) {
   try {
     const data = await send('/visibility', 'GET');
     section.hidden = !data.enabled;
+    document.getElementById('tab-visibility').hidden = !data.enabled;  // the feature is off: no tab for it
     if (!data.enabled) return;
     limits = data;
     list.textContent = '';

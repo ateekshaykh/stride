@@ -207,10 +207,17 @@ def test_polling_keeps_going_while_the_stage_keeps_changing(page):
 
 # ---- compare
 
+def choose_tab(page, name):
+    """Open a section; on a narrow screen the sections are in a menu that has to be opened first."""
+    if page.is_visible('.nav-toggle') and not page.is_visible(f'#tab-{name}'):
+        page.click('.nav-toggle')
+    page.click(f'#tab-{name}')
+
+
 def run_compare(page, results, summary=None):
     stub_json(page, '**/compare', {'jobId': 2, 'status': 'queued'}, 202)
     stub_json(page, '**/jobs/2', {'jobId': 2, 'status': 'done', 'result': {'results': results, 'summary': summary}})
-    page.click('#tab-compare')
+    choose_tab(page, 'compare')
     page.fill('#compareUrls', 'https://a.example, https://b.example')
     page.click('#compareForm button[type=submit]')
     page.wait_for_selector('#compareResult .compare-grid')
@@ -249,8 +256,11 @@ def test_compare_escapes_hostile_urls(page):
 def test_tabs_support_arrow_key_navigation(page):
     page.focus('#tab-analyze')
     page.keyboard.press('ArrowRight')
-    page.wait_for_selector('#tab-ask[aria-selected=true]')  # the tab switches on the hashchange event
-    assert page.is_visible('#panel-ask') and not page.is_visible('#panel-analyze')
+    page.wait_for_selector('#tab-dashboard[aria-selected=true]')  # the tab switches on the hashchange event
+    assert page.is_visible('#panel-dashboard') and not page.is_visible('#panel-analyze')
+    page.keyboard.press('End')
+    page.wait_for_selector('#tab-ask[aria-selected=true]')
+    assert page.is_visible('#panel-ask') and not page.is_visible('#panel-dashboard')
 
 
 # ---- accessibility (axe-core: WCAG 2.x A/AA)
@@ -262,7 +272,7 @@ def violations(page):
             for v in results.response['violations']]
 
 
-@pytest.mark.parametrize('tab', ['analyze', 'ask', 'compare', 'dashboard'])
+@pytest.mark.parametrize('tab', ['analyze', 'ask', 'compare', 'dashboard', 'visibility'])
 def test_each_tab_has_no_axe_violations(page, tab):
     page.click(f'#tab-{tab}')
     assert violations(page) == []
@@ -280,7 +290,7 @@ def test_compare_results_have_no_axe_violations(page):
 
 
 def test_dark_mode_has_no_axe_violations(page):
-    page.emulate_media(color_scheme='dark')
+    page.click('[data-theme-toggle]')
     run_analysis(page)
     assert violations(page) == []
 
@@ -435,15 +445,15 @@ def test_narrow_toolbar_wraps(narrow):
 
 
 def test_narrow_dashboard_does_not_scroll_sideways(narrow):
-    narrow.click('#tab-dashboard')
+    choose_tab(narrow, 'dashboard')
     assert not has_horizontal_scroll(narrow)
 
 
 def test_narrow_compare_badge_labels_stay_on_one_line(narrow):
     run_compare(narrow, [entry('https://a.example', 90, 40), entry('https://b.example', 70, 80)])
     heights = narrow.evaluate("""() => [...document.querySelectorAll('.compare-card .score-badge-label')]
-        .map(el => el.getClientRects()[0].height)""")
-    assert max(heights) < 16  # a wrapped label would be two lines tall
+        .map(el => el.getClientRects().length * el.getClientRects()[0].height / parseFloat(getComputedStyle(el).fontSize))""")
+    assert max(heights) < 1.6  # a wrapped label would be two lines (more than twice its font size) tall
 
 
 def open_overview(page, rows, **site):
@@ -496,15 +506,20 @@ def test_the_overview_of_a_new_account_points_at_analyze(page):
     page.wait_for_selector('#param', state='visible')  # the tab switches on hashchange, just after the click
 
 
-def test_the_sections_are_a_sidebar_on_a_wide_screen_and_a_row_on_a_narrow_one(page):
+def test_the_sections_are_a_sidebar_on_a_wide_screen_and_a_menu_on_a_narrow_one(page):
     page.set_viewport_size({'width': 1280, 'height': 800})
-    page.wait_for_selector('.tabs[aria-orientation="vertical"]')  # told by a media-query event, just after the resize
     first, second = (page.locator(f'#tab-{name}').bounding_box() for name in ('analyze', 'ask'))
-    assert second['y'] > first['y'] and first['x'] == second['x']
+    assert second['y'] > first['y'] and first['x'] == second['x'] and not page.is_visible('.nav-toggle')
     page.set_viewport_size({'width': 700, 'height': 800})
-    page.wait_for_selector('.tabs[aria-orientation="horizontal"]')
-    first, second = (page.locator(f'#tab-{name}').bounding_box() for name in ('analyze', 'ask'))
-    assert second['x'] > first['x'] and second['y'] == first['y']
+    assert page.is_visible('.nav-toggle') and not page.is_visible('#tab-ask')
+    page.click('.nav-toggle')
+    assert page.get_attribute('.nav-toggle', 'aria-expanded') == 'true' and page.is_visible('[data-theme-toggle]')
+    page.keyboard.press('Escape')
+    assert not page.is_visible('#tab-ask') and page.get_attribute('.nav-toggle', 'aria-expanded') == 'false'
+    page.click('.nav-toggle')
+    page.click('#tab-ask')
+    page.wait_for_selector('#panel-ask', state='visible')
+    assert not page.is_visible('#tab-ask')  # choosing a section closes the menu
 
 
 def test_one_run_shows_figures_against_targets_and_offers_a_second(page):
@@ -599,8 +614,8 @@ def test_login_page_has_no_axe_violations(page, locked_server):
 
 
 def test_login_page_has_no_axe_violations_in_dark_mode(page, locked_server):
-    page.emulate_media(color_scheme='dark')
     page.goto(f'{locked_server}/login')
+    page.click('[data-theme-toggle]')
     assert violations(page) == []
 
 
@@ -647,7 +662,7 @@ def test_account_page_changes_the_password_and_has_no_axe_violations(page, locke
     page.click(f'text={EMAIL}')
     page.wait_for_selector('#current')
     assert violations(page) == []
-    page.emulate_media(color_scheme='dark')
+    page.click('[data-theme-toggle]')
     assert violations(page) == []
     page.fill('#current', PASSWORD)
     page.fill('#new', 'a much longer passphrase')
@@ -713,7 +728,8 @@ def test_results_read_sensibly_to_a_screen_reader(page):
     assert 'Overall score' in snapshot and 'out of 100' in snapshot
     assert 'Needs attention 1 check' in snapshot
     assert 'Priority 1' in snapshot
-    assert 'img "SEO score: 82"' in snapshot
+    assert 'group "Scores"' in snapshot and 'SEO' in snapshot and '82' in snapshot  # each score is a row of words and numbers
+    assert 'Good' in snapshot
 
 
 def test_compare_has_headings_and_says_which_score_is_highest(page):
@@ -790,9 +806,11 @@ def pdf_text(page):
 
 @pytest.mark.parametrize('scheme', ['light', 'dark'])
 def test_printed_results_are_readable_whatever_the_screen_theme(page, scheme):
-    """Browsers print without backgrounds, so the dark screen design must switch to dark-on-white."""
+    """Browsers print without backgrounds, so the dark theme must switch to dark-on-white."""
     run_analysis(page, BIG_REPORT)
-    page.emulate_media(media='print', color_scheme=scheme)
+    if scheme == 'dark':
+        page.click('[data-theme-toggle]')
+    page.emulate_media(media='print')
     assert violations(page) == []  # includes colour contrast of every visible piece of text
 
 
@@ -823,7 +841,7 @@ def test_the_pdf_contains_the_whole_report_and_none_of_the_controls(page):
     run_analysis(page, BIG_REPORT)
     reader, text = pdf_text(page)
     for expected in ('https://example.com', 'Needs work', 'Needs attention', 'SEO fail 0', 'SEO pass 7',
-                     'GEO pass 5', 'Issue number 6', 'Time to first byte'.upper(), 'Printed '):
+                     'GEO pass 5', 'Issue number 6', 'Time to first byte', 'Printed '):
         assert expected in text, expected
     for control in ('Copy link', 'Download JSON', 'Save as PDF', 'Sign out', 'Classic SEO checks', 'Ask AI'):
         assert control not in text, control
@@ -987,19 +1005,48 @@ def test_deleting_the_account_through_the_form_signs_out_and_says_so(page, locke
 
 # ---- dark only
 
+def background_sum(page):
+    return page.evaluate(r"getComputedStyle(document.body).backgroundColor.match(/\d+/g).slice(0, 3).map(Number).reduce((a, b) => a + b)")
+
+
 @pytest.mark.parametrize('path', ['/', '/login'])
-def test_pages_stay_dark_when_the_system_prefers_light(page, base_url, app_ctx, path):
-    """There is no light theme on screen (only for print), so a light system setting must not change the pages."""
+def test_pages_are_light_by_default_and_ignore_a_dark_system_setting(page, base_url, app_ctx, path):
+    """Ink on white is the default. Midnight slate is something you switch on, not something the system setting decides."""
     app_ctx.create_user(EMAIL, PASSWORD)
-    page.emulate_media(color_scheme='light')
+    page.emulate_media(color_scheme='dark')
     page.goto(base_url + path)
     page.wait_for_load_state()
-    red, green, blue = page.evaluate(
-        r"getComputedStyle(document.body).backgroundColor.match(/\d+/g).slice(0, 3).map(Number)")
-    assert red + green + blue < 150, f'{path} has a light background: rgb({red}, {green}, {blue})'
-    assert page.evaluate("getComputedStyle(document.documentElement).colorScheme") == 'dark'
+    assert background_sum(page) > 700, f'{path} is not light by default'
+    assert page.evaluate("document.documentElement.dataset.theme") is None
     assert violations(page) == []
 
+
+@pytest.mark.parametrize('path', ['/', '/login', '/privacy'])
+def test_the_dark_theme_is_a_switch_that_is_remembered_and_passes_axe(page, base_url, app_ctx, path):
+    app_ctx.create_user(EMAIL, PASSWORD)
+    page.goto(base_url + path)
+    toggle = page.locator('[data-theme-toggle]').first
+    assert toggle.get_attribute('aria-checked') == 'false'
+    toggle.click()
+    assert toggle.get_attribute('aria-checked') == 'true' and background_sum(page) < 150
+    assert page.evaluate("localStorage.getItem('wpa.theme')") == 'dark'
+    assert violations(page) == []
+    page.reload()
+    assert page.evaluate("document.documentElement.dataset.theme") == 'dark' and background_sum(page) < 150
+    page.locator('[data-theme-toggle]').first.click()
+    assert background_sum(page) > 700 and page.evaluate("document.documentElement.dataset.theme") is None
+
+
+def test_a_report_has_no_axe_violations_in_the_dark_theme(page):
+    page.click('[data-theme-toggle]')
+    run_analysis(page, A11Y_RESULT)
+    assert violations(page) == []
+
+
+def test_printing_is_always_light_even_in_the_dark_theme(page):
+    page.click('[data-theme-toggle]')
+    page.emulate_media(media='print')
+    assert background_sum(page) > 700
 
 
 # ---- devices and two-factor sign-in
@@ -1108,10 +1155,10 @@ def test_landing_demo_plays_through_to_the_finished_report(page, locked_server):
     wait_demo(page, 'done')
     page.wait_for_function("() => document.querySelector('.score-card b').textContent === '82'")
     assert page.is_visible('.results .check') and not page.is_visible('.stage')
-    page.wait_for_timeout(1500)  # the ring's stroke finishes animating
-    offset = page.evaluate(
-        r"parseFloat(getComputedStyle(document.querySelector('.ring .value')).strokeDashoffset.match(/[\d.]+/)[0])")
-    assert abs(offset - 18) < 1  # 100 - 82: the ring is filled to the score
+    page.wait_for_timeout(1500)  # the marker finishes sliding
+    where = page.evaluate("""() => { const bar = document.querySelector('.score-card .meter-bar'); const marker = bar.querySelector('i');
+        return (marker.getBoundingClientRect().left + 2 - bar.getBoundingClientRect().left) / bar.getBoundingClientRect().width * 100; }""")
+    assert abs(where - 82) < 2  # the marker sits at the score
 
 
 def test_landing_demo_has_no_axe_violations_while_it_runs_and_once_finished(page, locked_server):
@@ -1155,27 +1202,22 @@ def test_landing_shows_the_finished_report_at_once_when_motion_is_reduced(browse
     context.close()
 
 
-def test_landing_uses_the_serif_and_sans_fonts_it_ships(page, locked_server):
+def test_landing_uses_the_sans_and_mono_fonts_it_ships(page, locked_server):
     page.goto(locked_server)
-    page.wait_for_function("() => document.fonts.check('1em \"Instrument Serif\"') && document.fonts.check('1em Geist')")
-    assert page.evaluate("document.fonts.check('italic 1em \"Instrument Serif\"')")
+    page.wait_for_function("() => document.fonts.check('1em \"Schibsted Grotesk\"') && document.fonts.check('1em \"IBM Plex Mono\"')")
     heading = page.evaluate("getComputedStyle(document.querySelector('h1')).fontFamily")
     body = page.evaluate("getComputedStyle(document.body).fontFamily")
-    assert heading.startswith('"Instrument Serif"') and body.startswith('Geist')
+    code = page.evaluate("getComputedStyle(document.querySelector('pre.code')).fontFamily")
+    assert heading.startswith('"Schibsted Grotesk"') and body.startswith('"Schibsted Grotesk"') and code.startswith('"IBM Plex Mono"')
 
 
-def test_landing_uses_the_serif_only_for_the_hero_and_the_closing_headline(page, locked_server):
-    """The page opens and closes in the serif; section headings, card titles, step titles and the FAQ are bold Geist."""
+def test_landing_headings_are_bold_sans(page, locked_server):
     page.goto(locked_server)
-    serif = page.evaluate("""() => [...document.querySelectorAll('header *, main *, footer *')]
-        .filter(el => getComputedStyle(el).fontFamily.startsWith('"Instrument Serif"'))
-        .map(el => el.closest('h1') ? 'h1' : el.closest('.final h2') ? 'closing h2' : el.tagName + '.' + el.className)""")
-    assert set(serif) == {'h1', 'closing h2'}, set(serif)
-    for selector in ('#features-title', '.cell h3', '.step h3', '.faq summary'):
+    for selector in ('h1', '#features-title', '.cell h3', '.step h3', '.faq summary', '.final h2'):
         style = page.evaluate(
             "selector => { const s = getComputedStyle(document.querySelector(selector)); return [s.fontFamily, s.fontWeight]; }",
             selector)
-        assert style[0].startswith('Geist') and int(style[1]) >= 600, (selector, style)
+        assert style[0].startswith('"Schibsted Grotesk"') and int(style[1]) >= 700, (selector, style)
 
 
 def test_landing_faq_opens_and_closes(page, locked_server):
@@ -1442,7 +1484,7 @@ def vis_payload(brands, **changes):
 def open_visibility(page, payload):
     stub_json(page, '**/visibility', payload)
     page.reload()
-    page.click('#tab-dashboard')
+    page.click('#tab-visibility')
     page.wait_for_selector('#visibilitySetup, #visibilityList .vis-card', state='attached')
     page.wait_for_selector('#visibilityList >> text=/Acme|No brand tracked yet|OpenAI API key/')
 
@@ -1526,6 +1568,7 @@ def test_without_a_key_the_section_says_so_and_disables_what_needs_it(page):
 def test_the_section_is_hidden_when_the_feature_is_off(page):
     stub_json(page, '**/visibility', vis_payload([], enabled=False))
     page.reload()
+    page.wait_for_selector('#tab-visibility', state='hidden')  # no tab for a feature that is off
     page.click('#tab-dashboard')
     page.wait_for_selector('#visibilitySection', state='hidden')
 
@@ -1551,13 +1594,13 @@ def overall_score(page):
 
 def test_the_results_show_an_accessibility_ring_and_section_with_the_caveat(page):
     run_analysis(page, A11Y_RESULT)
-    assert 'Accessibility' in page.inner_text('.score-rings') and '44' in page.inner_text('.score-rings')
+    assert 'Accessibility' in page.inner_text('.score-meters') and '44' in page.inner_text('.score-meters')
     section = page.locator('.seo-section', has_text='Accessibility checks')
     assert section.count() == 1
     text = section.inner_text()
     assert 'Images must have alternative text' in text and 'Impact: critical' in text
     assert 'not proof that the page is accessible' in text and 'keyboard and screen-reader testing' in text
-    assert page.locator('.score-ring-wrap').count() == 4          # SEO, GEO, PageSpeed (n/a here) and Accessibility
+    assert page.locator('.score-meters .meter-row').count() == 4  # SEO, GEO, PageSpeed (n/a here) and Accessibility
 
 
 def test_the_accessibility_score_does_not_change_the_headline_number(page):
@@ -1567,9 +1610,9 @@ def test_the_accessibility_score_does_not_change_the_headline_number(page):
     assert overall_score(page) == without
 
 
-def test_a_result_without_the_audit_shows_no_accessibility_ring_or_section(page):
+def test_a_result_without_the_audit_shows_no_accessibility_meter_or_section(page):
     run_analysis(page, FULL_RESULT)
-    assert page.locator('.score-ring-wrap').count() == 3
+    assert page.locator('.score-meters .meter-row').count() == 3
     assert 'Accessibility' not in page.inner_text('#result')
 
 
@@ -1736,7 +1779,7 @@ def test_a_comparison_without_its_ai_text_says_why(page):
     stub_json(page, '**/compare', {'jobId': 3, 'status': 'queued'}, 202)
     stub_json(page, '**/jobs/3', {'jobId': 3, 'status': 'done', 'result': {
         'results': [site, {**site, 'url': 'https://b.example'}], 'summary': None, 'summaryStatus': 'unavailable'}})
-    page.click('#tab-compare')
+    choose_tab(page, 'compare')
     page.fill('#compareUrls', 'https://a.example, https://b.example')
     page.click('#compareForm button[type=submit]')
     page.wait_for_selector('text=no written comparison')

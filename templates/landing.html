@@ -3,16 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#000000">
-  <title>Website Performance Analyzer: speed, SEO and AI-search readiness</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff">
+  <title>Stride: speed, SEO and AI-search readiness</title>
   <meta name="description" content="Audit any web page for performance, Core Web Vitals, SEO, accessibility and AI-search (GEO/AEO) readiness{% if ai %}, and get a prioritized list of fixes{% endif %}. Compare sites, set performance budgets, watch competitors, track pages on a schedule and get alerted and sent a digest when something slips.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Website Performance Analyzer">
+  <meta property="og:title" content="Stride">
   <meta property="og:description" content="Performance, Core Web Vitals, SEO, accessibility and AI-search readiness for any web page{% if ai %}, with prioritized fixes{% endif %}.">
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', filename='fonts/instrument-serif-latin-400-normal.woff2') }}">
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', filename='fonts/geist-latin-wght-normal.woff2') }}">
+  <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', filename='fonts/schibsted-grotesk-latin-wght-normal.woff2') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}">
   <script src="{{ url_for('static', filename='js/landing-boot.js') }}"></script>
 </head>
@@ -21,12 +22,13 @@
 
   <header class="site-header">
     <div class="wrap bar">
-      <a class="brand" href="/"><img src="{{ url_for('static', filename='favicon.svg') }}" alt="" width="28" height="28"><span class="brand-name">Website Performance Analyzer</span></a>
+      <a class="brand" href="/"><img src="{{ url_for('static', filename='favicon.svg') }}" alt="" width="28" height="28"><span class="brand-name">Stride</span></a>
       <nav class="site-nav" aria-label="Main">
         <a href="#features">Features</a>
         <a href="#how">How it works</a>
         <a href="#faq">FAQ</a>
         <a class="nav-cta" href="/login">Sign in</a>
+        <button type="button" class="theme-toggle" role="switch" aria-checked="false" data-theme-toggle><span>Dark mode</span><span class="theme-toggle-track" aria-hidden="true"></span></button>
       </nav>
     </div>
   </header>
@@ -34,12 +36,9 @@
   <main id="main">
     <!-- ================= hero ================= -->
     <div class="hero">
-      <div class="aurora" aria-hidden="true"></div>
-      <div class="grid-bg" aria-hidden="true"></div>
-
       <div class="wrap hero-inner">
         <a class="pill" href="#features"><span class="dot" aria-hidden="true"></span>20 checks for speed, SEO and AI search<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-        <h1>Know how your website performs, ranks and <em>shows up in AI search</em></h1>
+        <h1>Find what holds your page back. Copy the fix.</h1>
         <p class="lead">Enter a URL. In a minute or two you get Core Web Vitals, a PageSpeed score, SEO, accessibility and AI-search checks{% if ai %}, and a prioritized list of what to fix first{% else %}, each with the detail behind it{% endif %}.</p>
         <div class="cta-row">
           {% if signup %}
@@ -69,7 +68,7 @@
             <span class="tag">Sample data, not a real site</span>
           </div>
           <div class="demo-body">
-            <div class="demo-tabs" aria-hidden="true"><span class="on">Analyze</span>{% if ai %}<span>Ask AI</span>{% endif %}<span>Compare</span><span>Dashboard</span></div>
+            <div class="demo-tabs" aria-hidden="true"><span class="on">Analyze</span><span>Dashboard</span><span>Compare</span>{% if ai %}<span>AI visibility</span><span>Ask AI</span>{% endif %}</div>
             <div aria-hidden="true">
               <div class="fake-label">Enter a URL to analyze</div>
               <div class="fake-field">
@@ -83,10 +82,10 @@
               <div class="panel">
                 <h3>Scores</h3>
                 <div class="scores" role="list">
-                  <div class="score-card" role="listitem"><div class="ring" style="--v: 82; --c: var(--good)"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="15.915" /><circle class="value" cx="18" cy="18" r="15.915" pathLength="100" /></svg><b data-count="82">82</b></div>SEO</div>
-                  <div class="score-card" role="listitem"><div class="ring" style="--v: 64; --c: var(--ok)"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="15.915" /><circle class="value" cx="18" cy="18" r="15.915" pathLength="100" /></svg><b data-count="64">64</b></div>AI search</div>
-                  <div class="score-card" role="listitem"><div class="ring" style="--v: 91; --c: var(--good)"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="15.915" /><circle class="value" cx="18" cy="18" r="15.915" pathLength="100" /></svg><b data-count="91">91</b></div>PageSpeed</div>
-                  <div class="score-card" role="listitem"><div class="ring" style="--v: 94; --c: var(--good)"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="15.915" /><circle class="value" cx="18" cy="18" r="15.915" pathLength="100" /></svg><b data-count="94">94</b></div>Accessibility</div>
+                  <div class="score-card" role="listitem"><span>SEO</span><b data-count="82">82</b><span class="meter-bar" style="--v: 82" aria-hidden="true"><i></i></span></div>
+                  <div class="score-card" role="listitem"><span>AI search</span><b data-count="64">64</b><span class="meter-bar" style="--v: 64" aria-hidden="true"><i></i></span></div>
+                  <div class="score-card" role="listitem"><span>PageSpeed</span><b data-count="91">91</b><span class="meter-bar" style="--v: 91" aria-hidden="true"><i></i></span></div>
+                  <div class="score-card" role="listitem"><span>Accessibility</span><b data-count="94">94</b><span class="meter-bar" style="--v: 94" aria-hidden="true"><i></i></span></div>
                 </div>
                 <div class="vitals" role="list">
                   <div class="vital" role="listitem"><small>LCP</small><strong><span data-count="1.8" data-decimals="1">1.8</span> s</strong><em>Good</em><div class="bar"><i style="--w: 45%"></i></div></div>
@@ -150,7 +149,7 @@
             <h3>Google PageSpeed score</h3>
             <p>Adds Google's PageSpeed Insights score, plus real-user field data wherever Google has it for the page.</p>
             <div class="visual big-ring">
-              <div class="ring" style="--v: 91; --c: var(--good)"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="15.915" /><circle class="value" cx="18" cy="18" r="15.915" pathLength="100" /></svg><b>91</b></div>
+              <div class="ring" aria-label="Example score: 91 out of 100">91</div>
             </div>
           </article>
 
@@ -225,8 +224,8 @@
             <p>Two to four sites side by side{% if ai %}, with a short written summary of who is ahead and what the rest should fix{% endif %}.</p>
             <div class="visual bars" aria-label="Example SEO scores">
               <div class="bar-row"><span>Site A</span><span class="track"><i style="--w: 82%"></i></span><b>82</b></div>
-              <div class="bar-row"><span>Site B</span><span class="track"><i style="--w: 74%; --fill: linear-gradient(90deg, #2dd4bf, #5eead4)"></i></span><b>74</b></div>
-              <div class="bar-row"><span>Site C</span><span class="track"><i style="--w: 58%; --fill: linear-gradient(90deg, #f472b6, #fb9ccb)"></i></span><b>58</b></div>
+              <div class="bar-row"><span>Site B</span><span class="track"><i style="--w: 74%"></i></span><b>74</b></div>
+              <div class="bar-row"><span>Site C</span><span class="track"><i style="--w: 58%"></i></span><b>58</b></div>
             </div>
             {% if ai %}<p class="summary"><b>Site A leads</b> on SEO and AI-search readiness. Site C should start with crawler access and structured data.</p>{% endif %}
             <span class="tag-note">Example comparison.</span>
@@ -251,10 +250,6 @@
             <p>Re-check URLs daily or weekly and keep each one's score history. A webhook alert goes out when a score drops or a check regresses from pass.</p>
             <div class="visual split">
               <svg class="history" viewBox="0 0 360 150" role="img" aria-label="Example SEO score history for ten runs, dipping from 84 to 76 on the seventh run and recovering">
-                <defs>
-                  <linearGradient id="hist-grad" x1="0" x2="1"><stop offset="0" stop-color="#5b86ff"/><stop offset="1" stop-color="#5eead4"/></linearGradient>
-                  <linearGradient id="hist-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#5b86ff" stop-opacity="0.28"/><stop offset="1" stop-color="#5b86ff" stop-opacity="0"/></linearGradient>
-                </defs>
                 <g class="grid"><line x1="20" x2="345" y1="40" y2="40"/><line x1="20" x2="345" y1="80" y2="80"/><line x1="20" x2="345" y1="120" y2="120"/></g>
                 <text x="0" y="43">90</text><text x="0" y="83">75</text><text x="0" y="123">60</text>
                 <path class="area" d="M20 77.6 L55.5 72 L91 69.2 L126.5 63.6 L162 66.4 L197.5 60.8 L233 83.2 L268.5 74.8 L304 69.2 L339.5 63.6 L339.5 140 L20 140 Z"/>
@@ -310,8 +305,8 @@
             <p>Add up to three rival sites to a tracked URL. They are checked on the same schedule, and you see your scores beside theirs and the checks they pass where you do not.</p>
             <div class="visual bars" aria-label="Example AI-search scores against two rivals">
               <div class="bar-row"><span>You</span><span class="track"><i style="--w: 58%"></i></span><b>58</b></div>
-              <div class="bar-row"><span>Rival A</span><span class="track"><i style="--w: 67%; --fill: linear-gradient(90deg, #f472b6, #fb9ccb)"></i></span><b>67</b></div>
-              <div class="bar-row"><span>Rival B</span><span class="track"><i style="--w: 49%; --fill: linear-gradient(90deg, #2dd4bf, #5eead4)"></i></span><b>49</b></div>
+              <div class="bar-row"><span>Rival A</span><span class="track"><i style="--w: 67%"></i></span><b>67</b></div>
+              <div class="bar-row"><span>Rival B</span><span class="track"><i style="--w: 49%"></i></span><b>49</b></div>
             </div>
             <p class="summary"><b>Rival A is 9 ahead</b> on AI search. It passes where you do not: Structured data, Q&amp;A structure.</p>
             <span class="tag-note">Example comparison.</span>
@@ -344,7 +339,7 @@ https://example.com
         </div>
         <figure class="shot reveal">
           <img src="{{ url_for('static', filename='img/product-screenshot.png') }}" width="1200" height="1000" loading="lazy" decoding="async"
-               alt="The analyzer after a run: a URL field, then SEO 82, GEO/AEO 64, PageSpeed 91 and Accessibility 94 as score rings, the technology the page appears to be built with, and load and weight figures below.">
+               alt="The analyzer after a run: a URL field, then SEO 82, GEO/AEO 64, PageSpeed 91 and Accessibility 94 as score meters, the technology the page appears to be built with, and load and weight figures below.">
           <figcaption>A screenshot of the app itself, showing sample data for example.com. No real site was analyzed.</figcaption>
         </figure>
       </div>
@@ -458,7 +453,7 @@ https://example.com
   <footer class="site-footer">
     <div class="wrap">
       <div class="row">
-        <span>Website Performance Analyzer</span>
+        <span>Stride</span>
         <nav aria-label="Account">
           <a href="/login">Sign in</a>
           {% if signup %}<a href="/signup">Create an account</a>{% endif %}

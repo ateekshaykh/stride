@@ -21,7 +21,7 @@ from models import LoginSession, limiter
 
 account_security = Blueprint('account_security', __name__)
 
-ISSUER = 'Website Performance Analyzer'
+ISSUER = 'Stride'
 
 
 def _when(moment):

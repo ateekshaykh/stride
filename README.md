@@ -1,4 +1,4 @@
-# Website Performance Analyzer
+# Stride
 
 Audits a web page for performance, Core Web Vitals, classic SEO and AI-search (GEO/AEO)
 readiness, then has an AI write prioritized recommendations. It can also compare sites, track
@@ -479,6 +479,9 @@ are not going away). This works the same way on SQLite and Postgres.
 | `mail.py` | Sends password-reset email, if `SMTP_HOST` is configured |
 | `migrations/` | Alembic migrations for the schema; see [Schema changes](#schema-changes) below |
 | `templates/` | The pages: `index.html` (the app, with its styles), `landing.html` (what visitors who are not signed in see at `/`), and the small sign-in pages: `login.html`, `signup.html`, `account.html`, `security.html` and friends |
-| `static/css/landing.css`, `static/js/landing.js`, `static/js/landing-boot.js`, `static/fonts/` | The landing page's stylesheet (plain modern CSS: layers, nesting, container queries, scroll-driven animation; no build step), its small script (plays the sample report and adds the hover light; the page is complete without it) and the fonts it serves itself: Instrument Serif (the hero headline and the closing heading only), Geist (everything else, in bold for headings) and Geist Mono, under the SIL Open Font License (texts alongside) |
+| `static/css/theme.css`, `static/js/theme.js`, `static/fonts/` | The design tokens every page shares: Ink on white by default and Midnight slate as an optional dark theme (a switch in the sidebar and on the other pages, remembered in the browser; printing is always light), plus the two fonts the app serves itself, Schibsted Grotesk and IBM Plex Mono, under the SIL Open Font License (texts alongside) |
+| `static/css/app.css` | The analyzer: sidebar, score meters, report, dashboard, compare and Ask AI |
+| `static/css/landing.css`, `static/js/landing.js`, `static/js/landing-boot.js` | The landing page's stylesheet, and its small script (plays the sample report; the page is complete without it) |
+| `static/css/auth.css`, `static/css/legal.css` | The sign-in, account and legal pages |
 | `static/js/*.js` | The page's behaviour as ES modules: `main.js` is the entry point; `core.js` (tabs, sign-in redirect), `util.js`, `markdown.js`, `charts.js`, `network.js` (weight by type and the waterfall), `results.js` (score rings, checks, recommendations), `reports.js` (polling, share toolbar, print), `analyze.js`, `chat.js`, `compare.js`, `dashboard.js` (tracked URLs), `overview.js` (every analyzed site, its trends and charts), `shared.js` (opening a `/r/<id>` link) |
 | `manage.py`, `wsgi.py` | Account and migration commands, and the production entry point |

@@ -1,4 +1,6 @@
 """The privacy policy and terms of service: public, tied to what the app really does, and linked from the pages people see first."""
+import re
+
 import pytest
 
 import legal
@@ -18,7 +20,8 @@ def test_the_legal_pages_open_without_signing_in(locked, path):
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert f'Last updated {legal.LEGAL_UPDATED}' in html
-    assert '<script' not in html  # the Content-Security-Policy forbids inline scripts; these pages need none
+    scripts = re.findall(r'<script\b([^>]*)>(.*?)</script>', html, re.S)
+    assert all('src=' in attributes and not body.strip() for attributes, body in scripts)  # the Content-Security-Policy forbids inline scripts
 
 
 def test_the_operator_named_in_the_configuration_appears_on_both_pages(locked, app_ctx, monkeypatch):

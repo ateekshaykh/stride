@@ -48,8 +48,12 @@ def test_page_has_a_description_and_a_noscript_notice(client):
     assert re.search(r'<noscript><p class="noscript-notice">[^<]*JavaScript[^<]*</p></noscript>', html)  # visible, not hidden
 
 
-def test_pressed_state_uses_a_darker_blue_than_hover(client):
-    html = client.get('/').get_data(as_text=True)
+def stylesheets(client):
+    return ''.join(client.get(f'/static/css/{name}.css').get_data(as_text=True) for name in ('theme', 'app'))
+
+
+def test_pressed_state_is_darker_than_hover(client):
+    html = stylesheets(client)
     assert re.search(r'button\[type="submit"\]:active,\s*button\[type="button"\]:active\s*\{[^}]*--primary-fill-active', html)
     hover = re.search(r'--primary-fill-hover:\s*(#[0-9a-f]{6})', html).group(1)
     active = re.search(r'--primary-fill-active:\s*(#[0-9a-f]{6})', html).group(1)
@@ -65,7 +69,7 @@ def test_pressed_state_uses_a_darker_blue_than_hover(client):
 
 def test_a_busy_button_does_not_darken_when_clicked(client):
     # Equal specificity, so the disabled rule must come later in the stylesheet to win.
-    html = client.get('/').get_data(as_text=True)
+    html = stylesheets(client)
     pressed = re.search(r'button\[type="submit"\]:active,\s*button\[type="button"\]:active\s*\{\s*background-color', html)
     disabled = re.search(r'button:disabled:hover,\s*button:disabled:active\s*\{[^}]*background-color: var\(--primary-fill\);', html)
     assert pressed and disabled

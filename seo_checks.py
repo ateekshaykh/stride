@@ -5,7 +5,7 @@ import requests
 
 REQUEST_TIMEOUT = 5
 REQUEST_HEADERS = {
-    'User-Agent': 'Mozilla/5.0 (compatible; WebsitePerformanceAnalyzer/1.0)',
+    'User-Agent': 'Mozilla/5.0 (compatible; Stride/1.0)',
 }
 MAX_LINKS_CHECKED = 25
 # Only these statuses reliably mean "gone". Other 4xx codes (401/403/429, LinkedIn's 999,

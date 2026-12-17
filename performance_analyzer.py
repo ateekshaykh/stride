@@ -22,7 +22,7 @@ SLOW_RESOURCE_THRESHOLD = 2.0
 RESOURCE_WORKERS = 6
 BLOCKED_STATUSES = (401, 403, 429)
 REQUEST_HEADERS = {
-    'User-Agent': 'Mozilla/5.0 (compatible; WebsitePerformanceAnalyzer/1.0)',
+    'User-Agent': 'Mozilla/5.0 (compatible; Stride/1.0)',
 }
 RESOURCE_TAGS = {
     'img': 'src',

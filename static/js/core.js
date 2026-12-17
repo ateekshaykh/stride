@@ -17,7 +17,7 @@ const tabPanels = document.querySelectorAll('.tab-panel');
 export function activateTab(name) {
   let matched = false;
   tabButtons.forEach(btn => {
-    const isMatch = btn.dataset.tab === name;
+    const isMatch = btn.dataset.tab === name && !btn.hidden;  // a hidden tab (a feature that is off) cannot be opened
     btn.classList.toggle('active', isMatch);
     btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
     btn.tabIndex = isMatch ? 0 : -1;  // only the selected tab is in the Tab order; arrows move between tabs
@@ -36,15 +36,12 @@ tabButtons.forEach(btn => {
   });
 });
 
-// The tabs are a sidebar on wide screens (see the stylesheet), which screen readers should be told.
-const sidebar = window.matchMedia('(min-width: 900px)');
-const orientTabs = () => document.querySelector('.tabs').setAttribute('aria-orientation', sidebar.matches ? 'vertical' : 'horizontal');
-sidebar.addEventListener('change', orientTabs);
-orientTabs();
+// The sections are always a vertical list: the sidebar on wide screens, the slide-in menu on narrow ones.
+document.querySelector('.tabs').setAttribute('aria-orientation', 'vertical');
 
 // Arrow keys, Home and End move between tabs (the ARIA tablist pattern), activating as they go.
 document.querySelector('.tabs').addEventListener('keydown', event => {
-  const tabs = [...tabButtons];
+  const tabs = [...tabButtons].filter(btn => !btn.hidden);
   const current = tabs.indexOf(document.activeElement);
   if (current === -1) return;
   const target = {
@@ -63,3 +60,20 @@ document.querySelector('.tabs').addEventListener('keydown', event => {
 
 window.addEventListener('hashchange', () => activateTab(window.location.hash.slice(1)));
 activateTab(window.location.hash.slice(1));
+
+// The menu on narrow screens: opens the sidebar panel, closes on Escape, a tap outside, or choosing a section.
+const shell = document.querySelector('.sidebar');
+const navToggle = document.querySelector('.nav-toggle');
+function setMenu(open) {
+  shell.toggleAttribute('data-open', open);
+  navToggle.setAttribute('aria-expanded', String(open));
+}
+navToggle.addEventListener('click', () => setMenu(!shell.hasAttribute('data-open')));
+document.querySelector('[data-nav-close]').addEventListener('click', () => setMenu(false));
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && shell.hasAttribute('data-open')) {
+    setMenu(false);
+    navToggle.focus();
+  }
+});
+tabButtons.forEach(btn => btn.addEventListener('click', () => setMenu(false)));

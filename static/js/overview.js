@@ -37,9 +37,9 @@ function siteRow(site) {
   const lcp = site.latest.lcp;
   return `<tr data-url="${escapeHtml(site.url)}" aria-selected="${site.url === selectedUrl}">
     <td><button type="button" class="site-pick" aria-pressed="${site.url === selectedUrl}">${escapeHtml(site.url)}</button></td>
-    <td>${cell('seoScore')}</td><td>${cell('geoScore')}</td><td>${cell('pagespeedScore')}</td><td>${cell('a11yScore')}</td>
-    <td>${lcp == null ? 'n/a' : milliseconds(lcp)}</td><td>${site.failingChecks}</td><td>${site.runs}</td>
-    <td>${site.tracked ? 'Yes' : 'No'}</td></tr>`;
+    <td data-label="SEO">${cell('seoScore')}</td><td data-label="GEO">${cell('geoScore')}</td><td data-label="PageSpeed">${cell('pagespeedScore')}</td><td data-label="Accessibility">${cell('a11yScore')}</td>
+    <td data-label="LCP">${lcp == null ? 'n/a' : milliseconds(lcp)}</td><td data-label="Failing">${site.failingChecks}</td><td data-label="Runs">${site.runs}</td>
+    <td data-label="Tracked">${site.tracked ? 'Yes' : 'No'}</td></tr>`;
 }
 
 function historyRow(r) {
@@ -83,12 +83,15 @@ async function showSite(site, request) {
     </div>`).join('');
 
   const single = rows.length < 2;
+  // The charts are drawn in the space they will fill (two across on a wide screen), so their text keeps its size.
+  const across = detail.clientWidth >= 720 ? 2 : 1;
+  const chartWidth = Math.max(260, Math.min(520, Math.round((detail.clientWidth - (across - 1) * 10) / across - 30)));
   const measured = MEASURES.map(measure => {
     const limit = site.budget[measure.budget];
     const target = limit != null ? limit * measure.scale : measure.fallback ?? null;
     const targetName = limit != null ? 'your budget' : 'Google "good"';
     return single ? measureTile(measure, rows.length ? rows[0][measure.key] : null, target, targetName)
-      : renderMetricChart(rows, { ...measure, target, targetName });
+      : renderMetricChart(rows, { ...measure, target, targetName, width: chartWidth });
   }).join('');
   const body = single
     ? `<div class="kpi-grid kpi-grid-spaced">${measured}</div>
@@ -109,7 +112,7 @@ async function showSite(site, request) {
     return;
   }
   const scores = detail.querySelector('.score-chart');
-  scores.appendChild(renderHistoryChart(rows, { width: Math.max(360, scores.clientWidth - 26) }));
+  scores.appendChild(renderHistoryChart(rows, { width: Math.max(270, scores.clientWidth - 26) }));
 }
 
 export async function loadOverview() {
@@ -125,11 +128,18 @@ export async function loadOverview() {
       return;
     }
     if (!sites.length) {
-      container.innerHTML = '<p class="empty-state">No analyses yet. <a href="#analyze">Analyze a URL</a> and it appears here.</p>';
+      container.innerHTML = `<div class="sites-empty">
+        <p class="empty-state">No analyses yet. <a href="#analyze">Analyze a URL</a> and it appears here.</p>
+        <a class="btn-link" href="#analyze">Run your first audit</a>
+        <ul class="intro-points">
+          <li><strong>Every site in one list</strong><span>Each page you analyze is kept, with its latest scores, failing checks and number of runs.</span></li>
+          <li><strong>See what moved</strong><span>Run a site again and the trend charts show whether your changes helped.</span></li>
+          <li><strong>Track and get alerted</strong><span>Re-check a page daily or weekly below, set budgets, and get an alert when a score slips.</span></li>
+        </ul></div>`;
       return;
     }
     if (!sites.some(site => site.url === selectedUrl)) selectedUrl = sites[0].url;
-    container.innerHTML = `<div class="table-scroll" role="region" aria-label="Your sites" tabindex="0"><table class="site-table">
+    container.innerHTML = `<div class="table-scroll" role="region" aria-label="Your sites" tabindex="0"><table class="site-table sites-overview">
         <thead><tr><th scope="col">Site</th><th scope="col">SEO</th><th scope="col">GEO</th><th scope="col">PageSpeed</th><th scope="col">Accessibility</th><th scope="col">LCP</th><th scope="col">Failing</th><th scope="col">Runs</th><th scope="col">Tracked</th></tr></thead>
         <tbody>${sites.map(siteRow).join('')}</tbody></table></div><div class="site-detail"></div>`;
 

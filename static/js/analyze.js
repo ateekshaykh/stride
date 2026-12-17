@@ -1,7 +1,7 @@
 import { icon, loadingBlock } from './icons.js';
 import { renderNetwork } from './network.js';
 import { pollJob, printMeta, rememberReport, reportToolbar } from './reports.js';
-import { renderCheckSection, renderRecommendations, renderResultSummary, statGroup, statTile, vitalStatus } from './results.js';
+import { meterGroup, renderCheckSection, renderRecommendations, renderResultSummary, statGroup, statTile, vitalMeter } from './results.js';
 import { announce, errorMessage, errorText, escapeHtml, focusHeading, formatBytes, hostOf, setFormBusy, showStage } from './util.js';
 
 const form = document.getElementById('myForm');
@@ -79,24 +79,24 @@ export function renderAnalysis(data, url, ref = {}, { moveFocus = false } = {}) 
     loadTiles.push(statTile('Cache-Control', headers.cacheControl || 'not set'));
     loadTiles.push(statTile('Content-Encoding', headers.contentEncoding || 'not set'));
   }
-  const labTiles = [
-    statTile('LCP', vitals.lcp != null ? vitals.lcp.toFixed(0) + 'ms' : 'unavailable', vitalStatus('lcp', vitals.lcp)),
-    statTile('CLS', vitals.cls != null ? vitals.cls.toFixed(3) : 'unavailable', vitalStatus('cls', vitals.cls)),
-    statTile('INP (simulated)', vitals.inp != null ? vitals.inp.toFixed(0) + 'ms' : 'unavailable', vitalStatus('inp', vitals.inp)),
+  const labMeters = [
+    vitalMeter('lcp', 'Largest Contentful Paint', vitals.lcp, vitals.lcp != null ? vitals.lcp.toFixed(0) + 'ms' : 'unavailable'),
+    vitalMeter('cls', 'Layout shift (CLS)', vitals.cls, vitals.cls != null ? vitals.cls.toFixed(3) : 'unavailable'),
+    vitalMeter('inp', 'Interaction delay (INP)', vitals.inp, vitals.inp != null ? vitals.inp.toFixed(0) + 'ms' : 'unavailable', 'Simulated'),
   ];
   const hasLabVitals = vitals.lcp != null || vitals.cls != null || vitals.inp != null;
   const statGroups = [];
   if (loadTiles.length) statGroups.push(statGroup('Load & weight', loadTiles));
-  if (!isPartial || hasLabVitals) statGroups.push(statGroup('Core Web Vitals (lab)', labTiles));
+  if (!isPartial || hasLabVitals) statGroups.push(meterGroup('Core Web Vitals (lab)', labMeters));
 
   let pagespeedNote = '';
   if (pagespeed && pagespeed.error) {
     pagespeedNote = `<p class="stat-note">${icon('warning-circle', { size: 14 })}PageSpeed Insights: request failed (${escapeHtml(pagespeed.error)})</p>`;
   } else if (pagespeed) {
-    statGroups.push(statGroup('Real-user Core Web Vitals', [
-      statTile('LCP', fieldMetrics.lcp != null ? fieldMetrics.lcp + 'ms' : 'no field data', vitalStatus('lcp', fieldMetrics.lcp)),
-      statTile('CLS', fieldMetrics.cls != null ? fieldMetrics.cls : 'no field data', vitalStatus('cls', fieldMetrics.cls)),
-      statTile('INP', fieldMetrics.inp != null ? fieldMetrics.inp + 'ms' : 'no field data', vitalStatus('inp', fieldMetrics.inp)),
+    statGroups.push(meterGroup('Real-user Core Web Vitals', [
+      vitalMeter('lcp', 'Largest Contentful Paint', fieldMetrics.lcp, fieldMetrics.lcp != null ? fieldMetrics.lcp + 'ms' : 'no field data'),
+      vitalMeter('cls', 'Layout shift (CLS)', fieldMetrics.cls, fieldMetrics.cls != null ? String(fieldMetrics.cls) : 'no field data'),
+      vitalMeter('inp', 'Interaction delay (INP)', fieldMetrics.inp, fieldMetrics.inp != null ? fieldMetrics.inp + 'ms' : 'no field data'),
     ]));
   } else {
     pagespeedNote = `<p class="stat-note">${icon('warning-circle', { size: 14 })}PageSpeed Insights: not configured (no PAGESPEED_API_KEY set)</p>`;
