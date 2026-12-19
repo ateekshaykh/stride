@@ -421,7 +421,7 @@ def test_a_failing_progress_callback_cannot_break_the_analysis(staged_analysis):
 
 
 def test_fallback_to_pagespeed_is_announced(monkeypatch):
-    def blocked(url, progress=None):
+    def blocked(url, progress=None, judge_images=True):
         raise BLOCKED
     monkeypatch.setattr(pa, '_analyze_directly', blocked)
     monkeypatch.setattr(pa, 'get_partial_report', lambda url: {

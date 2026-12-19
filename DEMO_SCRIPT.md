@@ -62,7 +62,7 @@ python app.py
 
 ### 2. Content quality
 
-**DO** Analyze `https://basecamp.com`. Scroll to **Content quality (AI judgment)**.
+**DO** Analyze `https://basecamp.com`. Scroll to **Content quality**.
 
 **SAY**
 > The first new thing is this section. Code can count the characters in a title, but it can't tell whether the title means anything.

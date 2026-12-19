@@ -6,7 +6,8 @@ is sent with it: in one shared request the GEO check changed status on 8 of 44 p
 The content checks are advice, not measurements. They are shown as their own group, change no score, never raise an
 alert, and only ever pass or warn. The page type asked with them does count: when Jev is sure enough of it, geo_checks.py
 stops expecting of that kind of page what it need not have. A question Jev is unsure about is left out rather than guessed. Without a TYPESAFE_API_KEY, or when the
-call fails, there is no group at all."""
+call fails, none of these appears; the group then holds only what code counts about links and alt text
+(alt_link_checks.py)."""
 import copy
 from typing import Any
 

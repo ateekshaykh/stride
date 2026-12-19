@@ -1726,10 +1726,21 @@ def test_the_content_section_says_who_judged_it_and_stays_out_of_the_counts(page
     counts, overall = page.locator('.count-pill').all_inner_texts(), overall_score(page)
     assert page.locator('.seo-section', has_text='Content quality').count() == 0
     run_analysis(page, CONTENT_RESULT)
-    text = page.locator('.seo-section', has_text='Content quality (AI judgment)').inner_text()
+    text = page.locator('.seo-section', has_text='Content quality').inner_text()
     assert 'Concrete details' in text and 'can be wrong' in text and 'change no score' in text
     assert 'reads this page as a service page' in text
     assert page.locator('.count-pill').all_inner_texts() == counts and overall_score(page) == overall
+    assert violations(page) == []
+
+
+def test_advice_that_code_alone_counted_is_not_called_a_judgment(page):
+    counted = {'pageType': None, 'checks': [
+        {'id': 'content_link_text', 'label': 'Link wording', 'status': 'warn',
+         'detail': '1 of 2 links say little on their own: "<img src=x onerror=window.__pwned=true>".'}]}
+    run_analysis(page, {**FULL_RESULT, 'content': counted})
+    text = page.locator('.seo-section', has_text='Content quality').inner_text()
+    assert 'counted by code' in text and 'AI' not in text
+    assert page.evaluate('window.__pwned') is None
     assert violations(page) == []
 
 

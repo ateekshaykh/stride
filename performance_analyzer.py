@@ -6,6 +6,7 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
+import alt_link_checks
 import fixes
 import url_safety  # noqa: F401  (installs the connection guard before any fetch)
 from a11y_checks import run_a11y_checks
@@ -111,7 +112,7 @@ def _fetch_resource(resource_url):
         _response, content, _ttfb, total_time = _timed_get(resource_url)
     except requests.RequestException:
         return None
-    return resource_url, len(content), total_time
+    return resource_url, len(content), total_time, content
 
 
 def _pagespeed_or_error(url):
@@ -138,7 +139,7 @@ def _report(progress, stage):
             logger.debug('Progress callback failed', exc_info=True)
 
 
-def _analyze_directly(url, progress=None):
+def _analyze_directly(url, progress=None, judge_images=True):
     _report(progress, 'Fetching the page')
     try:
         response, content, ttfb, total_time = _timed_get(url)
@@ -167,11 +168,16 @@ def _analyze_directly(url, progress=None):
     resource_urls = list(dict.fromkeys(_resource_urls(soup, url)))
     _report(progress, f'Downloading {len(resource_urls)} page resources')
     suspects = []
+    # the images whose alt text will be judged are kept, so that they are not downloaded twice
+    wanted = {address for address, _alt in alt_link_checks.candidates(soup, response.url)[:alt_link_checks.MAX_TRIES]}
+    images = {}
     with ThreadPoolExecutor(max_workers=RESOURCE_WORKERS) as pool:
         for fetched in pool.map(_fetch_resource, resource_urls):
             if fetched is None:
                 continue
-            resource_url, size, resource_total_time = fetched
+            resource_url, size, resource_total_time, *body = fetched
+            if body and resource_url in wanted and size <= alt_link_checks.MAX_IMAGE_BYTES:
+                images[resource_url] = body[0]
             request_count += 1
             total_weight += size
             if resource_total_time > SLOW_RESOURCE_THRESHOLD:
@@ -212,6 +218,14 @@ def _analyze_directly(url, progress=None):
         direct_answer, content = judge_page(soup)
     except Exception:
         logger.warning('The content checks failed for %s', url, exc_info=True)
+    try:
+        wording = alt_link_checks.run_checks(soup, response.url, images, judge_images)
+    except Exception:
+        logger.warning('The link and alt text checks failed for %s', url, exc_info=True)
+        wording = []
+    if wording:  # counted by code, these are there with or without Jev
+        content = content or {'pageType': None, 'checks': []}
+        content = {**content, 'checks': [*content['checks'], *wording]}
     page_type = (content or {}).get('scoredType')
     geo = run_geo_checks(soup, response.url, response.headers, core_web_vitals['renderedWordCount'], direct_answer, page_type)
     technology = []
@@ -276,13 +290,14 @@ def _partial_result(blocked_reason, report):
     }
 
 
-def analyze_website(url, allow_partial=False, progress=None):
+def analyze_website(url, allow_partial=False, progress=None, judge_images=True):
     """Full analysis. With allow_partial, a site that blocks our scanner falls back to a
     reduced result from PageSpeed Insights (marked by a 'partial' key) when that is possible;
     otherwise the original SiteBlockedError propagates. `progress`, if given, is called with a
-    short description of each stage as it starts."""
+    short description of each stage as it starts. Without `judge_images` no image is sent to be judged, for a caller that
+    keeps only the scores."""
     try:
-        return _analyze_directly(url, progress)
+        return _analyze_directly(url, progress, judge_images)
     except SiteBlockedError as blocked:
         if not allow_partial:
             raise

@@ -109,7 +109,7 @@ def _detect_regression(previous, current):
     before = {c.check_id: c for c in previous.checks}
     for check in current.checks:
         if check.category == 'content':
-            continue  # an AI model's advice on the wording (content_checks.py): shown in the report, never alerted on
+            continue  # advice on wording, links and alt text: shown in the report, never alerted on
         prior = before.get(check.check_id)
         if prior is None or prior.status != 'pass' or check.status not in ('warn', 'fail'):
             continue

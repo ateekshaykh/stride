@@ -44,8 +44,9 @@ MAX_TOOL_ROUNDS = 4
 RECOMMENDATION_SYSTEM_PROMPT = """You are a website performance and SEO/GEO/AEO advisor.
 You are given structured analysis data for one web page: performance metrics, Core Web
 Vitals, a PageSpeed Insights score, classic SEO checks, GEO/AEO (AI-search-readiness)
-checks, an automated accessibility audit and, under "content", another AI model's reading of the page's
-wording (advice that can be wrong, so say "may" when you rest on it). The checks are already marked pass/warn/fail; the
+checks, an automated accessibility audit and, under "content", advice about the page's wording, links and alt
+text. A check there whose detail starts "AI judgment" is another AI model's reading (it can be wrong, so say "may" when
+you rest on it); the rest were counted by code. The checks are already marked pass/warn/fail; the
 timing measurements (ttfb, lcp, cls, inp) carry a rating under "performance.ratings": good,
 needs improvement or poor, by Google's published thresholds.
 
@@ -296,7 +297,7 @@ def generate_recommendations(url: str, analysis: dict[str, Any]) -> list[Any] | 
         # without what was left out for this kind of page: the writer would only recommend adding it
         'geo': {key: value for key, value in analysis['geo'].items() if key != 'notScored'},
         'accessibility': analysis.get('a11y'),  # automated axe findings; None when the audit could not run
-        'content': analysis.get('content'),  # an AI model's reading of the wording; None when it was not asked
+        'content': analysis.get('content'),  # wording, link and alt text advice; None when there is none
         'technology': [{'name': t['name'], 'category': t['category']} for t in analysis.get('technology') or []],
     }
 

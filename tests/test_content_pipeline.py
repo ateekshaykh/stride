@@ -244,3 +244,49 @@ def test_the_recommendation_writer_is_not_told_what_was_left_out(monkeypatch):
     result['geo']['notScored'] = {'pageType': 'homepage', 'labels': ['Author attribution']}
     agent.generate_recommendations('https://example.com/', result)
     assert sent and 'Author attribution' not in sent['messages'][-1]['content']
+
+
+# ---- link wording and alt text in the group, with or without Jev
+
+
+def analyze_page(monkeypatch, body, **kwargs):
+    import performance_analyzer as pa
+
+    class Reply:
+        status_code, headers, url = 200, {}, 'https://x.test/'
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(pa, '_timed_get', lambda url: (Reply(), body.encode(), 0.1, 0.2))
+    monkeypatch.setattr(pa, '_blocked_reason', lambda reply, soup: None)
+    monkeypatch.setattr(pa, '_pagespeed_or_error', lambda url: None)
+    monkeypatch.setattr(pa, 'run_seo_checks', lambda soup, url: {'score': 1, 'checks': []})
+    monkeypatch.setattr(pa, 'measure_core_web_vitals', lambda url: {'lcp': 1, 'cls': 0, 'inp': 1, 'renderedWordCount': 9})
+    monkeypatch.setattr('geo_checks._fetch_text', lambda url: None)
+    return pa.analyze_website('https://x.test/', **kwargs)
+
+
+LINKED = '<main><a href="/a">click here</a><img src="/k.jpg" alt="A kettle"></main>'
+
+
+def test_without_a_key_the_group_holds_what_code_counted(app_ctx, monkeypatch):
+    content = analyze_page(monkeypatch, LINKED)['content']
+    assert content['pageType'] is None
+    assert [(c['id'], c['status']) for c in content['checks']] == [('content_link_text', 'warn'),
+                                                                   ('content_alt_wording', 'pass')]
+
+
+def test_a_page_with_no_links_or_images_has_no_group(app_ctx, monkeypatch):
+    assert analyze_page(monkeypatch, '<main><p>Words.</p></main>')['content'] is None
+
+
+def test_an_image_downloaded_with_the_page_is_handed_to_the_image_check(app_ctx, fake_jev, monkeypatch):
+    import performance_analyzer as pa
+    seen = {}
+    monkeypatch.setattr(pa.alt_link_checks, 'run_checks', lambda soup, base, images, judge: seen.update(
+        images=images, judge=judge) or [])
+    analyze_page(monkeypatch, LINKED)
+    assert seen == {'images': {'https://x.test/k.jpg': LINKED.encode()}, 'judge': True}
+    analyze_page(monkeypatch, LINKED, judge_images=False)
+    assert seen['judge'] is False

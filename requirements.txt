@@ -3,6 +3,7 @@ flask_sqlalchemy==3.1.1
 flask-migrate==4.1.0
 requests==2.34.2
 beautifulsoup4==4.15.0
+pillow==12.3.0
 playwright==1.65.2
 axe-playwright-python==0.1.8
 python-dotenv==1.2.4

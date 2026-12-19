@@ -228,8 +228,10 @@ const PAGE_TYPE_WORDS = {
   article: 'an article', product: 'a product page', service: 'a service page', homepage: 'a homepage',
   listing: 'a list page', documentation: 'documentation', local_business: 'a local business page',
 };
-const CONTENT_NOTE = 'Judged by an AI model (TypeSafe\u2019s Jev) from the words of the page as the server sent it. ' +
-  'This is advice that can be wrong: these checks change no score, and questions the model was unsure about are left out.';
+const JUDGED_NOTE = 'Items marked \u201cAI judgment\u201d were judged by an AI model (TypeSafe\u2019s Jev) from the words and images ' +
+  'of the page as the server sent it, and can be wrong; questions it was unsure about are left out. The other items are ' +
+  'counted by code. All of it is advice: these checks change no score.';
+const COUNTED_NOTE = 'Advice counted by code from the page\u2019s links and alt text: these checks change no score.';
 
 // The AI-search checks, saying which ones were not scored because of the kind of page this was taken to be.
 export function renderGeoSection(geo) {
@@ -240,11 +242,12 @@ export function renderGeoSection(geo) {
   return renderCheckSection('GEO/AEO checks (AI search readiness)', geo, note);
 }
 
-// What Jev made of the page's wording. Kept apart from the measured checks: it is not in the summary's counts.
+// Advice on the page's wording, links and alt text. Kept apart from the measured checks: it is not in the summary's counts.
 export function renderContentSection(content) {
   const kind = PAGE_TYPE_WORDS[content.pageType];
-  return renderCheckSection('Content quality (AI judgment)', content,
-    kind ? `${CONTENT_NOTE} It reads this page as ${kind}.` : CONTENT_NOTE);
+  const judged = kind || content.checks.some(check => String(check.detail).startsWith('AI judgment'));
+  const note = judged ? JUDGED_NOTE : COUNTED_NOTE;
+  return renderCheckSection('Content quality', content, kind ? `${note} The model reads this page as ${kind}.` : note);
 }
 
 const LEVEL_WORDS = { high: 'High', medium: 'Medium', low: 'Low' };

@@ -134,10 +134,12 @@ def test_no_summary_until_you_have_been_analyzed(app_ctx):
 @pytest.fixture
 def analyses(app_ctx, monkeypatch):
     """analyze_website replaced by a table of results (or exceptions) per URL."""
-    table, calls = {}, []
+    table, calls, judged = {}, [], []
 
-    def analyze(url, allow_partial=False):
+    def analyze(url, allow_partial=False, judge_images=True):
         calls.append(url)
+        if judge_images:
+            judged.append(url)
         outcome = table.get(url, full_result())
         if isinstance(outcome, Exception):
             raise outcome
@@ -145,7 +147,7 @@ def analyses(app_ctx, monkeypatch):
     monkeypatch.setattr(app_ctx.performance_analyzer, 'analyze_website', analyze)
     advised = []
     monkeypatch.setattr(app_ctx.agent, 'generate_recommendations', lambda url, result: advised.append(url) or [])
-    return type('Analyses', (), {'table': table, 'calls': calls, 'advised': advised})
+    return type('Analyses', (), {'table': table, 'calls': calls, 'advised': advised, 'judged': judged})
 
 
 def test_a_crawl_stores_a_snapshot_with_scores_and_check_statuses_and_nothing_else(app_ctx, analyses):
@@ -189,6 +191,7 @@ def test_a_scheduled_crawl_of_the_tracked_url_also_crawls_its_competitors(app_ct
     app_ctx._crawl_tracked_url(tracked.id)
     assert analyses.calls == [MINE, THEIRS]            # the tracked URL first, then the competitor
     assert analyses.advised == [MINE]                  # only the tracked URL gets AI recommendations
+    assert analyses.judged == [MINE]                   # a competitor keeps only scores, so no image is sent
     assert app_ctx.CompetitorSnapshot.query.count() == 1
 
 

@@ -21,7 +21,7 @@ python app.py                     # http://127.0.0.1:8000
 |---|---|---|
 | `PAGESPEED_API_KEY` | Google PageSpeed Insights score and real-user vitals | those fields show "not configured" |
 | `OPENAI_API_KEY` | recommendations, comparison summaries, the Ask AI tab | analysis works, the AI parts are skipped |
-| `TYPESAFE_API_KEY` (optional) | TypeSafe's Jev model judges the "Direct-answer content" check, writes the "Content quality" section, says whether your own site answers your AI visibility questions, how their answers name you and whom they recommend or advise against; page titles and text, and those answers, are sent to TypeSafe | the check counts words instead, and none of the others appears |
+| `TYPESAFE_API_KEY` (optional) | TypeSafe's Jev model judges the "Direct-answer content" check, writes the "Content quality" section (with up to six of a page's images, for their alt text), says whether your own site answers your AI visibility questions, how their answers name you and whom they recommend or advise against; page titles and text, and those answers, are sent to TypeSafe | the check counts words instead, and none of the others appears (the link and alt text counts still do) |
 
 Every other setting is optional and documented in [.env.example](.env.example): rate limits,
 data retention, the host and port, and whether private-network addresses may be analyzed.
@@ -66,7 +66,7 @@ the system's reduced-motion setting, and reads in full with scripts off.
   about 4 on its next run.
 - **Analyze:** a URL gives scores, Core Web Vitals, SEO and GEO checks, slow resources and
   recommendations. A full run takes one to two minutes.
-- **Content quality (AI judgment):** with a `TYPESAFE_API_KEY`, each report also says what code cannot measure: whether the
+- **Content quality:** advice that changes no score. With a `TYPESAFE_API_KEY`, each report says what code cannot measure: whether the
   title names what the page is about, whether the meta description matches it and gives a reason to click, whether the text
   is concrete, whether boasts ("the best", "guaranteed") are backed up, whether it says who it is for, and what kind of page
   it looks like. It is advice: each item passes or warns, a question the model is unsure about is left out, these items
@@ -75,6 +75,15 @@ the system's reduced-motion setting, and reads in full with scripts off.
   sends it, so a page built by JavaScript may have too little text to judge. The questions are in `content_checks.py`;
   after rewording one, run `python scripts/calibrate_content.py` against the hand-labelled pages in
   `scripts/content_labels.json`.
+- **Link wording and alt text:** also in "Content quality", with or without a key, code flags links whose words say
+  nothing about where they lead ("learn more", a bare address) and alt text that is a file name, a long number or a word
+  like "image". With a key, Jev also says whether alt text describes its picture, for up to six images of a page (one call
+  each); the check warns only when it is sure one does not. A page with no image it can be sent shows nothing: SVGs, icons
+  under 100 px, empty `alt=""` and images inside a link or button (whose alt rightly says where it leads) are skipped, and
+  others are converted, and enlarged or shrunk, to a JPEG first. A video's still picture labelled with the video's title
+  can still be warned about. Images
+  are a beta at TypeSafe; if their format changes, this one check disappears. Competitor crawls send no images. The code
+  is in `alt_link_checks.py`; after changing it, run `python scripts/calibrate_alt.py`.
 - **Checks that fit the page type:** when Jev is at least 70% sure what kind of page it is, the GEO checks stop expecting
   what that kind need not have. A missing author, publish date or update date is left out for a homepage, product,
   service, list or local business page, and a missing author for documentation; articles, and pages it is unsure about,

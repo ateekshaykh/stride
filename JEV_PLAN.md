@@ -38,6 +38,7 @@ Two AI services:
 | Does your own site answer a buyer question? | `page_answers.py` | 1 to pick pages, 1 per picked page |
 | How an AI answer names your brand | `brand_role.py` | 1 per answer that names you |
 | Which other names an answer recommends or advises against | `brand_role.judge_names` | 1 per answer that names others |
+| Does alt text describe its image? | `alt_link_checks.py` | 1 per image, up to 6 a page |
 
 Client: `jev.py` (`ask`, `noul`, `choice`, `probability`, `picked`, `label`, `is_judgment`). Model pinned to `jev-1.16.0`, supported until at least December 2028. It costs $0.021 per million input tokens until 31 December 2026, then $0.042. Limits are 64k tokens per request and 32k per question. It also has `score` and `box` question types that the client does not wrap yet.
 
@@ -62,6 +63,7 @@ Client: `jev.py` (`ask`, `noul`, `choice`, `probability`, `picked`, `label`, `is
 - How your brand is named: done.
 - Recommended, advised against or only named, for the other names (item 1): done.
 - Page type deciding which checks apply (item 2): done.
+- Alt text and link text quality (item 3): done.
 - Also: AI opinion labels, fewer false alerts, and a fixed Compare summary.
 
 ---
@@ -76,14 +78,9 @@ Warned-against companies were listed as recommended (all 9 on the labelled cases
 
 When Jev is at least 70% sure of the page type, a failing or warning check that the type need not pass is left out of the GEO score (`geo_checks.NOT_EXPECTED`), never lowering it. Score alerts and budgets compare only the checks both runs were scored on (`tracking._geo_scores_to_compare`). Check the judged types with `python scripts/calibrate_content.py`. Still open: the page labels were drafted by an AI assistant and no person has checked them.
 
-### Item 3. Alt text and link text quality
+### Item 3. Built
 
-- **Today:** `seo_checks._check_image_alts` only counts whether `alt` exists. Link wording is not checked.
-- **Alt text:** ask Jev whether the `alt` describes the image. TypeSafe's documentation says it reads PNG and JPEG images. **This has never been tried here:** check the request format at docs.typesafe.ai and measure token cost first. Cap the images per page, skip decorative ones (`alt=""`), and fetch safely.
-- **Link text:** do the obvious part in code ("click here", "read more", bare addresses). Add Jev only if code proves too weak.
-- **Placement:** the unscored content group, so no score changes.
-- **Disclosure:** images would be sent to TypeSafe.
-- **Done when:** calibrated on about 40 labelled image and alt pairs, and a page with no usable images shows nothing.
+`alt_link_checks.py`: code flags generic link wording and stand-in alt text; Jev says whether alt text describes its picture, for up to six images that are not links or buttons, one request each. Check it with `python scripts/calibrate_alt.py` (on the held-out pairs no fitting alt was called wrong). Still open: images are a beta at TypeSafe; a video's still picture labelled with the video's title can be warned about; SVGs are not judged; and the labels were drafted by an AI assistant.
 
 ### Item 4. Blocked pages and soft 404s
 

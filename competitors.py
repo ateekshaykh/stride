@@ -127,7 +127,7 @@ def _crawl_competitor(competitor_id):
     if competitor is None:
         return
     try:
-        result = performance_analyzer.analyze_website(competitor.url)
+        result = performance_analyzer.analyze_website(competitor.url, judge_images=False)  # only scores are kept
         db.session.add(_snapshot_from(competitor, result))
         status, error = 'ok', None
     except requests.RequestException as exc:

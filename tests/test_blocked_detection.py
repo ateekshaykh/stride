@@ -120,7 +120,7 @@ BLOCKED_REPORT = {
 
 @pytest.fixture
 def blocked_directly(monkeypatch):
-    def raise_blocked(url, progress=None):
+    def raise_blocked(url, progress=None, judge_images=True):
         raise SiteBlockedError('the site refused automated access (HTTP 403)')
     monkeypatch.setattr(pa, '_analyze_directly', raise_blocked)
 
@@ -132,7 +132,7 @@ def test_block_propagates_without_allow_partial(blocked_directly, monkeypatch):
 
 
 def test_full_result_is_returned_untouched(monkeypatch):
-    monkeypatch.setattr(pa, '_analyze_directly', lambda url, progress=None: {'ok': True})
+    monkeypatch.setattr(pa, '_analyze_directly', lambda url, progress=None, judge_images=True: {'ok': True})
     assert pa.analyze_website('https://x.test/', allow_partial=True) == {'ok': True}
 
 
