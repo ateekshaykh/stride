@@ -2086,6 +2086,17 @@ button.composer-send {
   overflow-wrap: anywhere;
 }
 
+.vis-pages {
+  margin: 12px 0 0;
+  font-weight: 700;
+}
+
+.vis-page {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-muted);
+}
+
 .vis-verdict {
   display: inline-block;
   padding: 0 8px;

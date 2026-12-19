@@ -233,6 +233,7 @@ class VisibilityAnswer(db.Model):
     cited = db.Column(db.Boolean, nullable=False, default=False)
     sources_json = db.Column(db.Text)
     others_json = db.Column(db.Text)
+    page_json = db.Column(db.Text)  # whether the brand's own site answers the question (page_answers.py)
 
 
 class DigestSetting(db.Model):

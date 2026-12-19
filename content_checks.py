@@ -70,7 +70,7 @@ def _clip(text: str, limit: int = MAX_FIELD_CHARS) -> str:
     return ' '.join(text.split())[:limit]
 
 
-def _body_text(soup: Any) -> str:
+def body_text(soup: Any) -> str:
     """The page's own words as served, without scripts, menus and footers."""
     root = copy.copy(soup.find('main') or soup.body or soup)
     for tag in root(['script', 'style', 'noscript', 'template', 'svg', 'nav', 'footer', 'aside']):
@@ -78,26 +78,26 @@ def _body_text(soup: Any) -> str:
     return ' '.join(root.get_text(' ', strip=True).split())
 
 
-def _title(soup: Any) -> str:
+def page_title(soup: Any) -> str:
     return _clip(soup.title.get_text(' ', strip=True) if soup.title else '')
 
 
 def opening_state(soup: Any) -> dict[str, Any] | None:
     """What the direct-answer question is asked about, or None when the page has no paragraph worth asking about."""
     paragraphs = [_clip(text) for text in opening_paragraphs(soup)]
-    return {'title': _title(soup), 'opening_paragraphs': paragraphs} if paragraphs else None
+    return {'title': page_title(soup), 'opening_paragraphs': paragraphs} if paragraphs else None
 
 
 def page_state(soup: Any) -> dict[str, Any] | None:
     """What the content questions are asked about: the title, meta description, headings and the first part of the text,
     never the address. None when there is too little text to judge."""
-    text = _body_text(soup)
+    text = body_text(soup)
     if len(text.split()) < MIN_WORDS:
         return None
     meta = soup.find('meta', attrs={'name': 'description'})
     headings = [_clip(h.get_text(' ', strip=True), 150) for h in soup.find_all(['h1', 'h2', 'h3'])]
     return {
-        'title': _title(soup),
+        'title': page_title(soup),
         'meta_description': _clip((meta.get('content') or '') if meta else ''),
         'headings': [h for h in headings if h][:MAX_HEADINGS],
         'text': text[:MAX_TEXT_CHARS],

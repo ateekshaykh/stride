@@ -12,7 +12,8 @@
       two-factor sign-in, the authenticator secret and hashed recovery codes.</li>
       <li><strong>Your analyses:</strong> the web addresses you analyze and the full result for each: timings, scores, checks
       and recommendations. Addresses you ask the service to track, with their score history and any alert webhook address you add.</li>
-      <li><strong>AI visibility:</strong> the brand name, website, other names and questions you set up, and each answer an AI
+      <li><strong>AI visibility:</strong> the brand name, website, other names and questions you set up, which of your pages was
+      checked for each question and what was made of it, and each answer an AI
       model gave to them, with the pages it cited.</li>
       <li><strong>Competitors:</strong> the web addresses you ask the service to compare a tracked address with, and the scores and
       check results of each crawl of them. These are analyzed like any page, but kept apart from your own analyses.</li>
@@ -45,8 +46,10 @@
       and field data.</li>{% endif %}
       {% if uses_jev %}<li><strong>TypeSafe AI</strong> (its Jev model) receives the title, description, headings, first paragraphs and the
       first few thousand characters of text of each analyzed page, including competitors&rsquo; pages you add, to judge whether
-      the opening says what the page is about and to comment on its wording. The address is not sent. See TypeSafe&rsquo;s own
-      privacy policy for how it handles that data.</li>{% endif %}
+      the opening says what the page is about and to comment on its wording. The address is not sent. If you track AI
+      visibility, it also receives your questions, your website&rsquo;s domain, a list of your pages&rsquo; paths and link
+      texts, and the title and text of up to one of your pages for each question, to say whether your site answers it. See
+      TypeSafe&rsquo;s own privacy policy for how it handles that data.</li>{% endif %}
       {% if sends_email %}<li>The <strong>email provider</strong> used by this service delivers messages to you: sign-up
       confirmations, password resets and account notices.</li>{% endif %}
       {% if uses_monitoring %}<li>An <strong>error-monitoring service</strong> receives a record when something breaks. It is set up not to

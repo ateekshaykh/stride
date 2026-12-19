@@ -340,7 +340,7 @@ def _visibility_export(user):
             'questions': [q.text for q in VisibilityQuestion.query.filter_by(brand_id=brand.id).order_by(VisibilityQuestion.id)],
             'runs': [{'askedAt': _iso(run.created_at), 'asked': run.asked, 'answered': run.answered, 'named': run.mentioned,
                       'answers': [{'question': a.question, 'answer': a.answer, 'error': a.error, 'named': a.mentioned,
-                                   'sources': a.sources_json, 'others': a.others_json}
+                                   'sources': a.sources_json, 'others': a.others_json, 'yourPage': a.page_json}
                                   for a in answers if a.run_id == run.id]} for run in runs]})
     return result
 

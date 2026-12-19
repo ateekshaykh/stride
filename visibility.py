@@ -10,7 +10,8 @@ The rules that make the number mean something:
   citation links are left out; being cited is counted separately), not the model's opinion.
 
 Each weekly run costs one searched answer per question plus one call that picks out who else was recommended, all
-against the shared OpenAI spending cap.
+against the shared OpenAI spending cap. With a TYPESAFE_API_KEY, each run also checks whether the brand's own site
+answers each question (page_answers.py).
 """
 import json
 import re
@@ -26,6 +27,7 @@ from sqlalchemy import or_
 import agent
 import config
 import limits
+import page_answers
 import url_safety
 import visibility_ai
 from accounts import _current_user_id
@@ -138,18 +140,28 @@ def _others(answered, terms):
     return kept
 
 
+def _own_pages(site, questions):
+    """What the brand's own site says to each question; {} when that could not be worked out. Never fails the run."""
+    try:
+        return page_answers.check_site(site, questions)
+    except Exception:
+        app.logger.warning('Could not check the brand\u2019s own pages', exc_info=True)
+        return {}
+
+
 def _execute(brand_id):
     """Asks every question of a claimed brand and stores the run. The brand may be deleted while this is running."""
     brand = db.session.get(VisibilityBrand, brand_id)
     if brand is None:
         return None
-    user_id, domain, terms = brand.user_id, brand.domain, terms_of(brand)
+    user_id, site, domain, terms = brand.user_id, brand.url, brand.domain, terms_of(brand)
     questions = [q.text for q in VisibilityQuestion.query.filter_by(brand_id=brand_id).order_by(VisibilityQuestion.id)]
     db.session.commit()  # hold no database transaction while waiting on the network
 
     outcomes = [(question, *_answer_one(question)) for question in questions]
     answered = [(question, result) for question, result, _ in outcomes if result]
     others = _others(answered, terms)
+    pages = _own_pages(site, questions)
 
     brand = db.session.get(VisibilityBrand, brand_id)
     if brand is None:
@@ -162,7 +174,8 @@ def _execute(brand_id):
     for question, result, error in outcomes:
         row = VisibilityAnswer(run_id=run.id, brand_id=brand_id, user_id=user_id, question=question,
                                model=config.VISIBILITY_MODEL, error=error, mentioned=False, cited=False,
-                               sources_json='[]', others_json='[]')
+                               sources_json='[]', others_json='[]',
+                               page_json=json.dumps(pages[question]) if question in pages else None)
         if result:
             row.answer = result['answer']
             row.sources_json = json.dumps(result['sources'])
@@ -214,6 +227,15 @@ def _run_summary(run):
             'answered': run.answered, 'mentioned': run.mentioned, 'cited': run.cited}
 
 
+def _page(text):
+    """The stored result of checking the brand's own page, or None."""
+    try:
+        value = json.loads(text or 'null')
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) and value.get('url') and value.get('verdict') else None
+
+
 def _run_detail(run, domain):
     rows = VisibilityAnswer.query.filter_by(run_id=run.id).order_by(VisibilityAnswer.id).all()
     others, gap_sources = Counter(), Counter()
@@ -222,11 +244,14 @@ def _run_detail(run, domain):
         sources = _loads(row.sources_json)
         names = _loads(row.others_json)
         answers.append({'question': row.question, 'answer': row.answer, 'error': row.error, 'model': row.model,
-                        'mentioned': row.mentioned, 'cited': row.cited, 'sources': sources, 'others': names})
+                        'mentioned': row.mentioned, 'cited': row.cited, 'sources': sources, 'others': names,
+                        'page': _page(row.page_json)})
         others.update(names)
         if row.answer and not row.mentioned:  # the questions you lost: where did the assistant look instead?
             gap_sources.update({h for h in (domain_of(s.get('url', '')) for s in sources) if h and h != domain})
+    judged = [a['page']['verdict'] for a in answers if a['page'] and a['page']['verdict'] != page_answers.UNREADABLE]
     return {**_run_summary(run), 'namesChecked': run.names_ok, 'answers': answers,
+            'pagesJudged': len(judged), 'pagesAnswering': judged.count(page_answers.ANSWERED),
             'recommended': [{'name': n, 'count': c} for n, c in others.most_common(TOP)],
             'citedInstead': [{'domain': d, 'count': c} for d, c in gap_sources.most_common(TOP)]}
 

@@ -21,7 +21,7 @@ python app.py                     # http://127.0.0.1:8000
 |---|---|---|
 | `PAGESPEED_API_KEY` | Google PageSpeed Insights score and real-user vitals | those fields show "not configured" |
 | `OPENAI_API_KEY` | recommendations, comparison summaries, the Ask AI tab | analysis works, the AI parts are skipped |
-| `TYPESAFE_API_KEY` (optional) | TypeSafe's Jev model judges the "Direct-answer content" check and writes the "Content quality" section; the page's title, description, headings and first 6,000 characters of text are sent to TypeSafe | the check counts words instead, and there is no section |
+| `TYPESAFE_API_KEY` (optional) | TypeSafe's Jev model judges the "Direct-answer content" check, writes the "Content quality" section and says whether your own site answers your AI visibility questions; page titles and text are sent to TypeSafe | the check counts words instead, and neither of the others appears |
 
 Every other setting is optional and documented in [.env.example](.env.example): rate limits,
 data retention, the host and port, and whether private-network addresses may be analyzed.
@@ -155,6 +155,13 @@ the system's reduced-motion setting, and reads in full with scripts off.
   `OPENAI_CALLS_PER_DAY`/`_MONTH`; a searched answer costs noticeably more than a plain one. `VISIBILITY_MODEL` must support
   web search; `VISIBILITY_MAX_BRANDS` (3 per account, 0 turns it off). One run is a snapshot, and AI answers vary from one
   asking to the next, so read the trend rather than a single result. It covers OpenAI only.
+- **Does your own site answer?** With a `TYPESAFE_API_KEY`, each visibility run also picks one likely page of your site
+  for every question, from your home page links and sitemap, and asks Jev whether that page's text answers it. Each
+  question shows "answered", "not answered on" that page, "unclear", or that the page has too little text in its HTML to
+  judge, with a link to the page. It can be wrong in one direction more than the other: it looks at one page, so an
+  answer elsewhere on the site, or on a page that neither the home page nor the sitemap lists, is missed. It reads the
+  HTML as the server sends it, and changes no score. The code is in `page_answers.py`; after changing it, run
+  `python scripts/calibrate_page_answers.py` against the hand-labelled sites in `scripts/page_answer_labels.json`.
 - **Ask AI:** questions answered from your stored analyses.
 
 ### Sites that block scanners
@@ -484,7 +491,7 @@ are not going away). This works the same way on SQLite and Postgres.
 | `jobs.py`, `maintenance.py`, `logs.py` | Background analyses; retention, backups and the scheduler; JSON logging |
 | `performance_analyzer.py` | The analysis pipeline and the blocked-site fallback |
 | `seo_checks.py`, `geo_checks.py` | The check suites |
-| `jev.py`, `content_checks.py` | The Jev client, and what it is asked about a page |
+| `jev.py`, `content_checks.py`, `page_answers.py` | The Jev client, what it is asked about a page, and whether a site answers a question |
 | `browser_metrics.py` | Core Web Vitals in headless Chromium |
 | `pagespeed_insights.py` | Google PageSpeed Insights client |
 | `agent.py` | Recommendations, comparison and the tool-calling chat |

@@ -483,3 +483,65 @@ def test_a_brand_in_another_sites_address_is_neither_named_nor_someone_else(app_
 
 def test_a_domain_written_out_in_the_sentence_still_counts():
     assert visibility.mentions(visibility.prose('Try example.com for this.'), ['example.com'])
+
+
+# ---- whether the brand's own site answers the questions (page_answers.py)
+
+FOUND = {QUESTIONS[0]: {'url': SITE + 'speed', 'verdict': 'yes', 'model': 'Jev 1.16'},
+         QUESTIONS[1]: {'url': SITE, 'verdict': 'no', 'model': 'Jev 1.16'}}
+
+
+def test_a_run_keeps_what_the_brands_own_pages_answer(app_ctx, assistant, monkeypatch):
+    asked = []
+    monkeypatch.setattr(visibility.page_answers, 'check_site', lambda url, questions: asked.append((url, questions)) or FOUND)
+    latest = run(app_ctx, make_brand(app_ctx))['latest']
+    assert asked == [(SITE, QUESTIONS)]
+    assert [a['page'] for a in latest['answers']] == [FOUND[q] for q in QUESTIONS]
+    assert (latest['pagesAnswering'], latest['pagesJudged']) == (1, 2)
+
+
+def test_a_question_the_assistant_did_not_answer_is_still_checked_on_the_site(app_ctx, assistant, monkeypatch):
+    assistant.answers = {QUESTIONS[0]: RuntimeError('down')}
+    monkeypatch.setattr(visibility.page_answers, 'check_site', lambda url, questions: FOUND)
+    assert run(app_ctx, make_brand(app_ctx))['latest']['answers'][0]['page']['verdict'] == 'yes'
+
+
+def test_a_page_that_could_not_be_read_is_shown_but_not_counted(app_ctx, assistant, monkeypatch):
+    found = {QUESTIONS[0]: {'url': SITE, 'verdict': 'unreadable'}}
+    monkeypatch.setattr(visibility.page_answers, 'check_site', lambda url, questions: found)
+    latest = run(app_ctx, make_brand(app_ctx))['latest']
+    assert [a['page'] and a['page']['verdict'] for a in latest['answers']] == ['unreadable', None]
+    assert (latest['pagesAnswering'], latest['pagesJudged']) == (0, 0)
+
+
+def test_a_broken_page_check_leaves_the_run_as_it_was(app_ctx, assistant, monkeypatch):
+    def explode(url, questions):
+        raise RuntimeError('boom')
+    monkeypatch.setattr(visibility.page_answers, 'check_site', explode)
+    view = run(app_ctx, make_brand(app_ctx))
+    assert view['latest']['answered'] == 2 and not view['failed']
+    assert [a['page'] for a in view['latest']['answers']] == [None, None]
+
+
+def test_without_a_typesafe_key_nothing_of_the_site_is_fetched(app_ctx, assistant, monkeypatch):
+    fetched = []
+    monkeypatch.setattr(visibility.page_answers, '_fetch', fetched.append)
+    assert run(app_ctx, make_brand(app_ctx))['latest']['pagesJudged'] == 0
+    assert not fetched
+
+
+def test_the_export_includes_what_the_page_check_found(app_ctx, assistant, monkeypatch):
+    monkeypatch.setattr(visibility.page_answers, 'check_site', lambda url, questions: FOUND)
+    alice = app_ctx.create_user('alice@example.com', PASSWORD)[0]
+    run(app_ctx, make_brand(app_ctx, user_id=alice.id))
+    exported = app_ctx.accounts.export_account(alice)['aiVisibility'][0]['runs'][0]['answers']
+    assert json.loads(exported[0]['yourPage']) == FOUND[QUESTIONS[0]]
+
+
+def test_a_database_from_before_the_page_check_gets_its_column(app_ctx):
+    with app_ctx.db.engine.begin() as connection:
+        connection.execute(app_ctx.db.text('ALTER TABLE visibility_answer DROP COLUMN page_json'))
+    app_ctx.alembic_command.stamp(app_ctx.migrate.get_config(), 'd6f8a0b2c4e6')
+    app_ctx._run_migrations()
+    from sqlalchemy import inspect
+    assert 'page_json' in {c['name'] for c in inspect(app_ctx.db.engine).get_columns('visibility_answer')}

@@ -159,13 +159,56 @@ function counted(title, items, text) {
   return wrap;
 }
 
+// ---- whether the brand's own site answers the question (checked by TypeSafe's Jev on one likely page)
+
+function pathOf(url) {
+  try {
+    const { pathname } = new URL(url);
+    return pathname === '/' ? 'your home page' : pathname;
+  } catch {
+    return url;
+  }
+}
+
+const PAGE_LINE = {
+  yes: page => `Your site: answered on ${pathOf(page.url)}`,
+  no: page => `Your site: not answered on ${pathOf(page.url)}, the page we checked`,
+  unclear: page => `Your site: unclear whether ${pathOf(page.url)} answers this`,
+  unreadable: page => `Your site: ${pathOf(page.url)} has too little text in its HTML to judge`
+};
+
+const PAGE_ADVICE = {
+  no: 'If you offer this, answer the question outright on that page, or give it a page of its own.',
+  unclear: 'The page touches on this. A sentence that answers it outright would settle it.',
+  unreadable: 'The page was read as your server sends it. Text added later by JavaScript is not seen.'
+};
+
+function ownPage(page) {
+  const box = el('div');
+  box.appendChild(el('h4', 'vis-heading', 'Your own site'));
+  if (/^https?:\/\//i.test(page.url)) {
+    const link = el('a', '', page.url);
+    link.href = page.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    const checked = el('p', 'tracked-meta', 'Page checked: ');
+    checked.appendChild(link);
+    box.appendChild(checked);
+  }
+  if (PAGE_ADVICE[page.verdict]) box.appendChild(el('p', 'tracked-meta', PAGE_ADVICE[page.verdict]));
+  return box;
+}
+
 function receipt(answer) {
   const details = el('details', 'vis-answer');
   const verdict = answer.error ? 'No answer' : answer.mentioned ? 'Named' : 'Not named';
   const summary = el('summary');
   summary.append(el('span', `vis-verdict${answer.mentioned ? ' vis-verdict-yes' : ''}`, verdict),
     document.createTextNode(` ${answer.question}`));
+  const page = answer.page && PAGE_LINE[answer.page.verdict] ? answer.page : null;
+  if (page) summary.appendChild(el('span', 'vis-page', PAGE_LINE[page.verdict](page)));
   details.appendChild(summary);
+  if (page) details.appendChild(ownPage(page));
   if (answer.error) {
     details.appendChild(el('p', 'tracked-meta', answer.error));
     return details;
@@ -207,6 +250,11 @@ function results(brand) {
     const partial = latest.answered < latest.asked ? ` (${latest.asked - latest.answered} of ${latest.asked} questions got no answer)` : '';
     wrap.appendChild(el('p', 'vis-score', `Named in ${latest.mentioned} of ${latest.answered} answers${partial}`));
     wrap.appendChild(el('p', 'tracked-meta', `Your website was cited in ${latest.cited} of them.`));
+  }
+  if (latest.pagesJudged) {
+    wrap.appendChild(el('p', 'vis-pages', `Your pages answer ${latest.pagesAnswering} of ${latest.pagesJudged} questions checked.`));
+    wrap.appendChild(el('p', 'tracked-meta',
+      'Judged by an AI model (TypeSafe\u2019s Jev) on one likely page per question, so it can be wrong.'));
   }
   const past = brand.history.filter(run => run.answered > 0);
   if (past.length > 1) {

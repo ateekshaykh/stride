@@ -1521,6 +1521,36 @@ def test_the_visibility_card_shows_the_score_honestly_and_the_receipts_as_text(p
     assert page.locator('.vis-card img').count() == 0 and page.evaluate('window.__pwned') is None
 
 
+def with_own_pages():
+    latest = VIS_BRAND['latest']
+    first, second = latest['answers']
+    return {**VIS_BRAND, 'latest': {
+        **latest, 'pagesJudged': 2, 'pagesAnswering': 1, 'answers': [
+            {**first, 'page': {'url': 'https://acme.example/speed', 'verdict': 'yes'}},
+            {**second, 'page': {'url': 'javascript:window.__pwned=true', 'verdict': 'no'}}]}}
+
+
+def test_each_question_says_whether_the_brands_own_page_answers_it(page):
+    open_visibility(page, vis_payload([with_own_pages()]))
+    card = page.locator('.vis-card').inner_text()
+    assert 'Your pages answer 1 of 2 questions checked.' in card and 'it can be wrong' in card
+    first, second = page.locator('.vis-answer').nth(0), page.locator('.vis-answer').nth(1)
+    assert 'Your site: answered on /speed' in first.locator('summary').inner_text()  # seen without opening it
+    assert 'the page we checked' in second.locator('summary').inner_text()
+    first.locator('summary').click()
+    second.locator('summary').click()
+    assert first.locator('a', has_text='https://acme.example/speed').get_attribute('href') == 'https://acme.example/speed'
+    assert 'give it a page of its own' in second.inner_text()
+    assert second.locator('a').count() == 0 and page.evaluate('window.__pwned') is None  # only a web address is a link
+    assert violations(page) == []
+
+
+def test_a_brand_with_no_page_check_looks_as_before(page):
+    open_visibility(page, vis_payload([VIS_BRAND]))
+    assert 'Your site:' not in page.locator('.vis-card').inner_text()
+    assert page.locator('.vis-pages').count() == 0
+
+
 def test_the_visibility_section_has_no_axe_violations(page):
     open_visibility(page, vis_payload([VIS_BRAND]))
     page.locator('.vis-answer summary').nth(0).click()

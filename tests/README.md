@@ -58,6 +58,7 @@ What is isolated, so a test run is always safe:
 | `test_pagespeed.py` | When Lighthouse data can be trusted; SEO audit mapping |
 | `test_seo_checks.py`, `test_seo_links.py` | Every classic SEO check and link health |
 | `test_geo_checks.py` | Every GEO/AEO check |
+| `test_page_answers.py` | Which pages of a site are considered, what Jev is asked about them, and fetch safety |
 | `test_jev.py`, `test_content_checks.py`, `test_content_pipeline.py` | The Jev client; what is asked about a page and how answers read; storage, evidence and alerts |
 | `test_recommendation_ranking.py` | Impact/effort/evidence on recommendations: ranking by impact over effort, evidence checked against the analysis, odd model output |
 | `test_why_dropped.py` | The reasons given when a score drops: which checks or measurements got worse, the cap, the honest "nothing changed" case, and delivery |
