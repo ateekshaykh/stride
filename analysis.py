@@ -7,6 +7,7 @@ from sqlalchemy import func
 import agent
 import budgets
 import config
+import jev
 import limits
 import url_safety
 from accounts import _current_user_id
@@ -93,6 +94,13 @@ def get_report(public_id):
     return jsonify(payload)
 
 
+def _as_opinion(check):
+    """A model-judged check without its percentage, which the assistant sometimes read back the wrong way round."""
+    passed = check.status == 'pass'
+    return {'id': check.check_id, 'label': check.label, 'opinion': 'looks fine' if passed else 'may be a problem',
+            'advice': '' if passed else check.detail.partition('. ')[2]}
+
+
 def _get_latest_analysis(url):
     website = (Website.query.filter_by(url=url, user_id=_current_user_id())
                .order_by(Website.id.desc()).first())
@@ -111,10 +119,13 @@ def _get_latest_analysis(url):
         'seoScore': website.seo_score,
         'geoScore': website.geo_score,
         'a11yScore': website.a11y_score,
-        'checks': [
-            {'category': c.category, 'id': c.check_id, 'label': c.label, 'status': c.status, 'detail': c.detail}
-            for c in website.checks
+        # Two lists, not one with a field to say which is which: from one list the assistant took a model's opinion for a
+        # measurement and the other way round.
+        'measuredByCode': [
+            {'id': c.check_id, 'category': c.category, 'label': c.label, 'status': c.status, 'detail': c.detail}
+            for c in website.checks if not jev.is_judgment(c.detail)
         ],
+        'aiOpinions': [_as_opinion(c) for c in website.checks if jev.is_judgment(c.detail)],
         'recommendations': [
             {'priority': r.priority, 'issue': r.issue, 'impact': r.impact, 'fix': r.fix}
             for r in website.recommendations

@@ -331,3 +331,61 @@ def test_chat_adds_nothing_when_no_report_is_open(use_client):
     client = use_client(FakeClient(text('ok')))
     agent.answer_question('hi', {})
     assert [m['role'] for m in client.calls[0]['messages']].count('system') == 1
+
+
+# ---- which points of an answer are an AI's opinion
+
+JUDGED, MEASURED = {'content_claims', 'direct_answer'}, {'title', 'llms_txt', 'robots_txt'}
+
+
+@pytest.mark.parametrize(('written', 'shown'), [
+    ('Back up the claims. [content_claims]', 'Back up the claims. (AI opinion)'),
+    ('Lengthen the title. [title]', 'Lengthen the title.'),
+    ('Say what the page is. [title, content_claims]', 'Say what the page is. (partly AI opinion)'),
+    ('Both. [content_claims, direct_answer]', 'Both. (AI opinion)'),
+    ('Twice. [content_claims] [aiOpinions:content_claims]', 'Twice. (AI opinion)'),
+    ('Own label and id. (AI opinion) [content_claims]', 'Own label and id. (AI opinion)'),
+    ('A label it put on a measurement. (AI opinion) [title]', 'A label it put on a measurement.'),
+    ('A label with no id is left. (AI opinion)', 'A label with no id is left. (AI opinion)'),
+    ('In round brackets (content_claims).', 'In round brackets (AI opinion).'),
+    ('In backticks `[content_claims]`', 'In backticks (AI opinion)'),
+    ('A speed point. [ttfb]', 'A speed point.'),
+    ('An id it made up. [performance]', 'An id it made up.'),
+    ('- [title] Lengthen it', '- Lengthen it'),
+    ('With the list named. [aiOpinions.content_claims]', 'With the list named. (AI opinion)'),
+    ('Claims. [content_claims], [aiOpinions:content_claims]', 'Claims. (AI opinion)'),
+    ('Its own wording. (AI opinion: direct_answer)', 'Its own wording. (AI opinion)'),
+    ('Wrong about a measurement. (AI opinion: title)', 'Wrong about a measurement.'),
+    ('### Measured points (from "measuredByCode"):', '### Measured points:'),
+    ('Opinions from a model (aiOpinions):', 'Opinions from a model:'),
+])
+def test_cited_check_ids_become_labels_or_go(written, shown):
+    assert agent.label_opinions(written, JUDGED, MEASURED) == shown
+
+
+@pytest.mark.parametrize('writing', [
+    'Add the [alt] text to each image.',
+    'See [the guide](https://x.test/) or [title](https://x.test/title).',
+    'Style input[title] differently.',
+    'Create the file [robots.txt]',
+    'The page title (title) is short, and so is the file (robots.txt).',
+    '```\nitems = [title]\n```',
+    'Nothing to label here.\n\n1. A point',
+])
+def test_brackets_that_are_part_of_the_writing_are_left_alone(writing):
+    assert agent.label_opinions(writing, JUDGED, MEASURED) == writing
+
+
+LOOKED_UP = {'found': True, 'measuredByCode': [{'id': 'title'}], 'aiOpinions': [{'id': 'content_claims'}]}
+
+
+def test_the_chat_answer_is_labelled_from_the_checks_it_looked_up(use_client):
+    use_client(FakeClient(tool_round(('1', 'get_latest_analysis', '{"url": "https://x.test/"}')),
+                          text('1. Title. [title]\n2. Claims. [content_claims]')))
+    answer = agent.answer_question('what first?', {'get_latest_analysis': lambda url: LOOKED_UP})
+    assert answer == '1. Title.\n2. Claims. (AI opinion)'
+
+
+def test_an_answer_that_looked_nothing_up_is_left_as_written(use_client):
+    use_client(FakeClient(text('Put it in brackets: [example]')))
+    assert agent.answer_question('how?', {}) == 'Put it in brackets: [example]'

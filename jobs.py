@@ -159,7 +159,8 @@ def _persist_analysis(url, result, progress=None, report_id=None, user_id=None):
     db.session.add(website)
     for resource in result['slowResources']:
         db.session.add(SlowResource(url=resource['url'], load_time=resource['loadTime'], website=website))
-    for category, group in (('seo', seo), ('geo', geo), ('a11y', result.get('a11y') or {'checks': []})):
+    for category, group in (('seo', seo), ('geo', geo), ('a11y', result.get('a11y') or {'checks': []}),
+                            ('content', result.get('content') or {'checks': []})):
         for check in group['checks']:
             db.session.add(Check(
                 category=category,

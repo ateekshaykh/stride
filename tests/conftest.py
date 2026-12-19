@@ -169,6 +169,32 @@ def client(app_ctx, monkeypatch):
 
 
 @pytest.fixture
+def fake_jev(monkeypatch):
+    """A configured Jev that records its calls and answers from `.answers`; set `.reply` to a FakeJevReply or an
+    exception to make the call go wrong."""
+    import jev
+    from tests.helpers import FakeJevReply
+
+    class Calls(list):
+        answers: dict = {}
+        reply = None
+
+    made = Calls()
+
+    def post(url, **kwargs):
+        made.append((url, kwargs))
+        if isinstance(made.reply, Exception):
+            raise made.reply
+        return made.reply or FakeJevReply({'answers': made.answers})
+
+    monkeypatch.setenv('TYPESAFE_API_KEY', 'ts-test')
+    monkeypatch.delenv('JEV_MODEL', raising=False)
+    monkeypatch.setattr(jev.requests, 'post', post)
+    monkeypatch.setattr(jev, 'spend_ok', None)
+    return made
+
+
+@pytest.fixture
 def age_all_jobs(app_ctx):
     def _age(hours):
         for job in app_ctx.Job.query.all():

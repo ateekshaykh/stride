@@ -1,4 +1,19 @@
 """Result-shaped data shared by several test modules."""
+import requests
+
+
+class FakeJevReply:
+    """What `requests.post` would hand back from TypeSafe."""
+
+    def __init__(self, body, status=200):
+        self.body, self.status_code = body, status
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise requests.HTTPError('refused', response=self)
+
+    def json(self):
+        return self.body
 
 
 def full_result(seo=80, geo=70, pagespeed=90):

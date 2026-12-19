@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import time
 from urllib.parse import urlsplit
 
@@ -19,11 +20,41 @@ import performance_analyzer
 import url_safety
 from accounts import _current_user_id
 from core import app, db
+from geo_checks import weighted_score
 from jobs import AccountDeleted, _friendly_error, _persist_analysis, executor, ignoring_deleted_rows
 from models import TrackedUrl, Website, _utcnow
 from performance_analyzer import SiteBlockedError
 
 tracking = Blueprint('tracking', __name__)
+
+
+# The one scored check judged by an AI model. The same page asked twice has moved by up to 15 points, enough to cross the
+# pass mark, so a smaller fall than this is not news.
+JUDGED = re.compile(r'^AI judgment \((?P<model>[^)]*)\): (?P<percent>\d+)% likely')
+JUDGEMENT_NOISE = 20
+
+
+def _direct_answer_really_fell(before, now):
+    """Whether two runs of the direct-answer check can be compared, and differ by more than the model's own wobble. A run
+    judged by one model and a run judged by another, or by counting words, say nothing about the page changing."""
+    old, new = JUDGED.match(before or ''), JUDGED.match(now or '')
+    if not old and not new:
+        return True  # both counted words, which gives the same answer for the same page
+    if not old or not new or old['model'] != new['model']:
+        return False
+    return int(old['percent']) - int(new['percent']) >= JUDGEMENT_NOISE
+
+
+def _geo_score_without_wobble(previous, current):
+    """The new GEO score with a direct-answer result that only wobbled put back as it was, so that the wobble alone cannot
+    carry the score past the alert threshold."""
+    prior = next((c for c in previous.checks if c.check_id == 'direct_answer'), None)
+    checks = [c for c in current.checks if c.category == 'geo']
+    now = next((c for c in checks if c.check_id == 'direct_answer'), None)
+    if (prior is None or now is None or STATUS_RANK.get(now.status, 0) <= STATUS_RANK.get(prior.status, 0)
+            or _direct_answer_really_fell(prior.detail, now.detail)):
+        return current.geo_score
+    return weighted_score([{'id': c.check_id, 'status': prior.status if c is now else c.status} for c in checks])
 
 
 def _detect_regression(previous, current):
@@ -37,14 +68,22 @@ def _detect_regression(previous, current):
         ('PageSpeed score', previous.pagespeed_score, current.pagespeed_score),
         ('Accessibility score', previous.a11y_score, current.a11y_score),
     ):
-        if prev_val is not None and cur_val is not None and cur_val < prev_val - config.SCORE_DROP_THRESHOLD:
+        if prev_val is None or cur_val is None:
+            continue
+        judged_on = _geo_score_without_wobble(previous, current) if label == 'GEO score' else cur_val
+        if judged_on < prev_val - config.SCORE_DROP_THRESHOLD:
             issues.append(f'{label} dropped from {prev_val} to {cur_val}')
 
-    previous_status_by_check = {c.check_id: c.status for c in previous.checks}
+    before = {c.check_id: c for c in previous.checks}
     for check in current.checks:
-        prev_status = previous_status_by_check.get(check.check_id)
-        if prev_status == 'pass' and check.status in ('warn', 'fail'):
-            issues.append(f'{check.label} regressed from pass to {check.status}')
+        if check.category == 'content':
+            continue  # an AI model's advice on the wording (content_checks.py): shown in the report, never alerted on
+        prior = before.get(check.check_id)
+        if prior is None or prior.status != 'pass' or check.status not in ('warn', 'fail'):
+            continue
+        if check.check_id == 'direct_answer' and not _direct_answer_really_fell(prior.detail, check.detail):
+            continue
+        issues.append(f'{check.label} regressed from pass to {check.status}')
 
     return issues or None
 

@@ -126,14 +126,19 @@ def _content_root(soup):
     return soup.find('main') or soup.find('article') or soup.body or soup
 
 
-def _check_direct_answer(soup):
+def opening_paragraphs(soup):
+    """The first substantial paragraphs of the page's content, which the direct-answer check is judged on."""
     paragraphs = [p.get_text(' ', strip=True) for p in _content_root(soup).find_all('p')]
-    candidates = [text for text in paragraphs if len(text.split()) >= 10][:3]
+    return [text for text in paragraphs if len(text.split()) >= 10][:3]
+
+
+def _check_direct_answer(soup, probability=None):
+    """`probability` is Jev's that the opening says what the page is about (content_checks.py asks); without one the
+    check counts words."""
+    candidates = opening_paragraphs(soup)
     if not candidates:
         return _check('direct_answer', 'Direct-answer content', FAIL,
                       'No substantial paragraphs found near the top of the page.')
-    title = soup.title.get_text(' ', strip=True) if soup.title else ''
-    probability = jev.direct_answer_probability(title, candidates)
     if probability is not None:
         return _judged_direct_answer(probability)
     if any(20 <= len(text.split()) <= 60 for text in candidates):
@@ -145,7 +150,7 @@ def _check_direct_answer(soup):
 
 def _judged_direct_answer(probability):
     status = PASS if probability >= DIRECT_PASS else FAIL if probability <= DIRECT_FAIL else WARN
-    detail = f'AI judgment (Jev): {round(probability * 100)}% likely the opening says plainly what the page is about.'
+    detail = f'AI judgment ({jev.label()}): {round(probability * 100)}% likely the opening says plainly what the page is about.'
     if status != PASS:
         detail += ' Open with a short paragraph that says what the page is or offers.'
     return _check('direct_answer', 'Direct-answer content', status, detail)
@@ -259,7 +264,7 @@ def _check_js_rendering(soup, rendered_words):
                   detail + ' Many AI crawlers do not execute JavaScript.')
 
 
-def run_geo_checks(soup, final_url, response_headers, rendered_words):
+def run_geo_checks(soup, final_url, response_headers, rendered_words, direct_answer=None):
     nodes, invalid = _json_ld_nodes(soup)
     dates = _page_dates(soup, nodes)
     last_modified = response_headers.get('Last-Modified')
@@ -268,7 +273,7 @@ def run_geo_checks(soup, final_url, response_headers, rendered_words):
         _check_llms_txt(final_url),
         _check_ai_crawlers(final_url),
         _check_structured_data(nodes, invalid),
-        _check_direct_answer(soup),
+        _check_direct_answer(soup, direct_answer),
         _check_qa_structure(soup),
         _check_author(soup, nodes),
         _check_dates(dates, last_modified),

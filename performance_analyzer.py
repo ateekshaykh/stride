@@ -10,6 +10,7 @@ import fixes
 import url_safety  # noqa: F401  (installs the connection guard before any fetch)
 from a11y_checks import run_a11y_checks
 from browser_metrics import BrowserNotInstalledError, measure_core_web_vitals
+from content_checks import judge_page
 from geo_checks import run_geo_checks
 from pagespeed_insights import get_pagespeed_report, get_partial_report
 from seo_checks import run_seo_checks
@@ -206,7 +207,12 @@ def _analyze_directly(url, progress=None):
 
     _report(progress, 'Running SEO and AI-readiness checks, including link health')
     seo = run_seo_checks(soup, response.url)
-    geo = run_geo_checks(soup, response.url, response.headers, core_web_vitals['renderedWordCount'])
+    direct_answer, content = None, None
+    try:
+        direct_answer, content = judge_page(soup)
+    except Exception:
+        logger.warning('The content checks failed for %s', url, exc_info=True)
+    geo = run_geo_checks(soup, response.url, response.headers, core_web_vitals['renderedWordCount'], direct_answer)
     technology = []
     try:
         technology = detect_technologies(soup, content, response.headers)
@@ -231,6 +237,7 @@ def _analyze_directly(url, progress=None):
         'pagespeed': pagespeed,
         'seo': seo,
         'geo': geo,
+        'content': content,
         'a11y': a11y,
         'network': network,
         'technology': technology,

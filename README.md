@@ -21,7 +21,7 @@ python app.py                     # http://127.0.0.1:8000
 |---|---|---|
 | `PAGESPEED_API_KEY` | Google PageSpeed Insights score and real-user vitals | those fields show "not configured" |
 | `OPENAI_API_KEY` | recommendations, comparison summaries, the Ask AI tab | analysis works, the AI parts are skipped |
-| `TYPESAFE_API_KEY` (optional) | TypeSafe's Jev model judges the "Direct-answer content" check; the page's title and opening paragraphs are sent to TypeSafe | the check counts words instead |
+| `TYPESAFE_API_KEY` (optional) | TypeSafe's Jev model judges the "Direct-answer content" check and writes the "Content quality" section; the page's title, description, headings and first 6,000 characters of text are sent to TypeSafe | the check counts words instead, and there is no section |
 
 Every other setting is optional and documented in [.env.example](.env.example): rate limits,
 data retention, the host and port, and whether private-network addresses may be analyzed.
@@ -66,6 +66,18 @@ the system's reduced-motion setting, and reads in full with scripts off.
   about 4 on its next run.
 - **Analyze:** a URL gives scores, Core Web Vitals, SEO and GEO checks, slow resources and
   recommendations. A full run takes one to two minutes.
+- **Content quality (AI judgment):** with a `TYPESAFE_API_KEY`, each report also says what code cannot measure: whether the
+  title names what the page is about, whether the meta description matches it and gives a reason to click, whether the text
+  is concrete, whether boasts ("the best", "guaranteed") are backed up, whether it says who it is for, and what kind of page
+  it looks like. It is advice: each item passes or warns, a question the model is unsure about is left out, no score
+  changes, and tracked URLs never alert on it. AI recommendations and Ask AI can use it; a recommendation resting only on
+  such judgments is titled "AI opinion:", and Ask AI's points are marked "(AI opinion)" from the checks they cite. It reads the HTML as the server
+  sends it, so a page built by JavaScript may have too little text to judge. The questions are in `content_checks.py`;
+  after rewording one, run `python scripts/calibrate_content.py` against the hand-labelled pages in
+  `scripts/content_labels.json`.
+- **AI-judged score checks and alerts:** the same page asked twice can move the direct-answer check by a few points, enough
+  to cross its pass mark. A tracked URL alerts on it only when the probability falls by 20 points or more between two runs
+  judged by the same model version.
 - **Copy-ready fixes:** a check that fails or warns can come with the actual fix to paste in, shown collapsed under it with a
   Copy button: the `<title>`, meta description, canonical and viewport tags, a `robots.txt` (or just the lines that let the
   blocked AI crawlers in), a starter `sitemap.xml` and `llms.txt`, and JSON-LD (an `Organization`, plus an `Article` when
@@ -472,6 +484,7 @@ are not going away). This works the same way on SQLite and Postgres.
 | `jobs.py`, `maintenance.py`, `logs.py` | Background analyses; retention, backups and the scheduler; JSON logging |
 | `performance_analyzer.py` | The analysis pipeline and the blocked-site fallback |
 | `seo_checks.py`, `geo_checks.py` | The check suites |
+| `jev.py`, `content_checks.py` | The Jev client, and what it is asked about a page |
 | `browser_metrics.py` | Core Web Vitals in headless Chromium |
 | `pagespeed_insights.py` | Google PageSpeed Insights client |
 | `agent.py` | Recommendations, comparison and the tool-calling chat |

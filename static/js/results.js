@@ -224,6 +224,20 @@ export function renderCheckSection(title, group, note = '') {
   return section;
 }
 
+const PAGE_TYPE_WORDS = {
+  article: 'an article', product: 'a product page', service: 'a service page', homepage: 'a homepage',
+  listing: 'a list page', documentation: 'documentation', local_business: 'a local business page',
+};
+const CONTENT_NOTE = 'Judged by an AI model (TypeSafe\u2019s Jev) from the words of the page as the server sent it. ' +
+  'This is advice that can be wrong: it changes no score, and questions the model was unsure about are left out.';
+
+// What Jev made of the page's wording. Kept apart from the measured checks: it is not in the summary's counts.
+export function renderContentSection(content) {
+  const kind = PAGE_TYPE_WORDS[content.pageType];
+  return renderCheckSection('Content quality (AI judgment)', content,
+    kind ? `${CONTENT_NOTE} It reads this page as ${kind}.` : CONTENT_NOTE);
+}
+
 const LEVEL_WORDS = { high: 'High', medium: 'Medium', low: 'Low' };
 
 // "Impact: High · Effort: Low", and a Quick win tag when it is worth a lot for little work. Nothing is shown for a

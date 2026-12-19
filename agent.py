@@ -1,12 +1,15 @@
 import json
 import logging
 import os
+import re
 import threading
 from collections.abc import Callable
 from typing import Any, cast
 
 from openai import OpenAI
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageFunctionToolCall
+
+import jev
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +44,8 @@ MAX_TOOL_ROUNDS = 4
 RECOMMENDATION_SYSTEM_PROMPT = """You are a website performance and SEO/GEO/AEO advisor.
 You are given structured analysis data for one web page: performance metrics, Core Web
 Vitals, a PageSpeed Insights score, classic SEO checks, GEO/AEO (AI-search-readiness)
-checks and an automated accessibility audit. The checks are already marked pass/warn/fail; the
+checks, an automated accessibility audit and, under "content", another AI model's reading of the page's
+wording (advice that can be wrong, so say "may" when you rest on it). The checks are already marked pass/warn/fail; the
 timing measurements (ttfb, lcp, cls, inp) carry a rating under "performance.ratings": good,
 needs improvement or poor, by Google's published thresholds.
 
@@ -66,7 +70,11 @@ Respond ONLY with JSON in this exact shape:
   a performance problem, one of: ttfb, loadTime, pageWeight, totalWeight, requestCount, lcp,
   cls, inp, pagespeed. Use only ids that appear in the data you were given.
 Put high-impact, low-effort fixes first (1 = do this first). Return at most 8 items. If
-everything passed, return an empty list."""
+everything passed, return an empty list.
+
+Each warned check under "content" must appear in the evidence of some recommendation: fold it into the one on the same
+subject when there is one (a title that does not say what the page is about belongs with the title check), otherwise give
+it its own."""
 
 COMPARE_SYSTEM_PROMPT = """You are a website performance and SEO/GEO/AEO advisor. You are
 given summary metrics for two or more websites that were just analyzed. Write a short
@@ -80,7 +88,16 @@ CHAT_SYSTEM_PROMPT = """You are a website performance and SEO/GEO/AEO advisor wi
 to this tool's analysis history through function calls. Always call a tool to look up real
 stored data before answering a question about a specific site; never invent metrics or
 scores. If no analysis exists yet for a URL the user asks about, say so and suggest they
-analyze it first instead of guessing."""
+analyze it first instead of guessing.
+
+Stored checks come in two separate lists. "measuredByCode" was measured or counted by rules. "aiOpinions" is one AI
+model's reading of the wording and may be wrong: call each one that AI's opinion. No other check is an AI opinion. The
+recommendations are written advice based on both lists; one marked "AI opinion:" rests on the second alone. When the
+question is about wording or content, include the opinions that say something may be a problem.
+
+End each point you make about a stored check with that check's id in square brackets, such as [title] or
+[content_claims]; put two ids in one bracket when a point rests on both. Use only ids from "measuredByCode" and
+"aiOpinions"; a point about a speed or size number needs none."""
 
 TOOLS: list[ChatCompletionFunctionToolParam] = [
     {
@@ -155,6 +172,7 @@ METRIC_EVIDENCE = {
     'inp': 'Interaction to Next Paint', 'pagespeed': 'PageSpeed score',
 }
 MAX_EVIDENCE = 5
+AI_OPINION = 'AI opinion: '
 # Google's published limits: at or below the first is good, above the second is poor. The measurements are raw numbers, and
 # a model given 9644 with no unit does not reliably see a slow page, so each one is handed over with its rating.
 # Time to first byte is in seconds, as stored; LCP and INP are in milliseconds; CLS has no unit.
@@ -175,13 +193,22 @@ def performance_ratings(analysis: dict[str, Any]) -> dict[str, str]:
     return ratings
 
 
+def _judged_ids(analysis: dict[str, Any]) -> set[str]:
+    """The checks a model judged, so a recommendation resting only on them can say it is an opinion."""
+    return {str(check['id']) for group in ('geo', 'content')
+            for check in (analysis.get(group) or {}).get('checks') or []
+            if isinstance(check, dict) and check.get('id') and jev.is_judgment(check.get('detail'))}
+
+
 def _evidence_catalogue(analysis: dict[str, Any]) -> dict[str, str]:
     """Everything a recommendation may cite: the checks that failed or warned, and the performance measurements."""
     catalogue = dict(METRIC_EVIDENCE)
-    for group in ('seo', 'geo', 'a11y'):
+    for group in ('seo', 'geo', 'content', 'a11y'):
         for check in (analysis.get(group) or {}).get('checks') or []:
             if isinstance(check, dict) and check.get('status') != 'pass' and check.get('id'):
-                catalogue[str(check['id'])] = str(check.get('label') or check['id'])
+                label = str(check.get('label') or check['id'])
+                # the recommendation's own words state things as fact, so what it rests on says when that was an opinion
+                catalogue[str(check['id'])] = f'{label} (AI judgment)' if jev.is_judgment(check.get('detail')) else label
     return catalogue
 
 
@@ -189,11 +216,13 @@ def normalize_recommendations(recommendations: list[Any], analysis: dict[str, An
     """Checks what the model said against the data and puts the quick wins first.
 
     `evidence` keeps only ids the analysis really has (a made-up one is dropped) and becomes [{id, label}] so the page can
-    name them. `impactLevel` and `effort` must be one of high/medium/low or they are dropped. When any recommendation
-    carries both, the list is ranked by impact divided by effort, so a high-impact, low-effort fix comes before a
-    high-impact, high-effort one, ties keep the model's order, and the priorities are renumbered 1, 2, 3...
+    name them. One resting only on checks a model judged gets "AI opinion:" before its issue: its words state things as
+    fact, and they are all that is saved (the report, the export and Ask AI). `impactLevel` and `effort` must be one of
+    high/medium/low or they are dropped. When any recommendation carries both, the list is ranked by impact divided by
+    effort, so a high-impact, low-effort fix comes before a high-impact, high-effort one, ties keep the model's order, and
+    the priorities are renumbered 1, 2, 3...
     A list with none of these fields comes back as it was."""
-    catalogue = _evidence_catalogue(analysis)
+    catalogue, judged = _evidence_catalogue(analysis), _judged_ids(analysis)
     cleaned: list[Any] = []
     for rec in recommendations:
         if not isinstance(rec, dict):
@@ -208,7 +237,10 @@ def normalize_recommendations(recommendations: list[Any], analysis: dict[str, An
                 rec.pop(key, None)
         raw = rec.pop('evidence', None)
         ids = [i for i in (raw if isinstance(raw, list) else []) if isinstance(i, str) and i in catalogue]
-        ids = list(dict.fromkeys(ids))[:MAX_EVIDENCE]
+        ids = list(dict.fromkeys(ids))
+        if ids and judged.issuperset(ids):
+            rec['issue'] = f'{AI_OPINION}{str(rec.get("issue", "")).removeprefix(AI_OPINION)}'
+        ids = ids[:MAX_EVIDENCE]
         if ids:
             rec['evidence'] = [{'id': i, 'label': catalogue[i]} for i in ids]
         cleaned.append(rec)
@@ -257,6 +289,7 @@ def generate_recommendations(url: str, analysis: dict[str, Any]) -> list[Any] | 
         'seo': analysis['seo'],
         'geo': analysis['geo'],
         'accessibility': analysis.get('a11y'),  # automated axe findings; None when the audit could not run
+        'content': analysis.get('content'),  # an AI model's reading of the wording; None when it was not asked
         'technology': [{'name': t['name'], 'category': t['category']} for t in analysis.get('technology') or []],
     }
 
@@ -313,6 +346,66 @@ def compare_websites(summaries: list[dict[str, Any]]) -> str | None:
         return None
 
 
+# The model ends a point with the id of the check it came from (see CHAT_SYSTEM_PROMPT) and code turns that into the label.
+# Asked to write the label itself, it left it off opinions and put it on measurements.
+_LISTS = r'(?:measuredByCode|aiOpinions|ai_opinions)'
+# it sometimes writes more than the id: aiOpinions.content_claims, or (AI opinion: direct_answer)
+_PREFIX = re.compile(rf'^(?:{_LISTS}|AI opinion)[ \t]*[:.][ \t]*')
+_ONE_ID = rf'(?:{_PREFIX.pattern[1:]})?[a-z][\w-]*'
+_IDS = rf'{_ONE_ID}(?:[ \t]*,[ \t]*{_ONE_ID})*'
+_REFERENCE = re.compile(rf'[ \t]*`?(?:\[(?P<square>{_IDS})\](?!\()|\((?P<round>{_IDS})\))`?')
+_LABEL = r'\((?:partly )?AI opinion\)'
+_OWN_LABEL = re.compile(rf'[ \t]*{_LABEL}(?:[ \t]*,(?=[ \t]*[\[(]))?', re.IGNORECASE)
+_REPEATED_LABEL = re.compile(rf'( {_LABEL})(?:[ \t]*,?[ \t]*{_LABEL})+')
+# the lists' names, which mean nothing to a reader: "Measured points (from "measuredByCode")"
+_LIST_NAME = re.compile(rf'[ \t]*[(\[](?:from )?["\'`]?{_LISTS}["\'`]?[)\]]', re.IGNORECASE)
+
+
+def _cited(match: re.Match[str]) -> list[str]:
+    return [_PREFIX.sub('', part.strip()) for part in (match['square'] or match['round']).split(',')]
+
+
+def _is_reference(match: re.Match[str], known: set[str]) -> bool:
+    """Whether a bracket is the model pointing at a check, rather than part of what it is saying."""
+    before = match.string[match.start() - 1:match.start()]
+    if before.isalnum() and match[0].startswith(('[', '(')):
+        return False  # attached to a word, as in the selector input[title]
+    ids = _cited(match)
+    if match['round']:  # words in round brackets are ordinary writing; only what can be nothing but ids counts
+        prefixed = _PREFIX.match(match['round'])
+        return all(i in known and (prefixed or '_' in i) for i in ids)
+    if any(i in known or i in METRIC_EVIDENCE for i in ids):
+        return True
+    # an id it made up: set apart, at the end of the line
+    return match[0][0].isspace() and not match.string[match.end():].strip(' .')
+
+
+def label_opinions(answer: str, judged: set[str], measured: set[str]) -> str:
+    """The answer with each cited check id swapped for "(AI opinion)" when a model judged that check, and removed when code
+    measured it. Code blocks are left alone."""
+    known = judged | measured
+
+    def swap(match: re.Match[str]) -> str:
+        if not _is_reference(match, known):
+            return match[0]
+        ids = [i for i in _cited(match) if i in known]
+        opinions = sum(i in judged for i in ids)
+        if not opinions:
+            return ''
+        return ' (AI opinion)' if opinions == len(ids) else ' (partly AI opinion)'
+
+    lines, in_code = [], False
+    for line in answer.split('\n'):
+        if line.lstrip().startswith('```'):
+            in_code = not in_code
+        elif not in_code:
+            if any(_is_reference(m, known) and known.intersection(_cited(m)) for m in _REFERENCE.finditer(line)):
+                line = _OWN_LABEL.sub('', line)  # where a check is cited, code decides the label, not the model
+            line = _REPEATED_LABEL.sub(r'\1', _REFERENCE.sub(swap, _LIST_NAME.sub('', line)))
+        lines.append(line)
+    return '\n'.join(lines)
+
+
 def answer_question(question: str, tool_impls: dict[str, Callable[..., Any]],
                     history: list[dict[str, Any]] | None = None, open_url: str | None = None) -> str | None:
     client = _get_client()
@@ -329,6 +422,8 @@ def answer_question(question: str, tool_impls: dict[str, Callable[..., Any]],
             messages.append({'role': turn['role'], 'content': turn['content']})
     messages.append({'role': 'user', 'content': question})
 
+    judged: set[str] = set()  # ids of the checks looked up for this answer, by who judged them
+    measured: set[str] = set()
     for _ in range(MAX_TOOL_ROUNDS):
         if not _spend_allowed():
             return "The AI agent has reached its spending cap for now (OPENAI_CALLS_PER_DAY/_MONTH). Try again later."
@@ -340,7 +435,8 @@ def answer_question(question: str, tool_impls: dict[str, Callable[..., Any]],
 
         message = response.choices[0].message
         if not message.tool_calls:
-            return message.content
+            answer = message.content
+            return label_opinions(answer, judged, measured) if answer and (judged or measured) else answer
 
         messages.append(message)
         for call in message.tool_calls:
@@ -352,6 +448,9 @@ def answer_question(question: str, tool_impls: dict[str, Callable[..., Any]],
                 args = {}
             impl = tool_impls.get(name)
             result = impl(**args) if impl else {'error': f'Unknown tool {name}'}
+            if isinstance(result, dict):
+                judged.update(check['id'] for check in result.get('aiOpinions') or [])
+                measured.update(check['id'] for check in result.get('measuredByCode') or [])
             messages.append({
                 'role': 'tool',
                 'tool_call_id': tool_call.id,

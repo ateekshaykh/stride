@@ -38,7 +38,9 @@ def test_latest_analysis_returns_the_newest_with_details(app_ctx, add_site):
     add_site(seo=88, checks=[('title', 'Title tag', 'warn')], recs=[(1, 'Fix title')])
     result = app_ctx._get_latest_analysis('https://x.test/')
     assert result['found'] is True and result['seoScore'] == 88
-    assert result['checks'] == [{'category': 'seo', 'id': 'title', 'label': 'Title tag', 'status': 'warn', 'detail': 'd'}]
+    assert result['measuredByCode'] == [{'id': 'title', 'category': 'seo', 'label': 'Title tag', 'status': 'warn',
+                                         'detail': 'd'}]
+    assert result['aiOpinions'] == []
     assert result['recommendations'] == [{'priority': 1, 'issue': 'Fix title', 'impact': 'i', 'fix': 'f'}]
     assert {'loadTime', 'ttfb', 'lcp', 'cls', 'inp', 'pagespeedScore', 'geoScore'} <= set(result)
 

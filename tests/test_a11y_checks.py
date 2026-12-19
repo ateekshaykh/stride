@@ -161,7 +161,7 @@ def test_the_score_and_each_rule_are_stored_with_the_analysis(app_ctx):
     assert {(c.category, c.check_id, c.status) for c in site.checks if c.category == 'a11y'} == {
         ('a11y', 'a11y_image-alt', 'fail'), ('a11y', 'a11y_ok', 'pass')}
     latest = app_ctx._get_latest_analysis('https://x.test/')
-    assert latest['a11yScore'] == 72 and any(c['category'] == 'a11y' for c in latest['checks'])
+    assert latest['a11yScore'] == 72 and any(c['category'] == 'a11y' for c in latest['measuredByCode'])
 
 
 def test_an_analysis_without_the_audit_stores_no_score(app_ctx):

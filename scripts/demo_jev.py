@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from bs4 import BeautifulSoup  # noqa: E402
 
 import config  # noqa: E402,F401  (loads .env)
+import content_checks  # noqa: E402
 import geo_checks  # noqa: E402
 import jev  # noqa: E402
 
@@ -29,19 +30,17 @@ SAMPLES = [
 def main():
     if not jev.is_configured():
         raise SystemExit('Set TYPESAFE_API_KEY in .env first.')
-    ask_jev = jev.direct_answer_probability
     print("Page title: Joe's Plumbing - Pune")
     for name, text in SAMPLES:
         soup = BeautifulSoup(PAGE.format(text), 'html.parser')
-        jev.direct_answer_probability = lambda title, paragraphs: None  # no answer: the check counts words
-        counted = geo_checks._check_direct_answer(soup)['status']
-        jev.direct_answer_probability = ask_jev
-        judged = geo_checks._check_direct_answer(soup)
-        verdict = judged['status'].upper() if 'Jev' in judged['detail'] else 'NO ANSWER (see the warning above)'
+        counted = geo_checks._check_direct_answer(soup)['status']  # with no probability the check counts words
+        probability = content_checks.direct_answer_probability(content_checks.opening_state(soup))
+        judged = geo_checks._check_direct_answer(soup, probability)
+        verdict = judged['status'].upper() if probability is not None else 'NO ANSWER (see the warning above)'
         print(f'\n{name}: "{text}"')
         print(f'  Counting words: {counted.upper()}')
         print(f'  Asking Jev:     {verdict}')
-        if 'Jev' in judged['detail']:
+        if probability is not None:
             print(f'  {judged["detail"]}')
 
 

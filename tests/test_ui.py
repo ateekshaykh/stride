@@ -1630,6 +1630,29 @@ def test_a_result_without_the_audit_shows_no_accessibility_meter_or_section(page
     assert 'Accessibility' not in page.inner_text('#result')
 
 
+CONTENT_RESULT = {
+    **FULL_RESULT,
+    'content': {'pageType': 'service', 'checks': [
+        {'id': 'content_specific', 'label': 'Concrete details', 'status': 'warn',
+         'detail': 'AI judgment (Jev 1.16): 8% likely the text gives concrete details.'},
+        {'id': 'content_title', 'label': 'Title says what the page is', 'status': 'pass',
+         'detail': 'AI judgment (Jev 1.16): 96% likely the title says what this page in particular is about.'},
+    ]},
+}
+
+
+def test_the_content_section_says_who_judged_it_and_stays_out_of_the_counts(page):
+    run_analysis(page, FULL_RESULT)
+    counts, overall = page.locator('.count-pill').all_inner_texts(), overall_score(page)
+    assert page.locator('.seo-section', has_text='Content quality').count() == 0
+    run_analysis(page, CONTENT_RESULT)
+    text = page.locator('.seo-section', has_text='Content quality (AI judgment)').inner_text()
+    assert 'Concrete details' in text and 'can be wrong' in text and 'changes no score' in text
+    assert 'reads this page as a service page' in text
+    assert page.locator('.count-pill').all_inner_texts() == counts and overall_score(page) == overall
+    assert violations(page) == []
+
+
 def test_the_accessibility_findings_count_in_the_summary_and_the_page_has_no_axe_violations(page):
     run_analysis(page, A11Y_RESULT)
     counts = page.inner_text('.result-summary-counts')

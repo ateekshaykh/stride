@@ -43,8 +43,9 @@
       text of your page. It searches the web to answer. See OpenAI&rsquo;s own privacy policy for how it handles that data.</li>{% endif %}
       {% if uses_pagespeed %}<li><strong>Google PageSpeed Insights</strong> receives the address you analyzed, to return its score
       and field data.</li>{% endif %}
-      {% if uses_jev %}<li><strong>TypeSafe AI</strong> (its Jev model) receives the title and first paragraphs of each analyzed page,
-      including competitors&rsquo; pages you add, to judge whether the opening says what the page is about. See TypeSafe&rsquo;s own
+      {% if uses_jev %}<li><strong>TypeSafe AI</strong> (its Jev model) receives the title, description, headings, first paragraphs and the
+      first few thousand characters of text of each analyzed page, including competitors&rsquo; pages you add, to judge whether
+      the opening says what the page is about and to comment on its wording. The address is not sent. See TypeSafe&rsquo;s own
       privacy policy for how it handles that data.</li>{% endif %}
       {% if sends_email %}<li>The <strong>email provider</strong> used by this service delivers messages to you: sign-up
       confirmations, password resets and account notices.</li>{% endif %}
