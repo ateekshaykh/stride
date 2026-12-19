@@ -129,7 +129,8 @@ def _crawl_competitor(competitor_id):
     try:
         result = performance_analyzer.analyze_website(competitor.url, judge_images=False)  # only scores are kept
         db.session.add(_snapshot_from(competitor, result))
-        status, error = 'ok', None
+        # read, but not the real page: the numbers are kept and the row says what they are of
+        status, error = 'ok', (result.get('pageProblem') or {}).get('message')
     except requests.RequestException as exc:
         db.session.rollback()
         status, error = ('blocked' if isinstance(exc, SiteBlockedError) else 'error'), _friendly_error(exc)

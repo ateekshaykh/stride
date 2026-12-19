@@ -89,7 +89,8 @@ say a site needs to catch up only on what its own behindOn lists. Only use the n
 suggest what to change, not even in general words such as content, metadata or optimisation: say
 which score is behind and by how much, and that the site's full report says what to fix.
 Some entries may be marked "unavailable" (the site could not be analyzed) or "partial" (only
-some metrics could be collected). Say so plainly; never guess at missing numbers."""
+some metrics could be collected). One with "problem" was not the page asked for, such as an error page or a sign-in
+form. Say so plainly; never guess at missing numbers."""
 
 CHAT_SYSTEM_PROMPT = """You are a website performance and SEO/GEO/AEO advisor with access
 to this tool's analysis history through function calls. Always call a tool to look up real

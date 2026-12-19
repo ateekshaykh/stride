@@ -102,7 +102,7 @@ def test_the_analyzer_returns_the_group_and_scores_the_direct_answer_from_the_sa
     assert [c['id'] for c in result['content']['checks']] == ['content_specific']
     direct = next(c for c in result['geo']['checks'] if c['id'] == 'direct_answer')
     assert direct['status'] == 'fail' and '5% likely' in direct['detail']
-    assert len(fake_jev) == 2
+    assert len(fake_jev) == 3  # the direct answer, the content questions, and whether this is the page asked for
 
 
 def geo_run(app_ctx, direct, score, other='pass'):

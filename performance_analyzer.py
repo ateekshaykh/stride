@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 
 import alt_link_checks
 import fixes
+import page_problem
 import url_safety  # noqa: F401  (installs the connection guard before any fetch)
 from a11y_checks import run_a11y_checks
 from browser_metrics import BrowserNotInstalledError, measure_core_web_vitals
@@ -77,7 +78,8 @@ class SiteBlockedError(requests.RequestException):
 
 CHALLENGE_MARKERS = (
     'captcha', 'verify you are human', 'are you a human', 'access denied',
-    'unusual traffic', 'attention required', 'just a moment', 'enable javascript and cookies',
+    'unusual traffic', 'attention required', 'just a moment', 'enable javascript and cookies', 'client challenge',
+    'verifying your browser',
 )
 
 
@@ -218,6 +220,11 @@ def _analyze_directly(url, progress=None, judge_images=True):
         direct_answer, content = judge_page(soup)
     except Exception:
         logger.warning('The content checks failed for %s', url, exc_info=True)
+    problem = None
+    try:
+        problem = page_problem.check(soup, _visible_word_count(soup))
+    except Exception:
+        logger.warning('Checking what kind of response %s gave failed', url, exc_info=True)
     try:
         wording = alt_link_checks.run_checks(soup, response.url, images, judge_images)
     except Exception:
@@ -241,6 +248,7 @@ def _analyze_directly(url, progress=None, judge_images=True):
     pagespeed_pool.shutdown()
 
     return {
+        **({'pageProblem': problem} if problem else {}),
         'loadTime': total_time,
         'ttfb': ttfb,
         'pageWeight': page_weight,

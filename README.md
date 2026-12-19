@@ -75,6 +75,14 @@ the system's reduced-motion setting, and reads in full with scripts off.
   sends it, so a page built by JavaScript may have too little text to judge. The questions are in `content_checks.py`;
   after rewording one, run `python scripts/calibrate_content.py` against the hand-labelled pages in
   `scripts/content_labels.json`.
+- **Not the page you meant:** a "page not found" that answers 200, a sign-in form or bot check, and a parked or
+  unfinished site are flagged with a warning on the report, on Compare and competitor rows, and in the history. Code reads
+  the plain case from the title or main heading; with a `TYPESAFE_API_KEY`, Jev is asked about the rest (one call a page),
+  and flags only when at least 70% sure. The scores are kept and shown, but no AI recommendations are written. A tracked
+  URL that was fine and now shows one of these (at least 90% sure, or by code) sends one alert saying so instead of score
+  alerts, and when it comes back it is compared with the last run of the real page. A site that shows its home page at any
+  address looks like real content and is not caught. The code is in `page_problem.py`; after changing it, run
+  `python scripts/calibrate_page_problem.py`.
 - **Link wording and alt text:** also in "Content quality", with or without a key, code flags links whose words say
   nothing about where they lead ("learn more", a bare address) and alt text that is a file name, a long number or a word
   like "image". With a key, Jev also says whether alt text describes its picture, for up to six images of a page (one call

@@ -155,6 +155,7 @@ def _persist_analysis(url, result, progress=None, report_id=None, user_id=None):
         geo_score=geo['score'],
         a11y_score=(result.get('a11y') or {}).get('score'),
         network_json=json.dumps(result['network']) if result.get('network') else None,
+        problem_json=json.dumps(result['pageProblem']) if result.get('pageProblem') else None,
     )
     db.session.add(website)
     for resource in result['slowResources']:
@@ -173,8 +174,11 @@ def _persist_analysis(url, result, progress=None, report_id=None, user_id=None):
 
     if progress:
         progress('Writing recommendations')
-    recommendations = agent.generate_recommendations(url, result) or []
-    result['recommendationsStatus'] = agent.last_status()  # why there are none, if the AI could not be asked or did not answer
+    if result.get('pageProblem'):  # advice on improving an error page or a sign-in form would be beside the point
+        recommendations, result['recommendationsStatus'] = [], 'page_problem'
+    else:
+        recommendations = agent.generate_recommendations(url, result) or []
+        result['recommendationsStatus'] = agent.last_status()  # why there are none, if the AI could not be asked or did not answer
     for rec in recommendations:
         db.session.add(Recommendation(
             priority=rec.get('priority', 0),
@@ -370,6 +374,8 @@ def _compare_entry(entry):
     }
     if result.get('partial'):
         summary['partial'] = 'the site blocked our scanner; only some metrics are available'
+    if result.get('pageProblem'):
+        summary['problem'] = result['pageProblem']['message']
     return summary
 
 
@@ -389,7 +395,7 @@ def _is_complete(result):
     """Whether an analysis is worth showing again instead of re-running. A partial result (the site
     blocked our scanner), one where PageSpeed failed, or one whose AI service was unavailable might come out whole on
     the next try, so those are never reused."""
-    if result.get('partial'):
+    if result.get('partial') or result.get('pageProblem'):  # a sign-in wall or an outage may be gone on the next try
         return False
     if result.get('recommendationsStatus') == agent.UNAVAILABLE:  # the AI service failed; the next try may work
         return False

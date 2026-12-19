@@ -1025,6 +1025,12 @@ button.composer-send {
   color: var(--text-muted);
 }
 
+.run-flag {
+  justify-self: start;
+  align-self: center;
+  white-space: nowrap;
+}
+
 .rec-tag-win {
   color: var(--success);
   border-color: var(--success);

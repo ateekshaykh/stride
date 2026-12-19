@@ -250,6 +250,12 @@ export function renderContentSection(content) {
   return renderCheckSection('Content quality', content, kind ? `${note} The model reads this page as ${kind}.` : note);
 }
 
+// What a run saw instead of the page, as a short tag for lists of runs (see page_problem.py).
+const PROBLEM_TAGS = { not_found: 'Not found page', barrier: 'Sign-in or bot check', placeholder: 'Placeholder' };
+export function problemTag(kind) {
+  return PROBLEM_TAGS[kind] ? ` <span class="rec-tag run-flag">${PROBLEM_TAGS[kind]}</span>` : '';
+}
+
 const LEVEL_WORDS = { high: 'High', medium: 'Medium', low: 'Low' };
 
 // "Impact: High · Effort: Low", and a Quick win tag when it is worth a lot for little work. Nothing is shown for a
@@ -288,6 +294,7 @@ function recommendationEvidence(rec) {
 // Said when there are no recommendations, by reason. `status` is undefined for a report made before the reason was kept, null
 // when the AI was asked and answered, and otherwise says why it could not.
 const NO_RECOMMENDATIONS = {
+  page_problem: 'No AI recommendations were written, because this does not look like the page itself.',
   not_configured: 'AI recommendations are turned off on this server (no OpenAI API key is set). The scores and checks above are not affected.',
   spend_cap: 'AI recommendations are paused for now: this server\u2019s limit on AI use has been reached. The scores and checks above are not affected. ' +
     'Run a new analysis later to try again.',

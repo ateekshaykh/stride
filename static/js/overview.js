@@ -4,6 +4,7 @@ import { p75, renderHistoryChart, renderMetricChart, sparkline, HISTORY_CHART_SE
 import { VIEWER } from './core.js';
 import { loadingBlock } from './icons.js';
 import { renderNetwork } from './network.js';
+import { problemTag } from './results.js';
 import { errorMessage, errorText, escapeHtml, formatBytes, formatDate, scoreOrNa } from './util.js';
 
 const container = document.getElementById('overview');
@@ -36,7 +37,7 @@ function siteRow(site) {
   const cell = key => scoreOrNa(site.latest[key]);
   const lcp = site.latest.lcp;
   return `<tr data-url="${escapeHtml(site.url)}" aria-selected="${site.url === selectedUrl}">
-    <td><button type="button" class="site-pick" aria-pressed="${site.url === selectedUrl}">${escapeHtml(site.url)}</button></td>
+    <td><button type="button" class="site-pick" aria-pressed="${site.url === selectedUrl}">${escapeHtml(site.url)}</button>${problemTag(site.problem)}</td>
     <td data-label="SEO">${cell('seoScore')}</td><td data-label="GEO">${cell('geoScore')}</td><td data-label="PageSpeed">${cell('pagespeedScore')}</td><td data-label="Accessibility">${cell('a11yScore')}</td>
     <td data-label="LCP">${lcp == null ? 'n/a' : milliseconds(lcp)}</td><td data-label="Failing">${site.failingChecks}</td><td data-label="Runs">${site.runs}</td>
     <td data-label="Tracked">${site.tracked ? 'Yes' : 'No'}</td></tr>`;
@@ -46,7 +47,7 @@ function historyRow(r) {
   const scores = HISTORY_CHART_SERIES.map(series =>
     `<span class="history-row-score"><span class="history-legend-dot" style="background:${series.color}"></span>${scoreOrNa(r[series.key])}</span>`
   ).join('');
-  return `<div class="history-row"><span class="history-row-date">${escapeHtml(formatDate(r.analyzedAt) || '?')}</span><span class="history-row-scores">${scores}</span><span class="history-row-load">${r.loadTime.toFixed(2)}s</span>${r.reportId ? `<a class="history-row-link" href="/r/${encodeURIComponent(r.reportId)}">Full report</a>` : ''}</div>`;
+  return `<div class="history-row"><span class="history-row-date">${escapeHtml(formatDate(r.analyzedAt) || '?')}${problemTag(r.problem)}</span><span class="history-row-scores">${scores}</span><span class="history-row-load">${r.loadTime.toFixed(2)}s</span>${r.reportId ? `<a class="history-row-link" href="/r/${encodeURIComponent(r.reportId)}">Full report</a>` : ''}</div>`;
 }
 
 // A trend needs two runs. With one, say what it measured and how that stands against the target.

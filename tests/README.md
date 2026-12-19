@@ -59,6 +59,7 @@ What is isolated, so a test run is always safe:
 | `test_seo_checks.py`, `test_seo_links.py` | Every classic SEO check and link health |
 | `test_geo_checks.py` | Every GEO/AEO check |
 | `test_alt_link_checks.py` | The link wording and alt text advice, the images sent to be judged, and how the answers read |
+| `test_page_problem.py` | Telling a soft 404, a sign-in wall or a placeholder from a real page, and what is kept and alerted |
 | `test_brand_role.py` | What Jev is asked about how an answer treats your brand and the other names, and how its replies read |
 | `test_page_answers.py` | Which pages of a site are considered, what Jev is asked about them, and fetch safety |
 | `test_jev.py`, `test_content_checks.py`, `test_content_pipeline.py` | The Jev client; what is asked about a page and how answers read; storage, evidence and alerts |

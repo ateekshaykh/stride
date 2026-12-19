@@ -1,4 +1,5 @@
 """The database tables, and the rate-limit table with the limiter that uses it."""
+import json
 import secrets
 from datetime import UTC, datetime
 
@@ -35,6 +36,16 @@ class Website(db.Model):
     report_id = db.Column(db.String(24))  # the Job report this run came from (that report is pruned sooner)
     created_at = db.Column(db.DateTime, default=_utcnow)
     network_json = db.Column(db.Text)  # what the headless browser downloaded (see browser_metrics); None for older analyses
+    problem_json = db.Column(db.Text)  # set when this was not the page asked for, such as a soft 404 (page_problem.py)
+
+    @property
+    def problem(self):
+        """{'kind', 'by', 'chance', 'message'} when the run saw something other than the page, else None."""
+        try:
+            value = json.loads(self.problem_json or 'null')
+        except ValueError:
+            return None
+        return value if isinstance(value, dict) else None
     slow_resources = db.relationship('SlowResource', backref='website', lazy=True)
     checks = db.relationship('Check', backref='website', lazy=True)
     recommendations = db.relationship('Recommendation', backref='website', lazy=True)

@@ -27,7 +27,7 @@ Two AI services:
 - There is no `pytest-xdist`. To save time, start several pytest processes on separate file groups, keeping alphabetical order inside a group: `test_server_settings.py` leaves debug mode on and breaks `test_error_responses.py` if that runs after it.
 - A browser test that locks the app (creates a user) after the page fixture has loaded must call `let_the_page_finish_loading(request)` first, or it fails now and then in CI.
 - A script that runs the app on a temporary `DATABASE_URL` must call `schema.prepare_database()` first.
-- New database columns need an Alembic migration in `migrations/versions/`. The current head is `b4d6f8a0c2e5`.
+- New database columns need an Alembic migration in `migrations/versions/`. The current head is `c5e7a9b1d3f6`.
 
 ## 3. How Jev is used now
 
@@ -39,6 +39,7 @@ Two AI services:
 | How an AI answer names your brand | `brand_role.py` | 1 per answer that names you |
 | Which other names an answer recommends or advises against | `brand_role.judge_names` | 1 per answer that names others |
 | Does alt text describe its image? | `alt_link_checks.py` | 1 per image, up to 6 a page |
+| Is this the page asked for? | `page_problem.py` | 1 per page |
 
 Client: `jev.py` (`ask`, `noul`, `choice`, `probability`, `picked`, `label`, `is_judgment`). Model pinned to `jev-1.16.0`, supported until at least December 2028. It costs $0.021 per million input tokens until 31 December 2026, then $0.042. Limits are 64k tokens per request and 32k per question. It also has `score` and `box` question types that the client does not wrap yet.
 
@@ -64,6 +65,7 @@ Client: `jev.py` (`ask`, `noul`, `choice`, `probability`, `picked`, `label`, `is
 - Recommended, advised against or only named, for the other names (item 1): done.
 - Page type deciding which checks apply (item 2): done.
 - Alt text and link text quality (item 3): done.
+- Blocked pages and soft 404s (item 4): done.
 - Also: AI opinion labels, fewer false alerts, and a fixed Compare summary.
 
 ---
@@ -82,14 +84,9 @@ When Jev is at least 70% sure of the page type, a failing or warning check that 
 
 `alt_link_checks.py`: code flags generic link wording and stand-in alt text; Jev says whether alt text describes its picture, for up to six images that are not links or buttons, one request each. Check it with `python scripts/calibrate_alt.py` (on the held-out pairs no fitting alt was called wrong). Still open: images are a beta at TypeSafe; a video's still picture labelled with the video's title can be warned about; SVGs are not judged; and the labels were drafted by an AI assistant.
 
-### Item 4. Blocked pages and soft 404s
+### Item 4. Built
 
-- **Today:** `performance_analyzer._blocked_reason` uses the status code, captcha words on a thin page, and empty pages. A "page not found" that returns 200 is audited as a real page.
-- **Design:** simple code signals first (title or main heading says not found), then a Jev `choice` over the title and first 1,500 characters: real content, not-found page, bot check or sign-in wall, parked or under construction.
-- **Behaviour:** show a warning banner. Do not refuse the analysis on Jev's word alone.
-- **Decide first:** should such a run be saved to history?
-- **Calibration:** real soft 404s as positives; the pages in `content_labels.json` as negatives.
-- **Done when:** none of the ordinary pages is flagged.
+`page_problem.py` flags a "page not found" that answers 200, a sign-in form or bot check, and a placeholder: code reads the title and heading, then Jev is asked. Flagged runs are saved and marked (`Website.problem_json`), get no AI recommendations, and a tracked page that turns into one alerts once. Check it with `python scripts/calibrate_page_problem.py`. Still open: a home page served at any address is not caught, and the labels were drafted by an AI assistant.
 
 ### Item 5. Q&A structure
 

@@ -48,7 +48,14 @@ function scoreTable(data, onRemove) {
 
   data.competitors.forEach(rival => {
     const row = document.createElement('tr');
-    row.appendChild(cell(hostOf(rival.url) || rival.url));
+    const name = cell(hostOf(rival.url) || rival.url);
+    if (rival.scores && rival.status === 'ok' && rival.error) {  // read, but not the page asked for
+      const note = document.createElement('p');
+      note.className = 'competitor-note';
+      note.textContent = rival.error;
+      name.appendChild(note);
+    }
+    row.appendChild(name);
     if (rival.scores) {
       COLUMNS.forEach(([key]) => row.appendChild(cell(rivalScore(rival.scores[key], rival.lead ? rival.lead[key] : null))));
     } else {

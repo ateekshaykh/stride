@@ -111,6 +111,13 @@ export function renderAnalysis(data, url, ref = {}, { moveFocus = false } = {}) 
     banner.innerHTML = `${icon('warning-circle', { size: 16 })}<span>${escapeHtml(data.partial.message)}</span>`;
     resultDiv.appendChild(banner);
   }
+  if (data.pageProblem) {  // it answered, but not with the page asked for
+    const banner = document.createElement('div');
+    banner.className = 'partial-banner';
+    banner.setAttribute('role', 'status');
+    banner.innerHTML = `${icon('warning-circle', { size: 16 })}<span>${escapeHtml(data.pageProblem.message)}</span>`;
+    resultDiv.appendChild(banner);
+  }
   resultDiv.appendChild(renderResultSummary(url, {
     seo: data.seo ? data.seo.score : null,
     geo: data.geo ? data.geo.score : null,

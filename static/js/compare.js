@@ -78,6 +78,7 @@ export function renderCompare(data, ref = {}, { moveFocus = false } = {}) {
         ${maxA11y == null ? '' : scoreBadge('Accessibility', a11yScore, a11yScore != null && a11yScore === maxA11y)}
       </div>
       ${r.result.partial ? '<p class="compare-card-note">Partial data: this site blocked our scanner.</p>' : ''}
+      ${r.result.pageProblem ? `<p class="compare-card-note">${escapeHtml(r.result.pageProblem.message)}</p>` : ''}
     `;
     grid.appendChild(card);
   });

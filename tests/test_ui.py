@@ -490,6 +490,15 @@ def test_history_rows_link_to_their_full_report(page):
     assert page.get_attribute('.history-row-link', 'href') == '/r/abc123'
 
 
+def test_runs_that_did_not_see_the_page_are_tagged_on_the_dashboard(page):
+    rows = two_runs()
+    open_overview(page, [rows[0], {**rows[1], 'problem': 'not_found'}], problem='not_found')
+    assert [row.locator('.run-flag').count() for row in page.locator('.history-row').all()] == [1, 0]  # newest first
+    assert page.locator('.history-row .run-flag').inner_text() == 'Not found page'
+    assert page.locator('.sites-overview .run-flag').inner_text() == 'Not found page'
+    assert violations(page) == []
+
+
 def two_runs():
     base = {'loadTime': 1.2, 'ttfb': 0.3, 'totalWeight': 150000, 'requestCount': 12, 'pagespeedScore': None,
             'geoScore': 60, 'a11yScore': 90, 'cls': 0.02, 'inp': 90, 'reportId': None}
@@ -1462,6 +1471,14 @@ def test_removing_a_competitor_calls_delete_for_that_one(page):
     assert deleted == ['DELETE']
 
 
+def test_a_competitor_that_is_not_the_page_shows_its_numbers_and_says_so(page):
+    first = {**COMPARISON['competitors'][0], 'error': 'This looks like <img src=x onerror=window.__pwned=true> nothing.'}
+    open_competitors(page, {**COMPARISON, 'competitors': [first]})
+    body = page.locator('.competitors-body')
+    assert 'This looks like <img' in body.inner_text() and '72' in body.inner_text()
+    assert body.locator('img').count() == 0 and page.evaluate('window.__pwned') is None
+
+
 def test_the_add_form_is_hidden_once_the_maximum_is_reached(page):
     full = {**COMPARISON, 'max': 3}
     open_competitors(page, full)
@@ -1730,6 +1747,17 @@ def test_the_content_section_says_who_judged_it_and_stays_out_of_the_counts(page
     assert 'Concrete details' in text and 'can be wrong' in text and 'change no score' in text
     assert 'reads this page as a service page' in text
     assert page.locator('.count-pill').all_inner_texts() == counts and overall_score(page) == overall
+    assert violations(page) == []
+
+
+def test_a_page_that_was_not_the_one_asked_for_is_said_at_the_top(page):
+    run_analysis(page, FULL_RESULT)
+    assert page.locator('.partial-banner').count() == 0
+    problem = {'kind': 'not_found', 'message': 'This looks like <img src=x onerror=window.__pwned=true> nothing.'}
+    run_analysis(page, {**FULL_RESULT, 'pageProblem': problem, 'recommendations': [], 'recommendationsStatus': 'page_problem'})
+    assert 'This looks like <img' in page.inner_text('.partial-banner')
+    assert 'No AI recommendations were written, because this does not look like the page itself.' in page.inner_text('#result')
+    assert page.locator('.partial-banner img').count() == 0 and page.evaluate('window.__pwned') is None
     assert violations(page) == []
 
 

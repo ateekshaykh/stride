@@ -130,6 +130,7 @@ def _get_latest_analysis(url):
             {'priority': r.priority, 'issue': r.issue, 'impact': r.impact, 'fix': r.fix}
             for r in website.recommendations
         ],
+        **({'pageProblem': website.problem['message']} if website.problem else {}),
     }
 
 
@@ -137,7 +138,8 @@ def _list_recent_analyses(limit=10):
     limit = max(1, min(int(limit or 10), 25))
     rows = Website.query.filter_by(user_id=_current_user_id()).order_by(Website.id.desc()).limit(limit).all()
     return [
-        {'url': w.url, 'seoScore': w.seo_score, 'geoScore': w.geo_score, 'pagespeedScore': w.pagespeed_score}
+        {'url': w.url, 'seoScore': w.seo_score, 'geoScore': w.geo_score, 'pagespeedScore': w.pagespeed_score,
+         **({'pageProblem': w.problem['message']} if w.problem else {})}
         for w in rows
     ]
 
@@ -208,6 +210,7 @@ def history():
             'ttfb': w.ttfb,
             'totalWeight': w.total_weight,
             'requestCount': w.request_count,
+            **({'problem': w.problem['kind']} if w.problem else {}),
         }
         for w in rows
     ])
@@ -267,5 +270,6 @@ def overview():
             'budget': budgets.load(tracked[url]) if url in tracked else {},
             'latest': _overview_run(website),
             'previous': _overview_run(previous) if previous else None,
+            **({'problem': website.problem['kind']} if website.problem else {}),
         })
     return jsonify(sites)

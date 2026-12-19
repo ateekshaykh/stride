@@ -16,6 +16,7 @@ import chat_alerts
 import competitors
 import config
 import limits
+import page_problem
 import performance_analyzer
 import url_safety
 from accounts import _current_user_id
@@ -197,6 +198,28 @@ def _explain_regression(previous, current):
     return reasons
 
 
+def _last_real_run(run):
+    """The newest earlier run of the same URL that saw the page itself, or None."""
+    return (Website.query.filter(Website.url == run.url, Website.user_id == run.user_id, Website.id < run.id,
+                                 Website.problem_json.is_(None)).order_by(Website.id.desc()).first())
+
+
+def _crawl_issues(budget, previous, current):
+    """(what to alert about, why a score fell) after a scheduled crawl."""
+    gone = page_problem.is_sure(current.problem)
+    if gone and _last_real_run(current) is not None:
+        # The page that was there has gone. The scores are of what took its place, so they are not compared, and it is
+        # said once, not at every crawl.
+        if previous is not None and page_problem.is_sure(previous.problem):
+            return [], []
+        return [f'The page now looks like {page_problem.SHORT_NAMES[current.problem["kind"]]}, not the page being tracked'], []
+    if not gone and previous is not None and page_problem.is_sure(previous.problem):
+        previous = _last_real_run(current)  # back again: compare with the page, not with what stood in for it
+    issues = (_detect_regression(previous, current) or []) + [
+        budgets.issue_text(item) for item in _newly_over_budget(budget, previous, current)]
+    return issues, _explain_regression(previous, current)
+
+
 def _webhook_headers(body, now=None):
     headers = {'Content-Type': 'application/json'}
     if config.WEBHOOK_SECRET:
@@ -283,11 +306,10 @@ def _crawl_tracked_url(tracked_id):
 
         _record_crawl_outcome(tracked, 'ok')
 
-        issues = (_detect_regression(previous, website) or []) + [
-            budgets.issue_text(item) for item in _newly_over_budget(budgets.load(tracked), previous, website)]
+        issues, why = _crawl_issues(budgets.load(tracked), previous, website)
         if issues:
             webhook_url = tracked.webhook_url or os.environ.get('ALERT_WEBHOOK_URL')
-            _send_webhook_alert(webhook_url, tracked.url, website, issues, why=_explain_regression(previous, website))
+            _send_webhook_alert(webhook_url, tracked.url, website, issues, why=why)
 
         competitors.crawl_competitors(tracked.id)  # the sites compared with this one, on the same schedule
 
