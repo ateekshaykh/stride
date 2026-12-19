@@ -1,5 +1,6 @@
 import copy
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -141,7 +142,32 @@ def test_compare_sends_the_summaries_and_returns_the_text(use_client):
     assert agent.compare_websites(SUMMARIES) == 'A is ahead.'
     call = client.calls[0]
     assert call['messages'][0]['content'] == agent.COMPARE_SYSTEM_PROMPT
-    assert json.loads(call['messages'][1]['content']) == SUMMARIES
+    sent = json.loads(call['messages'][1]['content'])
+    assert [{key: site[key] for key in ('url', 'seoScore')} for site in sent] == SUMMARIES
+
+
+def test_compare_never_shows_the_model_the_word_geo(use_client):
+    client = use_client(FakeClient(text('A is ahead.')))
+    agent.compare_websites([{'url': 'https://a.example', 'geoScore': 82}, {'url': 'https://b.example', 'unavailable': 'down'}])
+    system, sent = (message['content'] for message in client.calls[0]['messages'])
+    assert json.loads(sent) == [{'url': 'https://a.example', 'aiSearchScore': 82},
+                                {'url': 'https://b.example', 'unavailable': 'down'}]
+    assert 'aiSearchScore' in system and not re.search(r'\bGEO\b|geoScore', system + sent)
+
+
+def test_compare_works_out_who_is_behind_on_what_instead_of_asking_the_model(use_client):
+    client = use_client(FakeClient(text('...')))
+    agent.compare_websites([
+        {'url': 'https://a.example', 'seoScore': 75, 'geoScore': 82, 'pagespeedScore': None, 'loadTime': 1.78, 'ttfb': 1.4},
+        {'url': 'https://b.example', 'seoScore': 85, 'geoScore': 66, 'pagespeedScore': 91, 'loadTime': 1.72, 'ttfb': 1.4},
+        {'url': 'https://c.example', 'unavailable': 'down'}])
+    a, b, c = json.loads(client.calls[0]['messages'][1]['content'])
+    assert a['leadsOn'] == ['AI-search readiness']
+    assert a['behindOn'] == ['SEO score: 10 points behind https://b.example',
+                             'load time: 0.06 seconds behind https://b.example']
+    assert b['leadsOn'] == ['SEO score', 'load time']
+    assert b['behindOn'] == ['AI-search readiness: 16 points behind https://a.example']
+    assert c == {'url': 'https://c.example', 'unavailable': 'down'}  # a lone or level figure ranks nobody
 
 
 def test_compare_swallows_api_errors(use_client):

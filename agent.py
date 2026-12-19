@@ -76,11 +76,17 @@ Each warned check under "content" must appear in the evidence of some recommenda
 subject when there is one (a title that does not say what the page is about belongs with the title check), otherwise give
 it its own."""
 
-COMPARE_SYSTEM_PROMPT = """You are a website performance and SEO/GEO/AEO advisor. You are
+# No "GEO" here or in what is sent: the model read it as geography and told a site to localise its content.
+COMPARE_SYSTEM_PROMPT = """You are a website performance, SEO and AI-search advisor. You are
 given summary metrics for two or more websites that were just analyzed. Write a short
 comparative summary (plain text, a few short paragraphs or a bullet list) explaining which
-site is ahead on performance, SEO, and AI-search-readiness (GEO/AEO), and what the
-trailing site(s) would need to fix to catch up. Only use the numbers given to you.
+site is ahead on performance (the PageSpeed score first, then load times), SEO (seoScore) and
+AI-search readiness (aiSearchScore: how ready the page is to be read and quoted by AI
+assistants), and where the trailing site(s) need to catch up. Scores are out of 100 and higher is better; loadTime and ttfb are in seconds and
+lower is better. Each entry lists what it "leadsOn" and is "behindOn", worked out from the numbers:
+say a site needs to catch up only on what its own behindOn lists. Only use the numbers given to you. They do not say why a score is low, so never
+suggest what to change, not even in general words such as content, metadata or optimisation: say
+which score is behind and by how much, and that the site's full report says what to fix.
 Some entries may be marked "unavailable" (the site could not be analyzed) or "partial" (only
 some metrics could be collected). Say so plainly; never guess at missing numbers."""
 
@@ -318,6 +324,33 @@ def generate_recommendations(url: str, analysis: dict[str, Any]) -> list[Any] | 
     return normalize_recommendations(recommendations, analysis)
 
 
+# (key as sent, what a reader calls it, whether more is better, unit)
+COMPARED = (('pagespeedScore', 'PageSpeed score', True, 'points'), ('seoScore', 'SEO score', True, 'points'),
+            ('aiSearchScore', 'AI-search readiness', True, 'points'), ('loadTime', 'load time', False, 'seconds'),
+            ('ttfb', 'time to first byte', False, 'seconds'))
+
+
+def _standings(summaries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The sites as the model sees them, each saying what it leads on and what it is behind on. Left to work that out, the
+    model told the site that led on a score to catch up on it."""
+    sites = [{('aiSearchScore' if key == 'geoScore' else key): value for key, value in entry.items()} for entry in summaries]
+    for key, name, more_is_better, unit in COMPARED:
+        having = [site for site in sites if isinstance(site.get(key), int | float)]
+        if not having:
+            continue
+        best = (max if more_is_better else min)(site[key] for site in having)
+        leaders = [site for site in having if site[key] == best]
+        if len(leaders) == len(having):  # one site only, or all level
+            continue
+        for site in having:
+            if site[key] == best:
+                site.setdefault('leadsOn', []).append(name)
+            else:
+                gap = f'{round(abs(best - site[key]), 2):g} {unit}'
+                site.setdefault('behindOn', []).append(f'{name}: {gap} behind {leaders[0]["url"]}')
+    return sites
+
+
 def compare_websites(summaries: list[dict[str, Any]]) -> str | None:
     reset_status()
     client = _get_client()
@@ -333,7 +366,7 @@ def compare_websites(summaries: list[dict[str, Any]]) -> str | None:
             model=DEFAULT_MODEL,
             messages=[
                 {'role': 'system', 'content': COMPARE_SYSTEM_PROMPT},
-                {'role': 'user', 'content': json.dumps(summaries, default=str)},
+                {'role': 'user', 'content': json.dumps(_standings(summaries), default=str)},
             ],
             temperature=0.3,
         )
