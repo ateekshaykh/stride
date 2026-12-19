@@ -69,19 +69,26 @@ the system's reduced-motion setting, and reads in full with scripts off.
 - **Content quality (AI judgment):** with a `TYPESAFE_API_KEY`, each report also says what code cannot measure: whether the
   title names what the page is about, whether the meta description matches it and gives a reason to click, whether the text
   is concrete, whether boasts ("the best", "guaranteed") are backed up, whether it says who it is for, and what kind of page
-  it looks like. It is advice: each item passes or warns, a question the model is unsure about is left out, no score
-  changes, and tracked URLs never alert on it. AI recommendations and Ask AI can use it; a recommendation resting only on
+  it looks like. It is advice: each item passes or warns, a question the model is unsure about is left out, these items
+  change no score, and tracked URLs never alert on them. AI recommendations and Ask AI can use it; a recommendation resting only on
   such judgments is titled "AI opinion:", and Ask AI's points are marked "(AI opinion)" from the checks they cite. It reads the HTML as the server
   sends it, so a page built by JavaScript may have too little text to judge. The questions are in `content_checks.py`;
   after rewording one, run `python scripts/calibrate_content.py` against the hand-labelled pages in
   `scripts/content_labels.json`.
+- **Checks that fit the page type:** when Jev is at least 70% sure what kind of page it is, the GEO checks stop expecting
+  what that kind need not have. A missing author, publish date or update date is left out for a homepage, product,
+  service, list or local business page, and a missing author for documentation; articles, and pages it is unsure about,
+  are checked for everything, as is every page without a key. One that passes still counts, and nothing is left out if
+  that would lower the score (possible only for a page scoring under 50). The report says what was left out. Because the
+  kind is a judgment and can differ from one run to the next, score alerts and budgets for AI search compare only the
+  checks both runs were scored on. The table is `NOT_EXPECTED` in `geo_checks.py`.
 - **AI-judged score checks and alerts:** the same page asked twice can move the direct-answer check by a few points, enough
   to cross its pass mark. A tracked URL alerts on it only when the probability falls by 20 points or more between two runs
   judged by the same model version.
 - **Copy-ready fixes:** a check that fails or warns can come with the actual fix to paste in, shown collapsed under it with a
   Copy button: the `<title>`, meta description, canonical and viewport tags, a `robots.txt` (or just the lines that let the
   blocked AI crawlers in), a starter `sitemap.xml` and `llms.txt`, and JSON-LD (an `Organization`, plus an `Article` when
-  the page is one). They are built by plain code from the page's own title, headings, description and links, with no AI and
+  the page is one; with a TypeSafe key, a `Product` for a product page and a `LocalBusiness` for a local business). They are built by plain code from the page's own title, headings, description and links, with no AI and
   no extra cost, and everything from the page is escaped for where it will be pasted. They are starting points: read them
   before you publish. They are stored with the report like the rest of the result (`fixes.py`).
 - **Compare:** two to four sites side by side, with an AI summary. Sites are analyzed two at a time

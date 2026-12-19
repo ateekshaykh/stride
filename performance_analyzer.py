@@ -212,14 +212,15 @@ def _analyze_directly(url, progress=None):
         direct_answer, content = judge_page(soup)
     except Exception:
         logger.warning('The content checks failed for %s', url, exc_info=True)
-    geo = run_geo_checks(soup, response.url, response.headers, core_web_vitals['renderedWordCount'], direct_answer)
+    page_type = (content or {}).get('scoredType')
+    geo = run_geo_checks(soup, response.url, response.headers, core_web_vitals['renderedWordCount'], direct_answer, page_type)
     technology = []
     try:
         technology = detect_technologies(soup, content, response.headers)
     except Exception:
         logger.warning('Detecting the technology failed for %s', url, exc_info=True)
     # copy-ready fixes for what failed, with a note on where they go in the site's own tools
-    fixes.attach_snippets(seo['checks'] + geo['checks'], soup, response.url, [t['name'] for t in technology])
+    fixes.attach_snippets(seo['checks'] + geo['checks'], soup, response.url, [t['name'] for t in technology], page_type)
     if not pagespeed_future.done():
         _report(progress, 'Waiting for Google PageSpeed Insights')
     pagespeed = pagespeed_future.result()

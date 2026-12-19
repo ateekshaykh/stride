@@ -45,16 +45,44 @@ def _direct_answer_really_fell(before, now):
     return int(old['percent']) - int(new['percent']) >= JUDGEMENT_NOISE
 
 
-def _geo_score_without_wobble(previous, current):
-    """The new GEO score with a direct-answer result that only wobbled put back as it was, so that the wobble alone cannot
-    carry the score past the alert threshold."""
-    prior = next((c for c in previous.checks if c.check_id == 'direct_answer'), None)
-    checks = [c for c in current.checks if c.category == 'geo']
-    now = next((c for c in checks if c.check_id == 'direct_answer'), None)
-    if (prior is None or now is None or STATUS_RANK.get(now.status, 0) <= STATUS_RANK.get(prior.status, 0)
-            or _direct_answer_really_fell(prior.detail, now.detail)):
-        return current.geo_score
-    return weighted_score([{'id': c.check_id, 'status': prior.status if c is now else c.status} for c in checks])
+def _geo_checks(website):
+    return [c for c in website.checks if c.category == 'geo']
+
+
+def _scored_checks_changed(previous, current):
+    """Whether the two runs' GEO scores count different checks, as they do when the page was taken for another kind."""
+    return {c.check_id for c in _geo_checks(previous)} != {c.check_id for c in _geo_checks(current)}
+
+
+def _geo_scores_to_compare(previous, current):
+    """(before, now): the two GEO scores as an alert should see them. A check that only one run was scored on is taken out
+    of both, and a direct-answer result that only wobbled is put back as it was, so that neither can carry the score past
+    the alert threshold on its own."""
+    before, after = _geo_checks(previous), _geo_checks(current)
+    shared = {c.check_id for c in before} & {c.check_id for c in after}
+    prior = next((c for c in before if c.check_id == 'direct_answer'), None)
+    now = next((c for c in after if c.check_id == 'direct_answer'), None)
+    wobbled = (prior is not None and now is not None and STATUS_RANK.get(now.status, 0) > STATUS_RANK.get(prior.status, 0)
+               and not _direct_answer_really_fell(prior.detail, now.detail))
+    changed = _scored_checks_changed(previous, current)
+    if not shared or not (changed or wobbled):
+        return previous.geo_score, current.geo_score
+    old = previous.geo_score
+    if changed:
+        old = weighted_score([{'id': c.check_id, 'status': c.status} for c in before if c.check_id in shared])
+    new = weighted_score([{'id': c.check_id, 'status': prior.status if wobbled and c is now else c.status}
+                          for c in after if c.check_id in shared])
+    return old, new
+
+
+def _newly_over_budget(budget, previous, current):
+    """budgets.new_breaches, without an AI-search limit that broke only because different checks were scored."""
+    broken = budgets.new_breaches(budget, previous, current)
+    if previous is not None and _scored_checks_changed(previous, current):
+        before, now = _geo_scores_to_compare(previous, current)
+        if before is not None and now is not None and now >= before:
+            broken = [item for item in broken if item['key'] != 'geo']
+    return broken
 
 
 def _detect_regression(previous, current):
@@ -70,9 +98,13 @@ def _detect_regression(previous, current):
     ):
         if prev_val is None or cur_val is None:
             continue
-        judged_on = _geo_score_without_wobble(previous, current) if label == 'GEO score' else cur_val
-        if judged_on < prev_val - config.SCORE_DROP_THRESHOLD:
-            issues.append(f'{label} dropped from {prev_val} to {cur_val}')
+        judged_before, judged_on, note = prev_val, cur_val, ''
+        if label == 'GEO score':
+            judged_before, judged_on = _geo_scores_to_compare(previous, current)
+            if _scored_checks_changed(previous, current):  # the stored scores are not like for like
+                prev_val, cur_val, note = judged_before, judged_on, ' on the checks both runs were scored on'
+        if judged_on < judged_before - config.SCORE_DROP_THRESHOLD:
+            issues.append(f'{label} dropped from {prev_val} to {cur_val}{note}')
 
     before = {c.check_id: c for c in previous.checks}
     for check in current.checks:
@@ -155,7 +187,7 @@ def _explain_regression(previous, current):
 
     if dropped(previous.seo_score, current.seo_score):
         reasons.append(_reason('Why SEO fell', _worse_checks(previous, current, 'seo'), 'no check changed status'))
-    if dropped(previous.geo_score, current.geo_score):
+    if dropped(*_geo_scores_to_compare(previous, current)):
         reasons.append(_reason('Why AI search fell', _worse_checks(previous, current, 'geo'), 'no check changed status'))
     if dropped(previous.a11y_score, current.a11y_score):
         reasons.append(_reason('Why accessibility fell', _worse_checks(previous, current, 'a11y'), 'no check changed status'))
@@ -252,7 +284,7 @@ def _crawl_tracked_url(tracked_id):
         _record_crawl_outcome(tracked, 'ok')
 
         issues = (_detect_regression(previous, website) or []) + [
-            budgets.issue_text(item) for item in budgets.new_breaches(budgets.load(tracked), previous, website)]
+            budgets.issue_text(item) for item in _newly_over_budget(budgets.load(tracked), previous, website)]
         if issues:
             webhook_url = tracked.webhook_url or os.environ.get('ALERT_WEBHOOK_URL')
             _send_webhook_alert(webhook_url, tracked.url, website, issues, why=_explain_regression(previous, website))

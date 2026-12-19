@@ -163,3 +163,27 @@ def test_the_real_checks_produce_ids_the_generator_understands(runner, monkeypat
     expected = {'seo': {'title', 'meta_description', 'canonical', 'viewport', 'robots', 'sitemap'},
                 'geo': {'llms_txt', 'structured_data'}}[runner]
     assert expected <= offered, expected - offered
+
+
+def json_ld_types(page_type, html):
+    fix = fixes.snippet_for({'id': 'structured_data', 'status': 'fail', 'detail': ''}, soup_of(html), URL, page_type)
+    documents = [json.loads(b) for b in re.findall(r'ld\+json">\n(.*?)\n</script>', fix['code'], re.S)]
+    return [d['@type'] for d in documents], fix['where']
+
+
+CARDS = '<body><h1>Acme Kettle</h1><article><p>A card.</p></article></body>'
+
+
+@pytest.mark.parametrize(('page_type', 'types'), [
+    (None, ['Organization', 'Article']), ('article', ['Organization', 'Article']),
+    ('documentation', ['Organization', 'Article']), ('homepage', ['Organization']), ('listing', ['Organization']),
+    ('product', ['Organization', 'Product']), ('local_business', ['LocalBusiness']),
+])
+def test_structured_data_suits_the_kind_of_page(page_type, types):
+    assert json_ld_types(page_type, CARDS)[0] == types
+
+
+def test_an_article_is_suggested_for_one_without_the_tags_and_a_business_is_told_what_to_add():
+    assert json_ld_types('article', '<body><p>Short.</p></body>')[0] == ['Organization', 'Article']
+    assert 'opening hours' in json_ld_types('local_business', CARDS)[1]
+    assert json_ld_types('local_business', CARDS)[1].startswith('Inside <head>')   # platform tips still apply

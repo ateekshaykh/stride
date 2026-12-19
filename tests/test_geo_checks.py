@@ -1,3 +1,4 @@
+import itertools
 import json
 from datetime import UTC, datetime, timedelta
 
@@ -398,3 +399,67 @@ def test_last_modified_header_feeds_the_date_checks(site):
 def test_bare_page_scores_low(site):
     result = geo_checks.run_geo_checks(soup('<html></html>'), URL, {}, rendered_words=None)
     assert result['score'] < 50
+
+
+# ---- which checks a kind of page is expected to pass
+
+PLAIN = (f'<html><body><main><h1>Acme</h1><p>{words(35)}</p>'
+         '<a href="https://a.org/1">a</a><a href="https://b.org/2">b</a></main></body></html>')   # no author, no date
+OTHER_KINDS = ['homepage', 'product', 'service', 'listing', 'local_business']
+
+
+def scored(html, page_type=None):
+    return geo_checks.run_geo_checks(soup(html), URL, {}, rendered_words=40, page_type=page_type)
+
+
+def ids(result):
+    return {check['id'] for check in result['checks']}
+
+
+@pytest.mark.parametrize('page_type', [None, 'article', 'other'])
+def test_an_article_or_a_page_of_unknown_kind_is_checked_for_everything(site, page_type):
+    result = scored(PLAIN, page_type)
+    assert len(result['checks']) == 10 and set(result) == {'score', 'checks'}
+
+
+@pytest.mark.parametrize('page_type', OTHER_KINDS)
+def test_a_missing_author_or_date_does_not_count_against_other_kinds_of_page(site, page_type):
+    everything, result = scored(PLAIN), scored(PLAIN, page_type)
+    assert ids(everything) - ids(result) == {'author', 'dates', 'freshness'}
+    assert result['score'] > everything['score']
+    assert result['notScored'] == {'pageType': page_type,
+                                   'labels': ['Author attribution', 'Publish/update dates', 'Content freshness']}
+
+
+def test_documentation_is_only_let_off_the_author(site):
+    assert ids(scored(PLAIN)) - ids(scored(PLAIN, 'documentation')) == {'author'}
+
+
+def test_what_a_page_does_have_still_counts(site):
+    result = scored(GOOD, 'homepage')
+    assert {'author', 'dates', 'freshness'} <= ids(result) and 'notScored' not in result
+
+
+def test_a_warning_stays_when_leaving_it_out_would_lower_the_score():
+    check = lambda i, s: {'id': i, 'status': s}   # noqa: E731
+    weak = [check('a', FAIL), check('b', FAIL), check('c', PASS), check('author', WARN)]
+    assert geo_checks._leave_out_unexpected(weak, 'homepage') == (weak, [])
+    # leaving out the failed freshness check first lifts the page far enough for the warning to go too
+    mixed = [check('a', PASS), check('b', FAIL), check('author', WARN), check('freshness', FAIL)]
+    kept, left_out = geo_checks._leave_out_unexpected(mixed, 'homepage')
+    assert [c['id'] for c in kept] == ['a', 'b'] and [c['id'] for c in left_out] == ['author', 'freshness']
+
+
+@pytest.mark.parametrize('page_type', ['documentation', *OTHER_KINDS])
+def test_knowing_the_kind_never_lowers_a_score(page_type):
+    every = [PASS, WARN, FAIL]
+    for a, b, author, dates, fresh in itertools.product(every, repeat=5):
+        checks = [{'id': i, 'status': s} for i, s in
+                  (('a', a), ('llms_txt', b), ('author', author), ('dates', dates), ('freshness', fresh))]
+        kept, _ = geo_checks._leave_out_unexpected(checks, page_type)
+        assert geo_checks.weighted_score(kept) >= geo_checks.weighted_score(checks)
+
+
+@pytest.mark.parametrize('schema', ['LocalBusiness', 'Restaurant', 'SoftwareApplication'])
+def test_the_schema_suggested_for_a_place_or_an_app_passes(schema):
+    assert status(geo_checks._check_structured_data([{'@type': schema}], 0)) == PASS

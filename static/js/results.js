@@ -229,7 +229,16 @@ const PAGE_TYPE_WORDS = {
   listing: 'a list page', documentation: 'documentation', local_business: 'a local business page',
 };
 const CONTENT_NOTE = 'Judged by an AI model (TypeSafe\u2019s Jev) from the words of the page as the server sent it. ' +
-  'This is advice that can be wrong: it changes no score, and questions the model was unsure about are left out.';
+  'This is advice that can be wrong: these checks change no score, and questions the model was unsure about are left out.';
+
+// The AI-search checks, saying which ones were not scored because of the kind of page this was taken to be.
+export function renderGeoSection(geo) {
+  const skipped = geo.notScored;
+  const kind = skipped && PAGE_TYPE_WORDS[skipped.pageType];
+  const note = kind ? `An AI model (TypeSafe\u2019s Jev) read this page as ${kind}, and can be wrong. These are not expected ` +
+    `there, so they are left out of the score: ${skipped.labels.join(', ')}.` : '';
+  return renderCheckSection('GEO/AEO checks (AI search readiness)', geo, note);
+}
 
 // What Jev made of the page's wording. Kept apart from the measured checks: it is not in the summary's counts.
 export function renderContentSection(content) {

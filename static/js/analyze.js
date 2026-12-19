@@ -1,7 +1,7 @@
 import { icon, loadingBlock } from './icons.js';
 import { renderNetwork } from './network.js';
 import { pollJob, printMeta, rememberReport, reportToolbar } from './reports.js';
-import { meterGroup, renderCheckSection, renderContentSection, renderRecommendations, renderResultSummary, statGroup, statTile, vitalMeter } from './results.js';
+import { meterGroup, renderCheckSection, renderContentSection, renderGeoSection, renderRecommendations, renderResultSummary, statGroup, statTile, vitalMeter } from './results.js';
 import { announce, errorMessage, errorText, escapeHtml, focusHeading, formatBytes, hostOf, setFormBusy, showStage } from './util.js';
 
 const form = document.getElementById('myForm');
@@ -171,7 +171,7 @@ export function renderAnalysis(data, url, ref = {}, { moveFocus = false } = {}) 
     resultDiv.appendChild(renderCheckSection('SEO checks', data.seo));
   }
   if (data.geo && data.geo.checks.length) {
-    resultDiv.appendChild(renderCheckSection('GEO/AEO checks (AI search readiness)', data.geo));
+    resultDiv.appendChild(renderGeoSection(data.geo));
   }
   if (data.content) resultDiv.appendChild(renderContentSection(data.content));
   if (data.a11y && data.a11y.checks.length) {

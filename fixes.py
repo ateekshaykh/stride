@@ -162,7 +162,8 @@ def _json_ld(data):
     return json.dumps(data, indent=2, ensure_ascii=False).replace('</', '<\\/')
 
 
-def _structured_data(soup, url):
+def _structured_data(soup, url, page_type=None):
+    """JSON-LD to match the kind of page, when it is known; without it the page's own tags decide about an Article."""
     origin = _origin(url)
     name = _site_name(soup, url)
     organization = {'@context': 'https://schema.org', '@type': 'Organization', 'name': name, 'url': origin}
@@ -170,7 +171,22 @@ def _structured_data(soup, url):
     if image:
         organization['logo'] = urljoin(url, image)
     scripts = [organization]
-    if _meta(soup, property='og:type') == 'article' or soup.find('article'):
+    where = 'Inside <head> (fill in anything that is missing)'
+    if page_type == 'local_business':
+        organization['@type'] = 'LocalBusiness'
+        where = 'Inside <head> (add the address, phone number and opening hours)'
+    elif page_type == 'product':
+        product = {'@context': 'https://schema.org', '@type': 'Product',
+                   'name': _shorten(_heading(soup) or _current_title(soup) or name, 110)}
+        description = _shorten(_intro_text(soup), DESCRIPTION_MAX)
+        if description:
+            product['description'] = description
+        if image:
+            product['image'] = urljoin(url, image)
+        scripts.append(product)
+    looks_like_article = _meta(soup, property='og:type') == 'article' or soup.find('article')
+    # A shop's or a home page's cards are often <article> elements, so a known kind of page overrules the tags.
+    if page_type == 'article' or (page_type in (None, 'documentation') and looks_like_article):
         article = {'@context': 'https://schema.org', '@type': 'Article',
                    'headline': _shorten(_heading(soup) or _current_title(soup) or name, 110),
                    'mainEntityOfPage': url}
@@ -187,10 +203,10 @@ def _structured_data(soup, url):
             article['datePublished'] = published
         scripts.append(article)
     code = '\n'.join(f'<script type="application/ld+json">\n{_json_ld(data)}\n</script>' for data in scripts)
-    return _tag('JSON-LD structured data', 'Inside <head> (fill in anything that is missing)', 'html', code)
+    return _tag('JSON-LD structured data', where, 'html', code)
 
 
-def snippet_for(check, soup, url):
+def snippet_for(check, soup, url, page_type=None):
     """The copy-ready fix for one check dict, or None when it passed or there is nothing sensible to offer."""
     status, check_id, detail = check['status'], check['id'], check.get('detail') or ''
     if status == 'pass':
@@ -213,7 +229,7 @@ def snippet_for(check, soup, url):
         match = AI_BLOCKED.match(detail)
         return _robots_txt(url, [bot.strip() for bot in match.group(1).split(',')]) if match else None
     if check_id == 'structured_data':
-        return _structured_data(soup, url)
+        return _structured_data(soup, url, page_type)
     return None
 
 
@@ -241,12 +257,12 @@ def _tailor(snippet, technologies):
     return snippet
 
 
-def attach_snippets(checks, soup, url, technologies=()):
+def attach_snippets(checks, soup, url, technologies=(), page_type=None):
     """Adds a 'snippet' to each check that has a fix to offer. A bug here must never lose an analysis, so a
     failure for one check just leaves that check without one."""
     for check in checks:
         try:
-            snippet = snippet_for(check, soup, url)
+            snippet = snippet_for(check, soup, url, page_type)
             snippet = _tailor(snippet, technologies) if snippet else None
         except Exception:  # noqa: BLE001
             snippet = None

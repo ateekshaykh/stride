@@ -61,7 +61,7 @@ Client: `jev.py` (`ask`, `noul`, `choice`, `probability`, `picked`, `label`, `is
 - Buyer-question coverage ("does your own site answer?"): done.
 - How your brand is named: done.
 - Recommended, advised against or only named, for the other names (item 1): done.
-- Page type: **partly**. It is detected and shown, but changes nothing (item 2 below).
+- Page type deciding which checks apply (item 2): done.
 - Also: AI opinion labels, fewer false alerts, and a fixed Compare summary.
 
 ---
@@ -72,17 +72,9 @@ Client: `jev.py` (`ask`, `noul`, `choice`, `probability`, `picked`, `label`, `is
 
 Warned-against companies were listed as recommended (all 9 on the labelled cases). The lists are now split by `brand_role.judge_names`; check it with `python scripts/calibrate_name_roles.py`. Still open: "Matomo" and "Matomo Analytics" are counted as two, and a simple merge rule could also join different products.
 
-### Item 2. Let page type decide which checks apply
+### Item 2. Built
 
-Probably the biggest gain. It **changes GEO scores**.
-
-- **Today:** `geo_checks.run_geo_checks` asks every page for an author, dates and freshness, homepages and product pages included. `fixes._structured_data` suggests `Organization`, plus `Article` if the page looks like one.
-- **Design:** `performance_analyzer._analyze_directly` already calls `judge_page` before `run_geo_checks`, so pass the page type in. Skip checks that do not fit the type, and suggest `Product`, `LocalBusiness` or `Article` to match.
-- **Decide first (ask the user):** leave an inapplicable check out, or show it as "not expected here"? Which checks for which types?
-- **Risk:** a page type that flips between runs moves the score. Extend the alert protection in `tracking._geo_score_without_wobble`.
-- **Watch:** `tests/test_landing.py` counts the check ids in the source and expects 10 SEO and 10 AI-search.
-- **Evidence so far:** page type was never wrong on 49 labelled pages, and was unsure on 5 (`scripts/content_labels.json`).
-- **Done when:** an unsure page type gives exactly today's checks, and no alert comes from a type change alone.
+When Jev is at least 70% sure of the page type, a failing or warning check that the type need not pass is left out of the GEO score (`geo_checks.NOT_EXPECTED`), never lowering it. Score alerts and budgets compare only the checks both runs were scored on (`tracking._geo_scores_to_compare`). Check the judged types with `python scripts/calibrate_content.py`. Still open: the page labels were drafted by an AI assistant and no person has checked them.
 
 ### Item 3. Alt text and link text quality
 

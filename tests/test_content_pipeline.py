@@ -1,5 +1,7 @@
 """The content checks on their way through the app: stored with the analysis, offered to the AI as evidence, and never
 the reason for an alert; and when a change in the direct-answer check is worth one."""
+from types import SimpleNamespace
+
 import agent
 from tests.helpers import full_result
 
@@ -161,3 +163,84 @@ def test_a_recommendation_resting_only_on_opinions_says_so_once():
 
 def test_one_with_a_measurement_behind_it_or_nothing_is_left_as_written():
     assert issues('content_specific', 'title') == issues('title') == issues() == issues('made_up') == 'Vague text'
+
+
+# ---- runs scored on different checks, because the page was taken for another kind of page
+
+EVERY = ['a', 'b', 'c', 'd', 'e', 'author', 'dates']
+
+
+def run_with(app_ctx, statuses, score):
+    result = full_result()
+    result['geo'] = {'score': score, 'checks': [{'id': i, 'label': i.title(), 'status': s, 'detail': ''}
+                                                for i, s in statuses.items()]}
+    result['content'], result['recommendations'] = None, []
+    return app_ctx.jobs._persist_analysis('https://example.com/', result)[0]
+
+
+def as_homepage(app_ctx, score=100, **changes):
+    return run_with(app_ctx, {**dict.fromkeys(EVERY[:5], 'pass'), **changes}, score)
+
+
+def as_unknown(app_ctx, score=86, **changes):
+    return run_with(app_ctx, {**dict.fromkeys(EVERY[:5], 'pass'), 'author': 'warn', 'dates': 'warn', **changes}, score)
+
+
+def test_a_change_of_page_type_alone_raises_no_alert_either_way(app_ctx):
+    for first, second in ((as_homepage, as_unknown), (as_unknown, as_homepage)):
+        previous, current = first(app_ctx), second(app_ctx)
+        assert app_ctx._detect_regression(previous, current) is None
+        assert app_ctx.tracking._explain_regression(previous, current) == []
+
+
+def test_a_real_loss_still_alerts_when_the_page_type_changed_too(app_ctx):
+    previous, current = as_homepage(app_ctx), as_unknown(app_ctx, score=64, a='fail')
+    assert app_ctx._detect_regression(previous, current) == [
+        'GEO score dropped from 100 to 80 on the checks both runs were scored on', 'A regressed from pass to fail']
+    assert app_ctx.tracking._explain_regression(previous, current) == ['Why AI search fell: A pass \u2192 fail']
+
+
+def test_a_budget_broken_only_by_a_change_of_page_type_is_not_news(app_ctx):
+    over = app_ctx.tracking._newly_over_budget
+    previous = as_homepage(app_ctx)
+    assert over({'geo': 90}, previous, as_unknown(app_ctx)) == []
+    assert [b['key'] for b in over({'geo': 90}, previous, as_unknown(app_ctx, score=64, a='fail'))] == ['geo']
+    assert [b['key'] for b in over({'geo': 90}, None, as_unknown(app_ctx))] == ['geo']                 # a first run
+    assert [b['key'] for b in over({'geo': 90}, previous, as_homepage(app_ctx, score=80, a='fail'))] == ['geo']
+
+
+def test_the_analyzer_scores_the_checks_for_the_kind_of_page_it_was_told(app_ctx, fake_jev, monkeypatch):
+    import performance_analyzer as pa
+    page = (f'<title>T</title><main><p>{"word " * 35}</p><p>{"filler " * 60}</p></main>').encode()
+
+    class Reply:
+        status_code, headers, url = 200, {}, 'https://x.test/'
+
+        def raise_for_status(self):
+            pass
+
+    fake_jev.answers = {'page_type': {'choice': 'homepage', 'probabilities': {'homepage': 0.9}}}
+    monkeypatch.setattr(pa, '_timed_get', lambda url: (Reply(), page, 0.1, 0.2))
+    monkeypatch.setattr(pa, '_blocked_reason', lambda reply, soup: None)
+    monkeypatch.setattr(pa, '_resource_urls', lambda soup, url: [])
+    monkeypatch.setattr(pa, '_pagespeed_or_error', lambda url: None)
+    monkeypatch.setattr(pa, 'run_seo_checks', lambda soup, url: {'score': 1, 'checks': []})
+    monkeypatch.setattr(pa, 'measure_core_web_vitals', lambda url: {'lcp': 1, 'cls': 0, 'inp': 1, 'renderedWordCount': 95})
+    monkeypatch.setattr('geo_checks._fetch_text', lambda url: None)
+    geo = pa._analyze_directly('https://x.test/')['geo']
+    assert geo['notScored']['pageType'] == 'homepage' and 'author' not in [c['id'] for c in geo['checks']]
+
+
+def test_the_recommendation_writer_is_not_told_what_was_left_out(monkeypatch):
+    sent = {}
+
+    def create(**kwargs):
+        sent.update(kwargs)
+        raise RuntimeError('stop here')
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    monkeypatch.setattr(agent, '_get_client', lambda: client)
+    monkeypatch.setattr(agent, '_spend_allowed', lambda: True)
+    result = full_result()
+    result['geo']['notScored'] = {'pageType': 'homepage', 'labels': ['Author attribution']}
+    agent.generate_recommendations('https://example.com/', result)
+    assert sent and 'Author attribution' not in sent['messages'][-1]['content']

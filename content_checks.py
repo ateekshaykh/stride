@@ -3,8 +3,9 @@ is about. Each analyzed page gets two requests: a small one for the GEO "Direct-
 and one that carries all the content questions. They are kept apart because the answer to a question depends on what else
 is sent with it: in one shared request the GEO check changed status on 8 of 44 pages.
 
-These are advice, not measurements. They are shown as their own group, change no score, never raise an alert, and only
-ever pass or warn. A question Jev is unsure about is left out rather than guessed. Without a TYPESAFE_API_KEY, or when the
+The content checks are advice, not measurements. They are shown as their own group, change no score, never raise an
+alert, and only ever pass or warn. The page type asked with them does count: when Jev is sure enough of it, geo_checks.py
+stops expecting of that kind of page what it need not have. A question Jev is unsure about is left out rather than guessed. Without a TYPESAFE_API_KEY, or when the
 call fails, there is no group at all."""
 import copy
 from typing import Any
@@ -15,7 +16,8 @@ from seo_checks import PASS, WARN, _check
 
 # How sure Jev has to be before anything is said. In between is "unsure", and the check is left out.
 SURE_YES, SURE_NO = 0.7, 0.3
-PAGE_TYPE_SURE = 0.6
+PAGE_TYPE_SURE = 0.6  # enough to say on the report what the page was read as
+SCORED_TYPE_SURE = 0.7  # enough to change which checks are scored
 
 # How much of the page is sent.
 MAX_TEXT_CHARS = 6000
@@ -131,7 +133,8 @@ def _judged_check(check_id: str, label: str, chance: float, yes_is_good: bool, m
 
 
 def content_group(answers: dict[str, Any] | None) -> dict[str, Any] | None:
-    """{'pageType', 'checks'} from Jev's answers, or None when nothing could be judged."""
+    """{'pageType', 'checks'} from Jev's answers, or None when nothing could be judged. 'scoredType' is added when the
+    page type is sure enough to decide which scored checks apply."""
     checks = []
     for check_id, label, name, _question, yes_is_good, meaning, advice in CHECKS:
         chance = jev.probability(answers, name)
@@ -140,7 +143,12 @@ def content_group(answers: dict[str, Any] | None) -> dict[str, Any] | None:
             checks.append(check)
     kind = jev.picked(answers, 'page_type')
     page_type = kind[0] if kind and kind[0] in PAGE_TYPES and kind[0] != 'other' and kind[1] >= PAGE_TYPE_SURE else None
-    return {'pageType': page_type, 'checks': checks} if checks or page_type else None
+    if not (checks or page_type):
+        return None
+    group = {'pageType': page_type, 'checks': checks}
+    if page_type and kind[1] >= SCORED_TYPE_SURE:
+        group['scoredType'] = page_type
+    return group
 
 
 def judge_page(soup: Any) -> tuple[float | None, dict[str, Any] | None]:

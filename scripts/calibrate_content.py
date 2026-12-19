@@ -34,6 +34,7 @@ from bs4 import BeautifulSoup  # noqa: E402
 
 import config  # noqa: E402,F401  (loads .env)
 import content_checks  # noqa: E402
+import geo_checks  # noqa: E402
 import jev  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -101,6 +102,18 @@ def report(pages, states, answers):
                     if result:
                         tally[result[0]] += 1
             print(f'  {name:22} {tally["right"]:3} / {tally["wrong"]:3} / {tally["unsure"]:3}')
+    wrong = []
+    for page in pages:
+        kinds = page['labels'].get('page_type')
+        if page['url'] not in states or not kinds:
+            continue
+        said = (content_checks.content_group(answers[page['url']]) or {}).get('scoredType')
+        fitting = {geo_checks.NOT_EXPECTED.get(kind, ()) for kind in kinds}
+        if said and geo_checks.NOT_EXPECTED.get(said, ()) not in fitting:
+            wrong.append((page['url'], kinds, said))
+    print(f'\n== page type sure enough to change the score, and leaving out the wrong checks: {len(wrong)} pages ==')
+    for url, kinds, said in wrong:
+        print(f'  label {kinds!s:28} Jev {said:15} {url}')
     print('\n== disagreements on the tuning pages ==')
     for name in names:
         for page in pages:

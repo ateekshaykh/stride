@@ -24,6 +24,9 @@ AI_BOT_TIERS = {
 AI_CRAWLERS = [bot for tier in AI_BOT_TIERS.values() for bot in tier]
 TARGET_SCHEMA_TYPES = {
     'Article', 'NewsArticle', 'BlogPosting', 'FAQPage', 'HowTo', 'Organization', 'Product',
+    # what suits a page about a place or an app: LocalBusiness with its common subtypes, and software
+    'LocalBusiness', 'Restaurant', 'CafeOrCoffeeShop', 'Bakery', 'BarOrPub', 'Store', 'ProfessionalService', 'Dentist',
+    'Hotel', 'SoftwareApplication', 'WebApplication', 'MobileApplication',
 }
 QUESTION_START = re.compile(r'^(what|how|why|when|where|which|who|can|does|do|is|are|should|will)\b', re.I)
 AUTHOR_CLASS = re.compile(r'author|byline', re.I)
@@ -40,12 +43,35 @@ STALE_DAYS = 730
 CHECK_WEIGHTS = {'llms_txt': 0.25}
 POINTS = {PASS: 1, WARN: 0.5, FAIL: 0}
 
+# What a page of a known kind is not expected to have (content_checks.py asks Jev for the kind). An article, a page of
+# another kind, and a page whose kind is not known are expected to have everything.
+_PUBLISHED = ('author', 'dates', 'freshness')
+NOT_EXPECTED = {
+    'documentation': ('author',),
+    **dict.fromkeys(('homepage', 'product', 'service', 'listing', 'local_business'), _PUBLISHED),
+}
+
+
+def _share(checks):
+    weights = [CHECK_WEIGHTS.get(c['id'], 1) for c in checks]
+    return sum(POINTS[c['status']] * w for c, w in zip(checks, weights, strict=True)) / sum(weights)
+
 
 def weighted_score(checks):
     """0 to 100: each check earns its status's points times its weight (1 unless listed in CHECK_WEIGHTS)."""
-    weights = [CHECK_WEIGHTS.get(c['id'], 1) for c in checks]
-    earned = sum(POINTS[c['status']] * w for c, w in zip(checks, weights, strict=True))
-    return round(100 * earned / sum(weights))
+    return round(100 * _share(checks))
+
+
+def _leave_out_unexpected(checks, page_type):
+    """(scored, left out). A check this kind of page is not expected to pass is left out when it did not pass and leaving
+    it out cannot lower the score, so knowing the kind never costs a page anything. One that passes still counts."""
+    unexpected = [c for c in checks if c['id'] in NOT_EXPECTED.get(page_type, ()) and c['status'] != PASS]
+    scored, left_out = checks, []
+    for check in sorted(unexpected, key=lambda c: POINTS[c['status']]):  # fails first, which lifts the share for warnings
+        if POINTS[check['status']] <= _share(scored):
+            scored = [c for c in scored if c is not check]
+            left_out.append(check)
+    return scored, [c for c in checks if c in left_out]
 
 
 def _origin(final_url):
@@ -119,7 +145,8 @@ def _check_structured_data(nodes, invalid):
     if found:
         return _check('structured_data', 'Structured data', PASS, f'Found: {", ".join(found)}.')
     return _check('structured_data', 'Structured data', WARN,
-                  'JSON-LD present, but no Article/FAQPage/HowTo/Organization/Product type.')
+                  'JSON-LD present, but no Article, FAQPage, HowTo, Organization, Product, LocalBusiness or '
+                  'SoftwareApplication type.')
 
 
 def _content_root(soup):
@@ -264,7 +291,8 @@ def _check_js_rendering(soup, rendered_words):
                   detail + ' Many AI crawlers do not execute JavaScript.')
 
 
-def run_geo_checks(soup, final_url, response_headers, rendered_words, direct_answer=None):
+def run_geo_checks(soup, final_url, response_headers, rendered_words, direct_answer=None, page_type=None):
+    """`page_type` is the kind of page, when known well enough to decide which checks are expected of it."""
     nodes, invalid = _json_ld_nodes(soup)
     dates = _page_dates(soup, nodes)
     last_modified = response_headers.get('Last-Modified')
@@ -282,4 +310,8 @@ def run_geo_checks(soup, final_url, response_headers, rendered_words, direct_ans
         _check_js_rendering(soup, rendered_words),
     ]
 
-    return {'score': weighted_score(checks), 'checks': checks}
+    scored, left_out = _leave_out_unexpected(checks, page_type)
+    result = {'score': weighted_score(scored), 'checks': scored}
+    if left_out:
+        result['notScored'] = {'pageType': page_type, 'labels': [c['label'] for c in left_out]}
+    return result

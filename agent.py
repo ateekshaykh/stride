@@ -293,7 +293,8 @@ def generate_recommendations(url: str, analysis: dict[str, Any]) -> list[Any] | 
             'ratings': performance_ratings(analysis),
         },
         'seo': analysis['seo'],
-        'geo': analysis['geo'],
+        # without what was left out for this kind of page: the writer would only recommend adding it
+        'geo': {key: value for key, value in analysis['geo'].items() if key != 'notScored'},
         'accessibility': analysis.get('a11y'),  # automated axe findings; None when the audit could not run
         'content': analysis.get('content'),  # an AI model's reading of the wording; None when it was not asked
         'technology': [{'name': t['name'], 'category': t['category']} for t in analysis.get('technology') or []],

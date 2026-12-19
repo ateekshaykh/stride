@@ -149,3 +149,10 @@ def test_without_a_key_there_is_no_group_and_the_words_are_counted():
     assert not jev.is_configured()
     assert content_checks.judge_page(soup()) == (None, None)
     assert '(heuristic)' in direct_answer()['detail']
+
+
+@pytest.mark.parametrize(('chance', 'scored'), [(0.6, None), (0.69, None), (0.7, 'homepage'), (0.95, 'homepage')])
+def test_the_page_type_changes_the_scored_checks_only_when_jev_is_surer(chance, scored):
+    reply = {'page_type': {'choice': 'homepage', 'probabilities': {'homepage': chance}}}
+    group = content_checks.content_group(reply)
+    assert group['pageType'] == 'homepage' and group.get('scoredType') == scored

@@ -1727,9 +1727,22 @@ def test_the_content_section_says_who_judged_it_and_stays_out_of_the_counts(page
     assert page.locator('.seo-section', has_text='Content quality').count() == 0
     run_analysis(page, CONTENT_RESULT)
     text = page.locator('.seo-section', has_text='Content quality (AI judgment)').inner_text()
-    assert 'Concrete details' in text and 'can be wrong' in text and 'changes no score' in text
+    assert 'Concrete details' in text and 'can be wrong' in text and 'change no score' in text
     assert 'reads this page as a service page' in text
     assert page.locator('.count-pill').all_inner_texts() == counts and overall_score(page) == overall
+    assert violations(page) == []
+
+
+def test_the_ai_search_section_says_what_was_left_out_for_this_kind_of_page(page):
+    run_analysis(page, FULL_RESULT)
+    section = page.locator('.seo-section', has_text='GEO/AEO checks')
+    assert 'left out of the score' not in section.inner_text()
+    skipped = {'pageType': 'homepage', 'labels': ['Author attribution', '<img src=x onerror=window.__pwned=true>']}
+    run_analysis(page, {**FULL_RESULT, 'geo': {**FULL_RESULT['geo'], 'notScored': skipped}})
+    text = section.inner_text()
+    assert 'read this page as a homepage' in text and 'can be wrong' in text
+    assert 'left out of the score: Author attribution, <img' in text
+    assert section.locator('img').count() == 0 and page.evaluate('window.__pwned') is None
     assert violations(page) == []
 
 
