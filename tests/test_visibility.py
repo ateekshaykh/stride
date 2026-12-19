@@ -545,3 +545,86 @@ def test_a_database_from_before_the_page_check_gets_its_column(app_ctx):
     app_ctx._run_migrations()
     from sqlalchemy import inspect
     assert 'page_json' in {c['name'] for c in inspect(app_ctx.db.engine).get_columns('visibility_answer')}
+
+
+# ---- how an answer that names the brand treats it (brand_role.py)
+
+NAMING = {QUESTIONS[0]: {'answer': 'Avoid Acme; it is slow.', 'sources': []},
+          QUESTIONS[1]: {'answer': 'Try Globex.', 'sources': []}}
+
+
+@pytest.fixture
+def judged(monkeypatch, assistant):
+    """Jev configured, its two visibility judgments replaced by ones that record what they were given."""
+    box = SimpleNamespace(calls=[], role='criticised', fetched=[])
+
+    def judge(*args):
+        box.calls.append(args)
+        return {'role': box.role, 'model': 'Jev 1.16'}
+
+    def facts(url):
+        box.fetched.append(url)
+        return 'Acme', {'title': 'Acme', 'description': 'We measure website speed.', 'headings': [], 'text': ''}
+
+    assistant.answers = dict(NAMING)
+    monkeypatch.setenv('TYPESAFE_API_KEY', 'ts-test')
+    monkeypatch.setattr(visibility.brand_role, 'judge', judge)
+    monkeypatch.setattr(visibility, '_site_facts', facts)
+    monkeypatch.setattr(visibility.page_answers, 'check_site', lambda url, questions: {})
+    return box
+
+
+def test_only_the_answers_that_name_the_brand_are_judged(app_ctx, judged):
+    latest = run(app_ctx, make_brand(app_ctx))['latest']
+    assert judged.calls == [('Acme', 'example.com', 'We measure website speed.', ['Acme Analyzer'], 'Avoid Acme; it is slow.')]
+    assert [a['role'] for a in latest['answers']] == ['criticised', None]
+
+
+def test_the_named_count_is_the_same_whatever_the_judgment(app_ctx, judged):
+    judged.role = 'different'
+    assert run(app_ctx, make_brand(app_ctx))['latest']['mentioned'] == 1
+
+
+def test_the_home_page_is_not_fetched_when_no_answer_names_the_brand(app_ctx, judged, assistant):
+    assistant.answers = {}
+    run(app_ctx, make_brand(app_ctx))
+    assert not judged.fetched and not judged.calls
+
+
+def test_a_home_page_that_cannot_be_read_still_gets_a_judgment(app_ctx, judged, monkeypatch):
+    def unreachable(url):
+        raise requests.ConnectionError('down')
+    monkeypatch.setattr(visibility, '_site_facts', unreachable)
+    run(app_ctx, make_brand(app_ctx))
+    assert judged.calls[0][2] == ''
+
+
+def test_a_broken_judgment_leaves_the_run_as_it_was(app_ctx, judged, monkeypatch):
+    def explode(*args):
+        raise RuntimeError('boom')
+    monkeypatch.setattr(visibility.brand_role, 'judge', explode)
+    view = run(app_ctx, make_brand(app_ctx))
+    assert view['latest']['answered'] == 2 and not view['failed']
+    assert [a['role'] for a in view['latest']['answers']] == [None, None]
+
+
+def test_without_a_typesafe_key_nothing_is_judged(app_ctx, judged, monkeypatch):
+    monkeypatch.setenv('TYPESAFE_API_KEY', '')
+    run(app_ctx, make_brand(app_ctx))
+    assert not judged.calls and not judged.fetched
+
+
+def test_the_export_includes_how_the_brand_was_named(app_ctx, judged):
+    alice = app_ctx.create_user('alice@example.com', PASSWORD)[0]
+    run(app_ctx, make_brand(app_ctx, user_id=alice.id))
+    exported = app_ctx.accounts.export_account(alice)['aiVisibility'][0]['runs'][0]['answers']
+    assert json.loads(exported[0]['howNamed'])['role'] == 'criticised' and exported[1]['howNamed'] is None
+
+
+def test_a_database_from_before_the_judgment_gets_its_column(app_ctx):
+    with app_ctx.db.engine.begin() as connection:
+        connection.execute(app_ctx.db.text('ALTER TABLE visibility_answer DROP COLUMN role_json'))
+    app_ctx.alembic_command.stamp(app_ctx.migrate.get_config(), 'f8b0c2d4e6a9')
+    app_ctx._run_migrations()
+    from sqlalchemy import inspect
+    assert 'role_json' in {c['name'] for c in inspect(app_ctx.db.engine).get_columns('visibility_answer')}

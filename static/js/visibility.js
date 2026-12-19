@@ -199,12 +199,39 @@ function ownPage(page) {
   return box;
 }
 
+// ---- how an answer that names the brand treats it (judged by the same model)
+
+const ROLES = {
+  recommended: { label: 'Recommended', one: 'recommends you', many: 'recommend you' },
+  mentioned: { label: 'Only mentioned', one: 'only mentions you', many: 'only mention you' },
+  criticised: { label: 'Advised against', one: 'advises against you', many: 'advise against you' },
+  different: { label: 'May be another company', one: 'may be about another company with your name',
+    many: 'may be about another company with your name' },
+  unclear: { label: 'Unclear', one: 'is unclear', many: 'are unclear' }
+};
+
+// "In the 3 answers that name you: 2 recommend you, 1 advises against you.", or "The answer that names you recommends
+// you." Null when none was judged.
+function namedAs(answers) {
+  const judged = answers.filter(answer => ROLES[answer.role]);
+  if (!judged.length) return null;
+  if (judged.length === 1) return `The answer that names you ${ROLES[judged[0].role].one}.`;
+  const parts = Object.entries(ROLES)
+    .map(([role, words]) => [judged.filter(answer => answer.role === role).length, words])
+    .filter(([count]) => count)
+    .map(([count, words]) => `${count} ${count === 1 ? words.one : words.many}`);
+  return `In the ${judged.length} answers that name you: ${parts.join(', ')}.`;
+}
+
 function receipt(answer) {
   const details = el('details', 'vis-answer');
   const verdict = answer.error ? 'No answer' : answer.mentioned ? 'Named' : 'Not named';
   const summary = el('summary');
-  summary.append(el('span', `vis-verdict${answer.mentioned ? ' vis-verdict-yes' : ''}`, verdict),
-    document.createTextNode(` ${answer.question}`));
+  summary.appendChild(el('span', `vis-verdict${answer.mentioned ? ' vis-verdict-yes' : ''}`, verdict));
+  if (ROLES[answer.role]) {
+    summary.append(document.createTextNode(' '), el('span', `vis-verdict vis-role-${answer.role}`, ROLES[answer.role].label));
+  }
+  summary.appendChild(document.createTextNode(` ${answer.question}`));
   const page = answer.page && PAGE_LINE[answer.page.verdict] ? answer.page : null;
   if (page) summary.appendChild(el('span', 'vis-page', PAGE_LINE[page.verdict](page)));
   details.appendChild(summary);
@@ -250,6 +277,13 @@ function results(brand) {
     const partial = latest.answered < latest.asked ? ` (${latest.asked - latest.answered} of ${latest.asked} questions got no answer)` : '';
     wrap.appendChild(el('p', 'vis-score', `Named in ${latest.mentioned} of ${latest.answered} answers${partial}`));
     wrap.appendChild(el('p', 'tracked-meta', `Your website was cited in ${latest.cited} of them.`));
+  }
+  const roles = namedAs(latest.answers);
+  if (roles) {
+    wrap.appendChild(el('p', 'vis-pages', roles));
+    wrap.appendChild(el('p', 'tracked-meta',
+      'How you are named is judged by an AI model (TypeSafe\u2019s Jev), so it can be wrong. The count above includes every '
+      + 'answer with your name in it.'));
   }
   if (latest.pagesJudged) {
     wrap.appendChild(el('p', 'vis-pages', `Your pages answer ${latest.pagesAnswering} of ${latest.pagesJudged} questions checked.`));

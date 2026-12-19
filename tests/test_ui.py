@@ -1551,6 +1551,31 @@ def test_a_brand_with_no_page_check_looks_as_before(page):
     assert page.locator('.vis-pages').count() == 0
 
 
+def with_roles(*roles):
+    latest = VIS_BRAND['latest']
+    first = latest['answers'][0]
+    return {**VIS_BRAND, 'latest': {**latest, 'answers': [
+        {**first, 'question': f'Question number {number}?', 'role': role} for number, role in enumerate(roles)]}}
+
+
+def test_each_answer_that_names_the_brand_says_how(page):
+    open_visibility(page, vis_payload([with_roles('recommended', 'recommended', 'criticised', 'different', 'unclear',
+                                                  'mentioned', None)]))
+    card = page.locator('.vis-card').inner_text()
+    assert ('In the 6 answers that name you: 2 recommend you, 1 only mentions you, 1 advises against you, 1 may be about '
+            'another company with your name, 1 is unclear.') in card
+    assert 'so it can be wrong' in card and 'Named in 2 of 4 answers' in card
+    labels = [page.locator('.vis-answer summary').nth(n).inner_text() for n in range(7)]  # seen without opening
+    assert 'Advised against' in labels[2] and 'May be another company' in labels[3] and 'Only mentioned' in labels[5]
+    assert page.locator('.vis-answer').nth(6).locator('.vis-verdict').count() == 1  # not judged: only "Named"
+    assert violations(page) == []
+
+
+def test_one_judged_answer_is_put_in_the_singular(page):
+    open_visibility(page, vis_payload([with_roles('criticised')]))
+    assert 'The answer that names you advises against you.' in page.locator('.vis-card').inner_text()
+
+
 def test_the_visibility_section_has_no_axe_violations(page):
     open_visibility(page, vis_payload([VIS_BRAND]))
     page.locator('.vis-answer summary').nth(0).click()

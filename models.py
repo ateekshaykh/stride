@@ -234,6 +234,7 @@ class VisibilityAnswer(db.Model):
     sources_json = db.Column(db.Text)
     others_json = db.Column(db.Text)
     page_json = db.Column(db.Text)  # whether the brand's own site answers the question (page_answers.py)
+    role_json = db.Column(db.Text)  # how the answer treats the brand, when it names it (brand_role.py)
 
 
 class DigestSetting(db.Model):

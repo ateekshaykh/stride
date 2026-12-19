@@ -2112,6 +2112,16 @@ button.composer-send {
   border-color: var(--success);
 }
 
+.vis-role-recommended {
+  color: var(--success);
+  border-color: var(--success);
+}
+
+.vis-role-criticised {
+  color: var(--fail);
+  border-color: var(--fail);
+}
+
 .vis-text {
   margin: 8px 0 0;
   white-space: pre-wrap;

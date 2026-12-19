@@ -11,7 +11,7 @@ The rules that make the number mean something:
 
 Each weekly run costs one searched answer per question plus one call that picks out who else was recommended, all
 against the shared OpenAI spending cap. With a TYPESAFE_API_KEY, each run also checks whether the brand's own site
-answers each question (page_answers.py).
+answers each question (page_answers.py), and how each answer that names the brand treats it (brand_role.py).
 """
 import json
 import re
@@ -25,7 +25,9 @@ from flask import Blueprint, jsonify, request
 from sqlalchemy import or_
 
 import agent
+import brand_role
 import config
+import jev
 import limits
 import page_answers
 import url_safety
@@ -149,12 +151,39 @@ def _own_pages(site, questions):
         return {}
 
 
+def _about(site):
+    """What the brand's home page says it does, or '' when it could not be read."""
+    try:
+        _name, facts = _site_facts(site)
+    except requests.RequestException:
+        return ''
+    return facts['description'] or facts['title'] or facts['text']
+
+
+def _roles(name, site, domain, aliases, terms, answered):
+    """{question: how its answer treats the brand}, for the answers that name it. Never fails the run."""
+    named = [(question, result['answer']) for question, result in answered if mentions(prose(result['answer']), terms)]
+    if not named or not jev.is_configured():
+        return {}
+    roles = {}
+    try:
+        about = _about(site)
+        for question, answer in named:
+            role = brand_role.judge(name, domain, about, aliases, answer)
+            if role:
+                roles[question] = role
+    except Exception:
+        app.logger.warning('Could not judge how the answers treat the brand', exc_info=True)
+    return roles
+
+
 def _execute(brand_id):
     """Asks every question of a claimed brand and stores the run. The brand may be deleted while this is running."""
     brand = db.session.get(VisibilityBrand, brand_id)
     if brand is None:
         return None
     user_id, site, domain, terms = brand.user_id, brand.url, brand.domain, terms_of(brand)
+    name, aliases = brand.name, _aliases(brand)
     questions = [q.text for q in VisibilityQuestion.query.filter_by(brand_id=brand_id).order_by(VisibilityQuestion.id)]
     db.session.commit()  # hold no database transaction while waiting on the network
 
@@ -162,6 +191,7 @@ def _execute(brand_id):
     answered = [(question, result) for question, result, _ in outcomes if result]
     others = _others(answered, terms)
     pages = _own_pages(site, questions)
+    roles = _roles(name, site, domain, aliases, terms, answered)
 
     brand = db.session.get(VisibilityBrand, brand_id)
     if brand is None:
@@ -175,7 +205,8 @@ def _execute(brand_id):
         row = VisibilityAnswer(run_id=run.id, brand_id=brand_id, user_id=user_id, question=question,
                                model=config.VISIBILITY_MODEL, error=error, mentioned=False, cited=False,
                                sources_json='[]', others_json='[]',
-                               page_json=json.dumps(pages[question]) if question in pages else None)
+                               page_json=json.dumps(pages[question]) if question in pages else None,
+                               role_json=json.dumps(roles[question]) if question in roles else None)
         if result:
             row.answer = result['answer']
             row.sources_json = json.dumps(result['sources'])
@@ -227,13 +258,13 @@ def _run_summary(run):
             'answered': run.answered, 'mentioned': run.mentioned, 'cited': run.cited}
 
 
-def _page(text):
-    """The stored result of checking the brand's own page, or None."""
+def _stored(text, *needed):
+    """A result Jev gave, as stored, or None when there is none or it lacks a part it needs."""
     try:
         value = json.loads(text or 'null')
     except ValueError:
         return None
-    return value if isinstance(value, dict) and value.get('url') and value.get('verdict') else None
+    return value if isinstance(value, dict) and all(value.get(key) for key in needed) else None
 
 
 def _run_detail(run, domain):
@@ -245,7 +276,8 @@ def _run_detail(run, domain):
         names = _loads(row.others_json)
         answers.append({'question': row.question, 'answer': row.answer, 'error': row.error, 'model': row.model,
                         'mentioned': row.mentioned, 'cited': row.cited, 'sources': sources, 'others': names,
-                        'page': _page(row.page_json)})
+                        'page': _stored(row.page_json, 'url', 'verdict'),
+                        'role': (_stored(row.role_json, 'role') or {}).get('role')})
         others.update(names)
         if row.answer and not row.mentioned:  # the questions you lost: where did the assistant look instead?
             gap_sources.update({h for h in (domain_of(s.get('url', '')) for s in sources) if h and h != domain})
