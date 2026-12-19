@@ -1024,8 +1024,9 @@ def background_sum(page):
 
 
 @pytest.mark.parametrize('path', ['/', '/login'])
-def test_pages_are_light_by_default_and_ignore_a_dark_system_setting(page, base_url, app_ctx, path):
+def test_pages_are_light_by_default_and_ignore_a_dark_system_setting(page, base_url, app_ctx, request, path):
     """Ink on white is the default. Midnight slate is something you switch on, not something the system setting decides."""
+    let_the_page_finish_loading(request)
     app_ctx.create_user(EMAIL, PASSWORD)
     page.emulate_media(color_scheme='dark')
     page.goto(base_url + path)
@@ -1036,7 +1037,8 @@ def test_pages_are_light_by_default_and_ignore_a_dark_system_setting(page, base_
 
 
 @pytest.mark.parametrize('path', ['/', '/login', '/privacy'])
-def test_the_dark_theme_is_a_switch_that_is_remembered_and_passes_axe(page, base_url, app_ctx, path):
+def test_the_dark_theme_is_a_switch_that_is_remembered_and_passes_axe(page, base_url, app_ctx, request, path):
+    let_the_page_finish_loading(request)
     app_ctx.create_user(EMAIL, PASSWORD)
     page.goto(base_url + path)
     toggle = page.locator('[data-theme-toggle]').first
