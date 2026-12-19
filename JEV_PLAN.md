@@ -27,7 +27,7 @@ Two AI services:
 - There is no `pytest-xdist`. To save time, start several pytest processes on separate file groups, keeping alphabetical order inside a group: `test_server_settings.py` leaves debug mode on and breaks `test_error_responses.py` if that runs after it.
 - A browser test that locks the app (creates a user) after the page fixture has loaded must call `let_the_page_finish_loading(request)` first, or it fails now and then in CI.
 - A script that runs the app on a temporary `DATABASE_URL` must call `schema.prepare_database()` first.
-- New database columns need an Alembic migration in `migrations/versions/`. The current head is `a1c3e5b7d9f2`.
+- New database columns need an Alembic migration in `migrations/versions/`. The current head is `b4d6f8a0c2e5`.
 
 ## 3. How Jev is used now
 
@@ -37,6 +37,7 @@ Two AI services:
 | Content quality and page type (advice, unscored) | `content_checks.py` | 1 per page |
 | Does your own site answer a buyer question? | `page_answers.py` | 1 to pick pages, 1 per picked page |
 | How an AI answer names your brand | `brand_role.py` | 1 per answer that names you |
+| Which other names an answer recommends or advises against | `brand_role.judge_names` | 1 per answer that names others |
 
 Client: `jev.py` (`ask`, `noul`, `choice`, `probability`, `picked`, `label`, `is_judgment`). Model pinned to `jev-1.16.0`, supported until at least December 2028. It costs $0.021 per million input tokens until 31 December 2026, then $0.042. Limits are 64k tokens per request and 32k per question. It also has `score` and `box` question types that the client does not wrap yet.
 
@@ -59,6 +60,7 @@ Client: `jev.py` (`ask`, `noul`, `choice`, `probability`, `picked`, `label`, `is
 - Content quality (concrete details, unbacked claims, audience): done.
 - Buyer-question coverage ("does your own site answer?"): done.
 - How your brand is named: done.
+- Recommended, advised against or only named, for the other names (item 1): done.
 - Page type: **partly**. It is detected and shown, but changes nothing (item 2 below).
 - Also: AI opinion labels, fewer false alerts, and a fixed Compare summary.
 
@@ -66,17 +68,9 @@ Client: `jev.py` (`ask`, `noul`, `choice`, `probability`, `picked`, `label`, `is
 
 ## 6. Remaining work, in the order I suggest
 
-### Item 1. "Recommended in these answers" may list companies the answer warns against
+### Item 1. Built
 
-Small. Improves a list that is already on screen.
-
-- **Today:** `visibility_ai.NAMES_PROMPT` asks OpenAI for names an answer "recommends or presents as options". `visibility._others` stores them in `others_json`, `visibility._run_detail` counts them, and `static/js/visibility.js` shows them under "Recommended in these answers". One real answer put two companies under "Approach with caution".
-- **First step:** reproduce it with a "which should I avoid?" question. It has not been confirmed that those names reach the list.
-- **Design:** one Jev request per answer, one `choice` question per name over the same answer text: recommended, mentioned, or criticised. Show only recommended under that heading, and the others under their own.
-- **Storage:** keep `others_json` readable for old runs, and add a column for the roles.
-- **Calibration:** extend `scripts/brand_role_labels.json`. On its real cases Jev was never wrong, and was unsure 3 times in 38.
-- **Also seen:** "Matomo" and "Matomo Analytics" were counted as two.
-- **Done when:** a warned-against company never appears as recommended on the labelled cases, old runs still display, and the export includes the roles.
+Warned-against companies were listed as recommended (all 9 on the labelled cases). The lists are now split by `brand_role.judge_names`; check it with `python scripts/calibrate_name_roles.py`. Still open: "Matomo" and "Matomo Analytics" are counted as two, and a simple merge rule could also join different products.
 
 ### Item 2. Let page type decide which checks apply
 

@@ -1479,7 +1479,7 @@ VIS_BRAND = {
     'history': [{'id': 1, 'answered': 5, 'mentioned': 1}, {'id': 2, 'answered': 4, 'mentioned': 2}],
     'latest': {
         'id': 2, 'createdAt': '2026-12-01T10:00:00', 'asked': 5, 'answered': 4, 'mentioned': 2, 'cited': 1, 'namesChecked': True,
-        'recommended': [{'name': '<img src=x onerror=window.__pwned=true>', 'count': 3}],
+        'recommended': [{'name': '<img src=x onerror=window.__pwned=true>', 'count': 3}], 'criticised': [], 'alsoNamed': [],
         'citedInstead': [{'domain': 'reviews.example', 'count': 2}],
         'answers': [
             {'question': 'What is the best website speed checker?', 'mentioned': True, 'cited': True, 'error': None,
@@ -1576,6 +1576,29 @@ def test_each_answer_that_names_the_brand_says_how(page):
 def test_one_judged_answer_is_put_in_the_singular(page):
     open_visibility(page, vis_payload([with_roles('criticised')]))
     assert 'The answer that names you advises against you.' in page.locator('.vis-card').inner_text()
+
+
+def with_names(recommended=(), criticised=(), also_named=()):
+    lists = {'recommended': recommended, 'criticised': criticised, 'alsoNamed': also_named}
+    return {**VIS_BRAND, 'latest': {**VIS_BRAND['latest'],
+                                    **{key: [{'name': n, 'count': 2} for n in names] for key, names in lists.items()}}}
+
+
+def test_names_are_listed_by_how_the_answers_treat_them(page):
+    open_visibility(page, vis_payload([with_names(['Globex'], ['Hooli'], ['Initech'])]))
+    card = page.locator('.vis-card')
+    listed = [card.locator(f'h4:has-text("{title}") + ul').inner_text()
+              for title in ('Recommended in these answers', 'Advised against in these answers', 'Also named in these answers')]
+    assert listed == ['Globex (2)', 'Hooli (2)', 'Initech (2)']
+    assert 'advised against is judged by an AI model' in card.inner_text()
+    assert violations(page) == []
+
+
+def test_names_nothing_judged_are_not_called_recommended(page):
+    open_visibility(page, vis_payload([with_names(also_named=['Globex'])]))
+    card = page.locator('.vis-card').inner_text()
+    assert 'Also named in these answers' in card and 'Globex (2)' in card
+    assert 'Recommended in these answers' not in card and 'judged by an AI model' not in card
 
 
 def test_the_visibility_section_has_no_axe_violations(page):

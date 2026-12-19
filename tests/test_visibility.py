@@ -171,7 +171,8 @@ def test_a_run_asks_each_question_blind_and_keeps_the_receipts(app_ctx, assistan
     assert second['sources'][0] == {'url': 'https://reviews.test/a', 'title': 'R'} and not second['mentioned']
     assert second['others'] == ['Globex', 'Initech']             # the invented name never reaches the report
     assert first['others'] == ['Globex']                          # the brand itself is not "someone else"
-    assert latest['recommended'] == [{'name': 'Globex', 'count': 2}, {'name': 'Initech', 'count': 1}]
+    assert latest['alsoNamed'] == [{'name': 'Globex', 'count': 2}, {'name': 'Initech', 'count': 1}]
+    assert latest['recommended'] == latest['criticised'] == []  # nothing judged them without a TypeSafe key
     assert latest['citedInstead'] == [{'domain': 'reviews.test', 'count': 1}]   # only from the question you lost
     assert view['failed'] is False and view['running'] is False
 
@@ -196,7 +197,7 @@ def test_when_the_other_names_cannot_be_worked_out_the_run_says_so(app_ctx, assi
     brand = make_brand(app_ctx)
     assistant.names_error = RuntimeError('bad reply')
     latest = run(app_ctx, brand)['latest']
-    assert latest['namesChecked'] is False and latest['recommended'] == [] and latest['answered'] == 2
+    assert latest['namesChecked'] is False and latest['alsoNamed'] == [] and latest['answered'] == 2
 
 
 def test_a_brand_deleted_while_it_was_being_asked_leaves_nothing(app_ctx, assistant, monkeypatch):
@@ -555,8 +556,13 @@ NAMING = {QUESTIONS[0]: {'answer': 'Avoid Acme; it is slow.', 'sources': []},
 
 @pytest.fixture
 def judged(monkeypatch, assistant):
-    """Jev configured, its two visibility judgments replaced by ones that record what they were given."""
-    box = SimpleNamespace(calls=[], role='criticised', fetched=[])
+    """Jev configured, its visibility judgments replaced by ones that record what they were given."""
+    box = SimpleNamespace(calls=[], role='criticised', fetched=[], name_calls=[], name_roles={})
+
+    def judge_names(answer, names):
+        box.name_calls.append((answer, names))
+        roles = box.name_roles.get(answer)
+        return {'roles': roles, 'model': 'Jev 1.16'} if roles else None
 
     def judge(*args):
         box.calls.append(args)
@@ -569,6 +575,7 @@ def judged(monkeypatch, assistant):
     assistant.answers = dict(NAMING)
     monkeypatch.setenv('TYPESAFE_API_KEY', 'ts-test')
     monkeypatch.setattr(visibility.brand_role, 'judge', judge)
+    monkeypatch.setattr(visibility.brand_role, 'judge_names', judge_names)
     monkeypatch.setattr(visibility, '_site_facts', facts)
     monkeypatch.setattr(visibility.page_answers, 'check_site', lambda url, questions: {})
     return box
@@ -628,3 +635,72 @@ def test_a_database_from_before_the_judgment_gets_its_column(app_ctx):
     app_ctx._run_migrations()
     from sqlalchemy import inspect
     assert 'role_json' in {c['name'] for c in inspect(app_ctx.db.engine).get_columns('visibility_answer')}
+
+
+# ---- which of the other names an answer recommends or advises against (brand_role.py)
+
+WARNING = 'Pick Globex. Initech is also around. Avoid Hooli.'
+SECOND = 'Skip Globex. Hooli is fine.'
+NAMED = {QUESTIONS[0]: {'answer': WARNING, 'sources': []}, QUESTIONS[1]: {'answer': SECOND, 'sources': []}}
+
+
+def counts(*pairs):
+    return [{'name': name, 'count': count} for name, count in pairs]
+
+
+def test_a_name_an_answer_warns_against_is_not_listed_as_recommended(app_ctx, judged, assistant):
+    assistant.answers = dict(NAMED)
+    assistant.names = [['Globex', 'Initech', 'Hooli'], ['Globex', 'Hooli']]
+    judged.name_roles = {WARNING: {'Globex': 'recommended', 'Initech': 'mentioned', 'Hooli': 'criticised'},
+                         SECOND: {'Globex': 'criticised', 'Hooli': 'unclear'}}
+    latest = run(app_ctx, make_brand(app_ctx))['latest']
+    assert judged.name_calls == [(WARNING, ['Globex', 'Initech', 'Hooli']), (SECOND, ['Globex', 'Hooli'])]
+    assert latest['recommended'] == counts(('Globex', 1))        # one name, counted by what each answer said
+    assert latest['criticised'] == counts(('Hooli', 1), ('Globex', 1))
+    assert latest['alsoNamed'] == counts(('Initech', 1), ('Hooli', 1))  # only mentioned, and unclear
+
+
+def test_an_answer_that_could_not_be_judged_recommends_nobody(app_ctx, judged, assistant):
+    assistant.answers = dict(NAMED)
+    assistant.names = [['Globex'], ['Hooli']]
+    judged.name_roles = {WARNING: {'Globex': 'recommended'}}
+    latest = run(app_ctx, make_brand(app_ctx))['latest']
+    assert latest['recommended'] == counts(('Globex', 1)) and latest['alsoNamed'] == counts(('Hooli', 1))
+
+
+def test_a_broken_name_judgment_leaves_the_run_as_it_was(app_ctx, judged, assistant, monkeypatch):
+    def explode(answer, names):
+        raise RuntimeError('boom')
+    assistant.names = [['Globex'], ['Globex']]
+    monkeypatch.setattr(visibility.brand_role, 'judge_names', explode)
+    view = run(app_ctx, make_brand(app_ctx))
+    assert view['latest']['answered'] == 2 and not view['failed']
+    assert view['latest']['alsoNamed'] == counts(('Globex', 1))  # "Globex" is only in the second answer
+    assert view['latest']['answers'][0]['role'] == 'criticised'  # your own judgment is unaffected
+
+
+def test_without_a_typesafe_key_no_name_is_judged(app_ctx, judged, assistant, monkeypatch):
+    assistant.names = [['Globex'], ['Globex']]
+    monkeypatch.setenv('TYPESAFE_API_KEY', '')
+    latest = run(app_ctx, make_brand(app_ctx))['latest']
+    assert not judged.name_calls and latest['alsoNamed'] == counts(('Globex', 1))
+
+
+def test_the_export_includes_how_the_other_names_were_treated(app_ctx, judged, assistant):
+    assistant.answers = dict(NAMED)
+    assistant.names = [['Globex'], []]
+    judged.name_roles = {WARNING: {'Globex': 'recommended'}}
+    alice = app_ctx.create_user('alice@example.com', PASSWORD)[0]
+    run(app_ctx, make_brand(app_ctx, user_id=alice.id))
+    exported = app_ctx.accounts.export_account(alice)['aiVisibility'][0]['runs'][0]['answers']
+    assert json.loads(exported[0]['otherRoles'])['roles'] == {'Globex': 'recommended'}
+    assert exported[1]['otherRoles'] is None
+
+
+def test_a_database_from_before_the_name_judgment_gets_its_column(app_ctx):
+    with app_ctx.db.engine.begin() as connection:
+        connection.execute(app_ctx.db.text('ALTER TABLE visibility_answer DROP COLUMN others_roles_json'))
+    app_ctx.alembic_command.stamp(app_ctx.migrate.get_config(), 'a1c3e5b7d9f2')
+    app_ctx._run_migrations()
+    from sqlalchemy import inspect
+    assert 'others_roles_json' in {c['name'] for c in inspect(app_ctx.db.engine).get_columns('visibility_answer')}

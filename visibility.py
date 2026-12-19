@@ -9,9 +9,10 @@ The rules that make the number mean something:
 - What counts as "named" is plain text matching on the brand's name, aliases and domain in the answer's words (its
   citation links are left out; being cited is counted separately), not the model's opinion.
 
-Each weekly run costs one searched answer per question plus one call that picks out who else was recommended, all
-against the shared OpenAI spending cap. With a TYPESAFE_API_KEY, each run also checks whether the brand's own site
-answers each question (page_answers.py), and how each answer that names the brand treats it (brand_role.py).
+Each weekly run costs one searched answer per question plus one call that picks out who else was named, all against
+the shared OpenAI spending cap. With a TYPESAFE_API_KEY, each run also checks whether the brand's own site answers
+each question (page_answers.py), how each answer that names the brand treats it, and which of the other names each
+answer recommends or advises against (brand_role.py).
 """
 import json
 import re
@@ -127,7 +128,7 @@ def _answer_one(question):
 
 
 def _others(answered, terms):
-    """Who each answer recommends besides the brand. Only names that really appear in that answer are kept."""
+    """Who each answer names as an option besides the brand. Only names that really appear in that answer are kept."""
     if not answered:
         return []
     try:
@@ -140,6 +141,21 @@ def _others(answered, terms):
         kept.append([n for n in dict.fromkeys(names)
                      if len(n) <= 80 and mentions(prose(result['answer']), [n]) and not mentions(n, terms)])
     return kept
+
+
+def _other_roles(answered, others):
+    """{question: how its answer treats each of the other names in it}. Never fails the run."""
+    if not others or not jev.is_configured():
+        return {}
+    judged = {}
+    try:
+        for (question, result), names in zip(answered, others, strict=True):
+            roles = brand_role.judge_names(result['answer'], names)
+            if roles:
+                judged[question] = roles
+    except Exception:
+        app.logger.warning('Could not judge how the answers treat the other names', exc_info=True)
+    return judged
 
 
 def _own_pages(site, questions):
@@ -190,6 +206,7 @@ def _execute(brand_id):
     outcomes = [(question, *_answer_one(question)) for question in questions]
     answered = [(question, result) for question, result, _ in outcomes if result]
     others = _others(answered, terms)
+    other_roles = _other_roles(answered, others)
     pages = _own_pages(site, questions)
     roles = _roles(name, site, domain, aliases, terms, answered)
 
@@ -205,6 +222,7 @@ def _execute(brand_id):
         row = VisibilityAnswer(run_id=run.id, brand_id=brand_id, user_id=user_id, question=question,
                                model=config.VISIBILITY_MODEL, error=error, mentioned=False, cited=False,
                                sources_json='[]', others_json='[]',
+                               others_roles_json=json.dumps(other_roles[question]) if question in other_roles else None,
                                page_json=json.dumps(pages[question]) if question in pages else None,
                                role_json=json.dumps(roles[question]) if question in roles else None)
         if result:
@@ -267,9 +285,13 @@ def _stored(text, *needed):
     return value if isinstance(value, dict) and all(value.get(key) for key in needed) else None
 
 
+def _top(counts):
+    return [{'name': n, 'count': c} for n, c in counts.most_common(TOP)]
+
+
 def _run_detail(run, domain):
     rows = VisibilityAnswer.query.filter_by(run_id=run.id).order_by(VisibilityAnswer.id).all()
-    others, gap_sources = Counter(), Counter()
+    recommended, criticised, also_named, gap_sources = Counter(), Counter(), Counter(), Counter()
     answers = []
     for row in rows:
         sources = _loads(row.sources_json)
@@ -278,13 +300,19 @@ def _run_detail(run, domain):
                         'mentioned': row.mentioned, 'cited': row.cited, 'sources': sources, 'others': names,
                         'page': _stored(row.page_json, 'url', 'verdict'),
                         'role': (_stored(row.role_json, 'role') or {}).get('role')})
-        others.update(names)
+        roles = (_stored(row.others_roles_json, 'roles') or {}).get('roles', {})
+        for name in names:
+            # A name counts as recommended only when it was judged so: unsure, unjudged and older runs do not.
+            role = roles.get(name)
+            counts = (recommended if role == brand_role.RECOMMENDED
+                      else criticised if role == brand_role.CRITICISED else also_named)
+            counts[name] += 1
         if row.answer and not row.mentioned:  # the questions you lost: where did the assistant look instead?
             gap_sources.update({h for h in (domain_of(s.get('url', '')) for s in sources) if h and h != domain})
     judged = [a['page']['verdict'] for a in answers if a['page'] and a['page']['verdict'] != page_answers.UNREADABLE]
     return {**_run_summary(run), 'namesChecked': run.names_ok, 'answers': answers,
             'pagesJudged': len(judged), 'pagesAnswering': judged.count(page_answers.ANSWERED),
-            'recommended': [{'name': n, 'count': c} for n, c in others.most_common(TOP)],
+            'recommended': _top(recommended), 'criticised': _top(criticised), 'alsoNamed': _top(also_named),
             'citedInstead': [{'domain': d, 'count': c} for d, c in gap_sources.most_common(TOP)]}
 
 

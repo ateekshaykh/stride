@@ -50,3 +50,38 @@ def test_an_unusable_reply_says_nothing(fake_jev, broken):
 def test_nothing_is_said_without_a_key(monkeypatch):
     monkeypatch.setenv('TYPESAFE_API_KEY', '')
     assert judge() is None
+
+
+# ---- the other names in an answer
+
+
+def names_reply(*picks):
+    return {f'name{i}': {'choice': role, 'probabilities': {role: chance}} for i, (role, chance) in enumerate(picks)}
+
+
+def test_every_name_is_asked_about_in_one_request(fake_jev):
+    fake_jev.answers = names_reply(('recommended', 0.9), ('criticised', 0.7), ('mentioned', 0.69))
+    judged = brand_role.judge_names('y' * 20_000, ['Globex', 'Initech', 'Hooli'])
+    assert judged == {'roles': {'Globex': 'recommended', 'Initech': 'criticised', 'Hooli': 'unclear'}, 'model': 'Jev 1.16'}
+    [(_url, sent)] = fake_jev
+    state, questions = sent['json']['state'], sent['json']['questions']
+    assert state['names'] == ['Globex', 'Initech', 'Hooli'] and len(state['answer']) == brand_role.MAX_ANSWER_CHARS
+    assert '`names[1]`' in questions['name1']['instructions']
+    assert set(questions['name1']['criteria']) == {'recommended', 'mentioned', 'criticised'}
+
+
+def test_a_name_with_no_usable_reply_is_left_out(fake_jev):
+    fake_jev.answers = names_reply(('recommended', 0.9), ('different', 0.9))
+    assert brand_role.judge_names('text', ['Globex', 'Initech', 'Hooli'])['roles'] == {'Globex': 'recommended'}
+    fake_jev.answers = {}
+    assert brand_role.judge_names('text', ['Globex']) is None
+
+
+def test_the_number_of_names_in_a_request_is_capped(fake_jev):
+    fake_jev.answers = names_reply(('recommended', 0.9))
+    brand_role.judge_names('text', [f'Name {i}' for i in range(brand_role.MAX_NAMES + 5)])
+    assert len(fake_jev[0][1]['json']['questions']) == brand_role.MAX_NAMES
+
+
+def test_no_names_means_no_request(fake_jev):
+    assert brand_role.judge_names('text', []) is None and not fake_jev

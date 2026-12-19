@@ -82,7 +82,7 @@ def draft_questions(facts: dict[str, Any], count: int) -> list[str]:
 
 
 def names_recommended(answers: list[str]) -> list[list[str]]:
-    """For each answer, the names it recommends. One call for the whole run. The caller checks that each name really
+    """For each answer, the names it recommends or presents as options. One call for the whole run. The caller checks that each name really
     appears in its answer, so a name the model invents here cannot reach the report."""
     numbered = '\n\n'.join(f'Answer {i}:\n{text[:4000]}' for i, text in enumerate(answers, start=1))
     data = _json_reply(NAMES_PROMPT, numbered)

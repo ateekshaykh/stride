@@ -294,11 +294,19 @@ function results(brand) {
   if (past.length > 1) {
     wrap.appendChild(el('p', 'tracked-meta', `History: ${past.map(r => `${r.mentioned}/${r.answered}`).join('  →  ')}`));
   }
-  [counted('Recommended in these answers', latest.recommended, r => `${r.name} (${r.count})`),
-    counted('Cited when you were not named', latest.citedInstead, s => `${s.domain} (${s.count})`)]
+  const named = r => `${r.name} (${r.count})`;
+  [counted('Recommended in these answers', latest.recommended, named),
+    counted('Advised against in these answers', latest.criticised, named),
+    counted('Also named in these answers', latest.alsoNamed, named)]
     .filter(Boolean).forEach(node => wrap.appendChild(node));
+  if (latest.recommended.length || latest.criticised.length) {
+    wrap.appendChild(el('p', 'tracked-meta',
+      'Who is recommended or advised against is judged by an AI model (TypeSafe\u2019s Jev), so it can be wrong.'));
+  }
+  const cited = counted('Cited when you were not named', latest.citedInstead, s => `${s.domain} (${s.count})`);
+  if (cited) wrap.appendChild(cited);
   if (latest.answered && !latest.namesChecked) {
-    wrap.appendChild(el('p', 'tracked-meta', 'Who else was recommended could not be worked out this time.'));
+    wrap.appendChild(el('p', 'tracked-meta', 'Who else was named could not be worked out this time.'));
   }
   wrap.appendChild(el('h4', 'vis-heading', 'Questions and answers'));
   latest.answers.forEach(answer => wrap.appendChild(receipt(answer)));

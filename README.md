@@ -21,7 +21,7 @@ python app.py                     # http://127.0.0.1:8000
 |---|---|---|
 | `PAGESPEED_API_KEY` | Google PageSpeed Insights score and real-user vitals | those fields show "not configured" |
 | `OPENAI_API_KEY` | recommendations, comparison summaries, the Ask AI tab | analysis works, the AI parts are skipped |
-| `TYPESAFE_API_KEY` (optional) | TypeSafe's Jev model judges the "Direct-answer content" check, writes the "Content quality" section, says whether your own site answers your AI visibility questions and how their answers name you; page titles and text, and those answers, are sent to TypeSafe | the check counts words instead, and none of the others appears |
+| `TYPESAFE_API_KEY` (optional) | TypeSafe's Jev model judges the "Direct-answer content" check, writes the "Content quality" section, says whether your own site answers your AI visibility questions, how their answers name you and whom they recommend or advise against; page titles and text, and those answers, are sent to TypeSafe | the check counts words instead, and none of the others appears |
 
 Every other setting is optional and documented in [.env.example](.env.example): rate limits,
 data retention, the host and port, and whether private-network addresses may be analyzed.
@@ -149,8 +149,8 @@ the system's reduced-motion setting, and reads in full with scripts off.
   weekly for enabled brands or on **Run now** (3 an hour). The rules that keep the number honest: a question that mentions your
   brand, an alias or your domain is refused; "named" is whole-word text matching on the answer's words (its inline citation links do not count), not the model's opinion; every answer is
   kept with the question and the pages it cited; a question that got no answer is shown with the reason and left out of the
-  score, which is always "named in N of M answers"; and a run with no answers has no score. It also lists who the answers
-  recommend (a name must really appear in the answer) and which sites were cited when you were not named. **Cost:** each run
+  score, which is always "named in N of M answers"; and a run with no answers has no score. It also lists who else the answers
+  name (a name must really appear in the answer) and which sites were cited when you were not named. **Cost:** each run
   is one searched answer per question plus one call that picks out the other names, all counted against
   `OPENAI_CALLS_PER_DAY`/`_MONTH`; a searched answer costs noticeably more than a plain one. `VISIBILITY_MODEL` must support
   web search; `VISIBILITY_MAX_BRANDS` (3 per account, 0 turns it off). One run is a snapshot, and AI answers vary from one
@@ -161,6 +161,11 @@ the system's reduced-motion setting, and reads in full with scripts off.
   Jev is told what your home page says you do, which is how it tells the two apart. It reads one answer at a time, and the
   next run's answer may treat you differently. The code is in `brand_role.py`; after changing it, run
   `python scripts/calibrate_brand_roles.py` against the hand-labelled cases in `scripts/brand_role_labels.json`.
+- **Who is recommended, and who is not:** with the same key, the other names are split into "Recommended in these
+  answers", "Advised against in these answers" and "Also named in these answers" (only mentioned, unclear, or not
+  judged), with a count of the answers for each. One name can be in two lists when answers disagree. Without a key, and
+  for runs from before this, every name is under "Also named". Jev is asked once per answer, about all its names; after
+  changing that, run `python scripts/calibrate_name_roles.py`.
 - **Does your own site answer?** With a `TYPESAFE_API_KEY`, each visibility run also picks one likely page of your site
   for every question, from your home page links and sitemap, and asks Jev whether that page's text answers it. Each
   question shows "answered", "not answered on" that page, "unclear", or that the page has too little text in its HTML to
@@ -497,7 +502,7 @@ are not going away). This works the same way on SQLite and Postgres.
 | `jobs.py`, `maintenance.py`, `logs.py` | Background analyses; retention, backups and the scheduler; JSON logging |
 | `performance_analyzer.py` | The analysis pipeline and the blocked-site fallback |
 | `seo_checks.py`, `geo_checks.py` | The check suites |
-| `jev.py`, `content_checks.py`, `page_answers.py`, `brand_role.py` | The Jev client, what it is asked about a page, whether a site answers a question, and how an answer names a brand |
+| `jev.py`, `content_checks.py`, `page_answers.py`, `brand_role.py` | The Jev client, what it is asked about a page, whether a site answers a question, and how an answer treats the names in it |
 | `browser_metrics.py` | Core Web Vitals in headless Chromium |
 | `pagespeed_insights.py` | Google PageSpeed Insights client |
 | `agent.py` | Recommendations, comparison and the tool-calling chat |
