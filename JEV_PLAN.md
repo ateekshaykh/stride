@@ -40,6 +40,7 @@ Two AI services:
 | Which other names an answer recommends or advises against | `brand_role.judge_names` | 1 per answer that names others |
 | Does alt text describe its image? | `alt_link_checks.py` | 1 per image, up to 6 a page |
 | Is this the page asked for? | `page_problem.py` | 1 per page |
+| Are question headings answered? (advice) | `qa_checks.py` | 1 per page that has them |
 
 Client: `jev.py` (`ask`, `noul`, `choice`, `probability`, `picked`, `label`, `is_judgment`). Model pinned to `jev-1.16.0`, supported until at least December 2028. It costs $0.021 per million input tokens until 31 December 2026, then $0.042. Limits are 64k tokens per request and 32k per question. It also has `score` and `box` question types that the client does not wrap yet.
 
@@ -66,6 +67,7 @@ Client: `jev.py` (`ask`, `noul`, `choice`, `probability`, `picked`, `label`, `is
 - Page type deciding which checks apply (item 2): done.
 - Alt text and link text quality (item 3): done.
 - Blocked pages and soft 404s (item 4): done.
+- Q&A structure (item 5): done as unscored advice.
 - Also: AI opinion labels, fewer false alerts, and a fixed Compare summary.
 
 ---
@@ -88,12 +90,9 @@ When Jev is at least 70% sure of the page type, a failing or warning check that 
 
 `page_problem.py` flags a "page not found" that answers 200, a sign-in form or bot check, and a placeholder: code reads the title and heading, then Jev is asked. Flagged runs are saved and marked (`Website.problem_json`), get no AI recommendations, and a tracked page that turns into one alerts once. Check it with `python scripts/calibrate_page_problem.py`. Still open: a home page served at any address is not caught, and the labels were drafted by an AI assistant.
 
-### Item 5. Q&A structure
+### Item 5. Built as advice
 
-- **Today:** `geo_checks._check_qa_structure` counts `h2` to `h4` headings that end in "?" or start like a question, so "How we work" counts, and nothing checks for an answer.
-- **Design:** one request per page: for up to 10 headings with the text under each, ask whether it is a real reader question and whether the text answers it.
-- **This is a scored check:** it needs the model name in the detail, the alert protection from lesson 7, and today's code as the fallback without a key.
-- **Done when:** calibrated on labelled headings, and scores are unchanged without a key.
+`qa_checks.py` adds the unscored "Questions are answered" item. The scored "Q&A structure" check is unchanged: two tests on new headings each let one sales heading count as an answered question ("Need a VPN solution for your business?", then "Which is the right fit for you?"), so it may not decide a score. Check it with `python scripts/calibrate_qa.py`. Still open: the labels were drafted by an AI assistant.
 
 ### Item 6. External references
 

@@ -290,3 +290,21 @@ def test_an_image_downloaded_with_the_page_is_handed_to_the_image_check(app_ctx,
     assert seen == {'images': {'https://x.test/k.jpg': LINKED.encode()}, 'judge': True}
     analyze_page(monkeypatch, LINKED, judge_images=False)
     assert seen['judge'] is False
+
+
+# ---- whether question headings are answered
+
+ASKING = '<main><h2>Is it free?</h2><p>Yes.</p><h2>Can I cancel?</h2><p>Any time.</p></main>'
+
+
+def test_the_answers_advice_joins_the_group_and_leaves_the_score_alone(app_ctx, fake_jev, monkeypatch):
+    fake_jev.answers = {f'{name}{i}': {'noul': value} for i in range(2) for name, value in (('real', 0.9), ('answered', 0.05))}
+    result = analyze_page(monkeypatch, ASKING)
+    assert [(c['id'], c['status']) for c in result['content']['checks']] == [('content_answers', 'warn')]
+    structure = next(c for c in result['geo']['checks'] if c['id'] == 'qa_structure')
+    assert (structure['status'], structure['detail']) == ('pass', '2 question-style headings.')
+
+
+def test_a_caller_that_keeps_only_scores_does_not_ask(app_ctx, fake_jev, monkeypatch):
+    analyze_page(monkeypatch, ASKING, judge_images=False)
+    assert not [sent for _url, sent in fake_jev if 'sections' in sent['json']['state']]

@@ -9,6 +9,7 @@ from bs4 import BeautifulSoup
 import alt_link_checks
 import fixes
 import page_problem
+import qa_checks
 import url_safety  # noqa: F401  (installs the connection guard before any fetch)
 from a11y_checks import run_a11y_checks
 from browser_metrics import BrowserNotInstalledError, measure_core_web_vitals
@@ -225,11 +226,18 @@ def _analyze_directly(url, progress=None, judge_images=True):
         problem = page_problem.check(soup, _visible_word_count(soup))
     except Exception:
         logger.warning('Checking what kind of response %s gave failed', url, exc_info=True)
+    answers = None
+    if judge_images:  # advice that only the report shows, so not asked for a caller that keeps only the scores
+        try:
+            answers = qa_checks.advice_check(soup)
+        except Exception:
+            logger.warning('Judging the question headings of %s failed', url, exc_info=True)
     try:
         wording = alt_link_checks.run_checks(soup, response.url, images, judge_images)
     except Exception:
         logger.warning('The link and alt text checks failed for %s', url, exc_info=True)
         wording = []
+    wording = ([answers] if answers else []) + wording
     if wording:  # counted by code, these are there with or without Jev
         content = content or {'pageType': None, 'checks': []}
         content = {**content, 'checks': [*content['checks'], *wording]}
@@ -302,8 +310,8 @@ def analyze_website(url, allow_partial=False, progress=None, judge_images=True):
     """Full analysis. With allow_partial, a site that blocks our scanner falls back to a
     reduced result from PageSpeed Insights (marked by a 'partial' key) when that is possible;
     otherwise the original SiteBlockedError propagates. `progress`, if given, is called with a
-    short description of each stage as it starts. Without `judge_images` no image is sent to be judged, for a caller that
-    keeps only the scores."""
+    short description of each stage as it starts. Without `judge_images`, for a caller that keeps only the scores, no image is
+    sent to be judged and no advice on question headings is asked for."""
     try:
         return _analyze_directly(url, progress, judge_images)
     except SiteBlockedError as blocked:
