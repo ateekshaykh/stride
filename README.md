@@ -64,6 +64,12 @@ the system's reduced-motion setting, and reads in full with scripts off.
   5: studies of hundreds of thousands of sites found no measurable effect on AI citations, and Google does not use the file.
   Scores from before this change were worked out with equal weights, so a site without the file may see its GEO score rise by
   about 4 on its next run.
+- **External references** passes when the page's own content links to at least two other sites' pages. Social profiles,
+  share buttons, app stores, links in the menus, header, footer and sidebar, and the site's own other addresses
+  (subdomains, the same name under another ending) do not count; a particular video, post or repository does. A sister
+  brand under a different name cannot be told apart from another site. With a TypeSafe key, a homepage, product, service,
+  list or local business page is not expected to have references. It used to count any outside link, so many pages that
+  passed now warn; the first run under the new rule raises no alert for it.
 - **Analyze:** a URL gives scores, Core Web Vitals, SEO and GEO checks, slow resources and
   recommendations. A full run takes one to two minutes.
 - **Content quality:** advice that changes no score. With a `TYPESAFE_API_KEY`, each report says what code cannot measure: whether the
@@ -99,7 +105,7 @@ the system's reduced-motion setting, and reads in full with scripts off.
   are a beta at TypeSafe; if their format changes, this one check disappears. Competitor crawls send no images. The code
   is in `alt_link_checks.py`; after changing it, run `python scripts/calibrate_alt.py`.
 - **Checks that fit the page type:** when Jev is at least 70% sure what kind of page it is, the GEO checks stop expecting
-  what that kind need not have. A missing author, publish date or update date is left out for a homepage, product,
+  what that kind need not have. A missing author, publish date, update date or external reference is left out for a homepage, product,
   service, list or local business page, and a missing author for documentation; articles, and pages it is unsure about,
   are checked for everything, as is every page without a key. One that passes still counts, and nothing is left out if
   that would lower the score (possible only for a page scoring under 50). The report says what was left out. Because the

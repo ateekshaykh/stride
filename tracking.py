@@ -46,6 +46,23 @@ def _direct_answer_really_fell(before, now):
     return int(old['percent']) - int(new['percent']) >= JUDGEMENT_NOISE
 
 
+# What "External references" said when it counted any outside link. It counts fewer now, so a run from before says nothing
+# about whether a page lost its references.
+OLD_REFERENCES = re.compile(r'^\d+ external link')
+
+
+def _rule_changed(before, now):
+    """Whether one of two results of a check comes from the old way of counting references and the other does not."""
+    return bool(OLD_REFERENCES.match(before or '')) != bool(OLD_REFERENCES.match(now or ''))
+
+
+def _incomparable(check_id, before, now):
+    """Whether a check that got worse between two runs says nothing about the page having changed."""
+    if check_id == 'direct_answer':
+        return not _direct_answer_really_fell(before, now)
+    return check_id == 'citations' and _rule_changed(before, now)
+
+
 def _geo_checks(website):
     return [c for c in website.checks if c.category == 'geo']
 
@@ -57,29 +74,35 @@ def _scored_checks_changed(previous, current):
 
 def _geo_scores_to_compare(previous, current):
     """(before, now): the two GEO scores as an alert should see them. A check that only one run was scored on is taken out
-    of both, and a direct-answer result that only wobbled is put back as it was, so that neither can carry the score past
-    the alert threshold on its own."""
+    of both, and one that got worse without the page having changed (a judgment that only wobbled, a rule that was
+    changed) is put back as it was, so that neither can carry the score past the alert threshold on its own."""
     before, after = _geo_checks(previous), _geo_checks(current)
     shared = {c.check_id for c in before} & {c.check_id for c in after}
-    prior = next((c for c in before if c.check_id == 'direct_answer'), None)
-    now = next((c for c in after if c.check_id == 'direct_answer'), None)
-    wobbled = (prior is not None and now is not None and STATUS_RANK.get(now.status, 0) > STATUS_RANK.get(prior.status, 0)
-               and not _direct_answer_really_fell(prior.detail, now.detail))
+    priors = {c.check_id: c for c in before}
+    put_back = {c.check_id: priors[c.check_id].status for c in after
+                if c.check_id in priors and STATUS_RANK.get(c.status, 0) > STATUS_RANK.get(priors[c.check_id].status, 0)
+                and _incomparable(c.check_id, priors[c.check_id].detail, c.detail)}
     changed = _scored_checks_changed(previous, current)
-    if not shared or not (changed or wobbled):
+    if not shared or not (changed or put_back):
         return previous.geo_score, current.geo_score
     old = previous.geo_score
     if changed:
         old = weighted_score([{'id': c.check_id, 'status': c.status} for c in before if c.check_id in shared])
-    new = weighted_score([{'id': c.check_id, 'status': prior.status if wobbled and c is now else c.status}
+    new = weighted_score([{'id': c.check_id, 'status': put_back.get(c.check_id, c.status)}
                           for c in after if c.check_id in shared])
     return old, new
 
 
 def _newly_over_budget(budget, previous, current):
-    """budgets.new_breaches, without an AI-search limit that broke only because different checks were scored."""
+    """budgets.new_breaches, without an AI-search limit that broke only because different checks were scored, or because
+    the way of counting references changed."""
     broken = budgets.new_breaches(budget, previous, current)
-    if previous is not None and _scored_checks_changed(previous, current):
+    if previous is None:
+        return broken
+    references = {c.check_id: c.detail for c in _geo_checks(previous) if c.check_id == 'citations'}
+    recounted = any(c.check_id in references and _rule_changed(references[c.check_id], c.detail)
+                    for c in _geo_checks(current))
+    if _scored_checks_changed(previous, current) or recounted:
         before, now = _geo_scores_to_compare(previous, current)
         if before is not None and now is not None and now >= before:
             broken = [item for item in broken if item['key'] != 'geo']
@@ -114,7 +137,7 @@ def _detect_regression(previous, current):
         prior = before.get(check.check_id)
         if prior is None or prior.status != 'pass' or check.status not in ('warn', 'fail'):
             continue
-        if check.check_id == 'direct_answer' and not _direct_answer_really_fell(prior.detail, check.detail):
+        if _incomparable(check.check_id, prior.detail, check.detail):
             continue
         issues.append(f'{check.label} regressed from pass to {check.status}')
 
@@ -148,13 +171,16 @@ PERFORMANCE_MEASURES = (
 
 
 def _worse_checks(previous, current, category):
-    before = {c.check_id: c.status for c in previous.checks if c.category == category}
+    before = {c.check_id: c for c in previous.checks if c.category == category}
     changes = []
     for check in current.checks:
         if check.category != category or check.check_id not in before:
             continue  # a check that is new has nothing to compare with
-        if STATUS_RANK.get(check.status, 0) > STATUS_RANK.get(before[check.check_id], 0):
-            changes.append(f'{check.label} {before[check.check_id]} → {check.status}')
+        prior = before[check.check_id]
+        if check.check_id == 'citations' and _rule_changed(prior.detail, check.detail):
+            continue
+        if STATUS_RANK.get(check.status, 0) > STATUS_RANK.get(prior.status, 0):
+            changes.append(f'{check.label} {prior.status} → {check.status}')
     return changes
 
 

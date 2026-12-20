@@ -3,7 +3,7 @@ import json
 import re
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
 import jev
@@ -45,7 +45,7 @@ POINTS = {PASS: 1, WARN: 0.5, FAIL: 0}
 
 # What a page of a known kind is not expected to have (content_checks.py asks Jev for the kind). An article, a page of
 # another kind, and a page whose kind is not known are expected to have everything.
-_PUBLISHED = ('author', 'dates', 'freshness')
+_PUBLISHED = ('author', 'dates', 'freshness', 'citations')
 NOT_EXPECTED = {
     'documentation': ('author',),
     **dict.fromkeys(('homepage', 'product', 'service', 'listing', 'local_business'), _PUBLISHED),
@@ -279,17 +279,95 @@ def _check_freshness(dates, last_modified):
     return _check('freshness', 'Content freshness', WARN if age_days <= STALE_DAYS else FAIL, detail)
 
 
-def _check_citations(soup, final_url):
-    host = urlparse(final_url).netloc.removeprefix('www.')
-    external = set()
+# Links that are not references, however many there are: a profile or a share button, an app store, the site's own other
+# addresses, and whatever sits in the menus and footer of every page.
+SOCIAL_HOSTS = ('facebook.com', 'fb.com', 'fb.me', 'twitter.com', 'x.com', 'instagram.com', 'linkedin.com', 'lnkd.in',
+                'youtube.com', 'youtu.be', 'tiktok.com', 'pinterest.com', 'reddit.com', 'threads.net', 'threads.com',
+                'whatsapp.com', 'wa.me', 't.me', 'telegram.me', 'discord.com', 'discord.gg', 'github.com', 'bsky.app',
+                'mastodon.social', 'fosstodon.org', 'hachyderm.io', 'snapchat.com', 'vimeo.com', 'medium.com', 'tumblr.com',
+                'flickr.com', 'addtoany.com', 'addthis.com')
+STORE_HOSTS = ('apps.apple.com', 'itunes.apple.com', 'play.google.com', 'chromewebstore.google.com', 'addons.mozilla.org',
+               'microsoftedge.microsoft.com', 'apps.microsoft.com')
+SHARE_LINK = re.compile(r'/(sharer|share|share-offsite|intent|sharearticle|submit)(\.php)?(/|\?|$)|[?&](u|url)=', re.I)
+# endings under which unrelated sites live side by side, so that a neighbor is not taken for the same owner
+SHARED_HOSTS = ('github.io', 'gitlab.io', 'vercel.app', 'netlify.app', 'pages.dev', 'herokuapp.com', 'web.app',
+                'appspot.com', 'blogspot.com', 'wordpress.com', 'substack.com', 'wixsite.com', 'myshopify.com',
+                'azurewebsites.net', 'cloudfront.net', 'amazonaws.com')
+SECOND_LEVEL = ('co', 'com', 'org', 'net', 'gov', 'ac', 'edu')  # as in example.co.uk
+
+
+def _under_any(host, domains):
+    return any(host == domain or host.endswith('.' + domain) for domain in domains)
+
+
+def _registrable(host):
+    """The part of a host name that one owner registers: "docs.example.co.uk" -> "example.co.uk"."""
+    parts = host.split('.')
+    shared = _under_any(host, SHARED_HOSTS)
+    two_part_ending = len(parts) > 2 and len(parts[-1]) == 2 and parts[-2] in SECOND_LEVEL
+    return '.'.join(parts[-(3 if shared or two_part_ending else 2):])
+
+
+def _same_owner(target, host):
+    """A subdomain, the same name under another ending ("amazon.in"), or an ending of its own ("blog.google"). A sister
+    brand under another name cannot be told apart from someone else."""
+    mine, theirs = _registrable(host), _registrable(target)
+    name = mine.split('.')[0]
+    if name in SECOND_LEVEL:  # "gov.uk" shares a word with every ".gov" site and no owner with them
+        return theirs == mine
+    return theirs == mine or theirs.split('.')[0] == name or target.split('.')[-1] == name
+
+
+def _is_public_name(host):
+    """A name somebody else could be at: not "localhost" or a bare number, which documentation links to as an example."""
+    return '.' in host and ':' not in host and not host.replace('.', '').isdigit()
+
+
+def _is_a_particular_post(host, path):
+    """A video, post, article or repository on a social site, which can be cited; a profile or front page cannot."""
+    parts = [part for part in path.split('/') if part]
+    if not parts:
+        return False
+    if host == 'youtu.be' or parts[0] in ('watch', 'shorts', 'pulse') or 'status' in parts or 'comments' in parts:
+        return True
+    if _under_any(host, ('github.com', 'medium.com')):
+        return len(parts) >= 2
+    if _under_any(host, ('linkedin.com', 'facebook.com')):
+        return parts[0] == 'posts' or len(parts) >= 3 and parts[1] in ('posts', 'videos')
+    return parts[-1].isdigit() and len(parts) >= 2 or _under_any(host, ('vimeo.com',)) and parts[0].isdigit()
+
+
+def reference_links(soup, final_url):
+    """The addresses a page's own content links to on other people's sites."""
+    host = (urlparse(final_url).hostname or '').removeprefix('www.')
+    found = set()
     for anchor in soup.find_all('a', href=True):
-        parsed = urlparse(anchor['href'])
-        if parsed.scheme in ('http', 'https') and parsed.netloc.removeprefix('www.') != host:
-            external.add(anchor['href'])
-    if len(external) >= 2:
-        return _check('citations', 'External references', PASS, f'{len(external)} external links.')
+        try:
+            address = urljoin(final_url, anchor['href'].strip())
+            parsed = urlparse(address)
+            target = (parsed.hostname or '').removeprefix('www.')
+        except ValueError:  # an address too malformed to read
+            continue
+        if parsed.scheme not in ('http', 'https') or not _is_public_name(target) or _same_owner(target, host):
+            continue
+        if _under_any(target, STORE_HOSTS) or anchor.find_parent(['nav', 'header', 'footer', 'aside']):
+            continue
+        if _under_any(target, SOCIAL_HOSTS) and (SHARE_LINK.search(f'{parsed.path}?{parsed.query}')
+                                                 or not _is_a_particular_post(target, parsed.path)):
+            continue
+        found.add(address)
+    return found
+
+
+def _check_citations(soup, final_url):
+    # tracking.py tells results of this rule from those of the old one, which counted any outside link, by its wording
+    count = len(reference_links(soup, final_url))
+    if count >= 2:
+        return _check('citations', 'External references', PASS,
+                      f'{count} links to other sites in the page\u2019s content.')
     return _check('citations', 'External references', WARN,
-                  f'{len(external)} external link(s); citing sources supports E-E-A-T.')
+                  f'{count} link{"" if count == 1 else "s"} to other sites in the page\u2019s content; citing your sources '
+                  'supports E-E-A-T. Social, sharing, app store, menu and footer links do not count, nor do your own sites.')
 
 
 def _raw_word_count(soup):

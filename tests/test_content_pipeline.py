@@ -308,3 +308,43 @@ def test_the_answers_advice_joins_the_group_and_leaves_the_score_alone(app_ctx, 
 def test_a_caller_that_keeps_only_scores_does_not_ask(app_ctx, fake_jev, monkeypatch):
     analyze_page(monkeypatch, ASKING, judge_images=False)
     assert not [sent for _url, sent in fake_jev if 'sections' in sent['json']['state']]
+
+
+# ---- references are counted differently than they were
+
+OLD_PASS = ('pass', '6 external links.')
+OLD_WARN = ('warn', '1 external link(s); citing sources supports E-E-A-T.')
+NEW_PASS = ('pass', '3 links to other sites in the page\u2019s content.')
+NEW_WARN = ('warn', '0 links to other sites in the page\u2019s content; citing your sources supports E-E-A-T.')
+
+
+def with_references(app_ctx, references, score, other='pass'):
+    result = full_result()
+    result['geo'] = {'score': score, 'checks': [
+        {'id': i, 'label': i.upper(), 'status': 'pass', 'detail': ''} for i in ('a', 'b', 'c', 'd')] + [
+        {'id': 'e', 'label': 'E', 'status': other, 'detail': ''},
+        {'id': 'citations', 'label': 'External references', 'status': references[0], 'detail': references[1]}]}
+    result['content'], result['recommendations'] = None, []
+    return app_ctx.jobs._persist_analysis('https://example.com/', result)[0]
+
+
+def test_the_first_run_under_the_new_rule_raises_no_alert(app_ctx):
+    previous, current = with_references(app_ctx, OLD_PASS, 100), with_references(app_ctx, NEW_WARN, 92)
+    assert app_ctx._detect_regression(previous, current) is None
+    assert app_ctx.tracking._newly_over_budget({'geo': 95}, previous, current) == []
+    assert app_ctx.tracking._worse_checks(previous, current, 'geo') == []
+
+
+def test_a_real_loss_still_alerts_on_that_first_run(app_ctx):
+    previous = with_references(app_ctx, OLD_PASS, 100)
+    current = with_references(app_ctx, NEW_WARN, 75, other='fail')
+    assert app_ctx._detect_regression(previous, current) == ['GEO score dropped from 100 to 75', 'E regressed from pass to fail']
+    assert [b['key'] for b in app_ctx.tracking._newly_over_budget({'geo': 90}, previous, current)] == ['geo']
+    assert app_ctx.tracking._worse_checks(previous, current, 'geo') == ['E pass \u2192 fail']
+
+
+def test_two_runs_under_the_new_rule_are_compared_as_usual(app_ctx):
+    previous, current = with_references(app_ctx, NEW_PASS, 100), with_references(app_ctx, NEW_WARN, 92)
+    assert app_ctx._detect_regression(previous, current) == ['GEO score dropped from 100 to 92',
+                                                             'External references regressed from pass to warn']
+    assert app_ctx.tracking._rule_changed(OLD_PASS[1], OLD_WARN[1]) is False

@@ -68,6 +68,7 @@ Client: `jev.py` (`ask`, `noul`, `choice`, `probability`, `picked`, `label`, `is
 - Alt text and link text quality (item 3): done.
 - Blocked pages and soft 404s (item 4): done.
 - Q&A structure (item 5): done as unscored advice.
+- External references (item 6): done in code.
 - Also: AI opinion labels, fewer false alerts, and a fixed Compare summary.
 
 ---
@@ -94,12 +95,9 @@ When Jev is at least 70% sure of the page type, a failing or warning check that 
 
 `qa_checks.py` adds the unscored "Questions are answered" item. The scored "Q&A structure" check still goes by wording alone (it counts FAQ fold-outs and definition lists as well as headings): two tests on new headings each let one sales heading count as an answered question ("Need a VPN solution for your business?", then "Which is the right fit for you?"), so it may not decide a score. Check it with `python scripts/calibrate_qa.py`. Still open: the labels were drafted by an AI assistant.
 
-### Item 6. External references
+### Item 6. Built, without AI
 
-- **Today:** `geo_checks._check_citations` passes on any two outside links, social icons included.
-- **First, without AI:** ignore social and share links and the site's own other domains. This alone may be enough.
-- **Then, if needed:** ask Jev whether each link is a source that supports the sentence around it.
-- **Scored check:** same care as item 5.
+`geo_checks.reference_links` counts only links in the page's own content to other sites: no social profiles, share buttons, app stores, menus, footers or the site's own addresses. Homepages and other non-articles are not expected to have references. Alerts and budgets do not compare results across the rule change (`tracking._rule_changed`). The Jev step ("is this link a source?") was not needed for now: what still passes on articles is mostly real sources. Still open: sister brands under another name count as other sites.
 
 ### Item 7. Check the AI's own answers against the data
 

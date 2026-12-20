@@ -333,7 +333,7 @@ def test_external_references_pass_with_two_or_more():
 def test_internal_relative_and_non_web_links_do_not_count():
     html = links('/about', 'https://news.example/other', 'https://www.news.example/x', 'mailto:a@b.c', '#top')
     check = geo_checks._check_citations(html, URL)
-    assert status(check) == WARN and '0 external' in check['detail']
+    assert status(check) == WARN and '0 links' in check['detail']
 
 
 def test_www_prefix_is_ignored_when_comparing_hosts():
@@ -343,7 +343,70 @@ def test_www_prefix_is_ignored_when_comparing_hosts():
 
 def test_duplicate_external_links_count_once():
     check = geo_checks._check_citations(links('https://a.org/1', 'https://a.org/1'), URL)
-    assert status(check) == WARN and '1 external' in check['detail']
+    assert status(check) == WARN and '1 link to another' not in check['detail'] and '1 link to other' in check['detail']
+
+
+def counted(*hrefs, page=URL):
+    return len(geo_checks.reference_links(links(*hrefs), page))
+
+
+@pytest.mark.parametrize('href', [
+    'https://twitter.com/acme', 'https://www.linkedin.com/company/acme', 'https://github.com/acme',
+    'https://www.youtube.com/@acme', 'https://fosstodon.org/@acme', 'https://medium.com/@acme',
+    'https://www.facebook.com/sharer/sharer.php?u=https://news.example/story', 'https://twitter.com/intent/tweet?url=x',
+    'https://www.reddit.com/submit?url=https://news.example/story', 'https://www.addtoany.com/add_to/email',
+    'https://apps.apple.com/app/id1', 'https://play.google.com/store/apps/details?id=a',
+])
+def test_a_profile_a_share_button_or_an_app_store_is_not_a_reference(href):
+    assert counted(href) == 0
+
+
+@pytest.mark.parametrize('href', [
+    'https://www.youtube.com/watch?v=abc', 'https://youtu.be/abc', 'https://twitter.com/acme/status/123',
+    'https://github.com/acme/tool', 'https://medium.com/@acme/a-study-1a2b', 'https://www.linkedin.com/pulse/a-study',
+    'https://www.reddit.com/r/seo/comments/abc/title/', 'https://www.facebook.com/acme/posts/123', '//who.int/report',
+])
+def test_a_particular_post_or_video_or_repository_is(href):
+    assert counted(href) == 1
+
+
+@pytest.mark.parametrize(('page', 'href'), [
+    ('https://docs.acme.com/a', 'https://blog.acme.com/b'), ('https://acme.com/', 'https://acme.co.uk/b'),
+    ('https://www.acme.co.in/', 'https://acme.com/b'), ('https://acme.com/', 'https://acme.blog/b'),
+    ('https://www.google.com/', 'https://blog.google/b'),
+])
+def test_the_sites_own_other_addresses_are_not_references(page, href):
+    assert counted(href, page=page) == 0
+
+
+@pytest.mark.parametrize(('page', 'href'), [
+    ('https://alice.github.io/', 'https://bob.github.io/post'), ('https://alice.substack.com/', 'https://bob.substack.com/p'),
+    ('https://www.gov.uk/', 'https://www.cdc.gov/flu'), ('https://acme.co.uk/', 'https://other.co.uk/'),
+])
+def test_neighbors_under_a_shared_ending_are_other_sites(page, href):
+    assert counted(href, page=page) == 1
+
+
+@pytest.mark.parametrize('href', ['http://127.0.0.1:5000/', 'http://localhost:8000/x', 'http://[::1]/', 'https://10.0.0.1/a'])
+def test_a_local_or_numeric_address_is_not_a_reference(href):
+    assert counted(href) == 0
+
+
+@pytest.mark.parametrize('around', ['nav', 'header', 'footer', 'aside'])
+def test_links_in_the_menus_and_footer_do_not_count(around):
+    page = soup(f'<{around}><a href="https://a.org/1">a</a><a href="https://b.org/2">b</a></{around}>'
+                '<main><a href="https://c.org/3">c</a></main>')
+    assert geo_checks.reference_links(page, URL) == {'https://c.org/3'}
+
+
+@pytest.mark.parametrize('page_type', ['homepage', 'product', 'service', 'listing', 'local_business'])
+def test_references_are_not_expected_of_a_page_that_is_not_an_article(site, page_type):
+    bare = f'<main><h1>Acme</h1><p>{words(35)}</p></main>'
+    result = geo_checks.run_geo_checks(soup(bare), URL, {}, rendered_words=40, page_type=page_type)
+    assert 'citations' not in [c['id'] for c in result['checks']] and 'External references' in result['notScored']['labels']
+    for known_as in (None, 'article', 'documentation'):
+        kept = geo_checks.run_geo_checks(soup(bare), URL, {}, rendered_words=40, page_type=known_as)
+        assert 'citations' in [c['id'] for c in kept['checks']]
 
 
 # ---- JavaScript rendering
@@ -452,7 +515,7 @@ def test_an_article_or_a_page_of_unknown_kind_is_checked_for_everything(site, pa
 @pytest.mark.parametrize('page_type', OTHER_KINDS)
 def test_a_missing_author_or_date_does_not_count_against_other_kinds_of_page(site, page_type):
     everything, result = scored(PLAIN), scored(PLAIN, page_type)
-    assert ids(everything) - ids(result) == {'author', 'dates', 'freshness'}
+    assert ids(everything) - ids(result) == {'author', 'dates', 'freshness'}  # PLAIN has its references
     assert result['score'] > everything['score']
     assert result['notScored'] == {'pageType': page_type,
                                    'labels': ['Author attribution', 'Publish/update dates', 'Content freshness']}
