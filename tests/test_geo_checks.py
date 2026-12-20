@@ -205,6 +205,33 @@ def test_qa_structure_ignores_h1_and_counts_h2_to_h4():
     assert status(check) == PASS and '2 question-style' in check['detail']
 
 
+def fold_out(question, answer='Yes.'):
+    return f'<details><summary>{question}</summary><p>{answer}</p></details>'
+
+
+@pytest.mark.parametrize('html', [
+    fold_out('Is it free?') + fold_out('Can I cancel?'),
+    '<dl><dt>Is it free?</dt><dd>Yes.</dd><dt>Can I cancel?</dt><dd>Any time.</dd></dl>',
+    '<h2>Is it free?</h2>' + fold_out('Can I cancel?'),
+])
+def test_qa_structure_counts_questions_in_faq_fold_outs_and_lists(html):
+    check = geo_checks._check_qa_structure(soup(html))
+    assert status(check) == PASS and check['detail'] == '2 questions in headings and FAQ fold-outs.'
+
+
+@pytest.mark.parametrize('html', [
+    fold_out('More details') + fold_out('Read more'),                                  # asks nothing
+    fold_out('Is it free?', '') + fold_out('Can I cancel?', ''),                       # nothing inside
+    '<dl><dt>Is it free?</dt><dt>Can I cancel?</dt></dl>',                             # no definitions
+    '<nav>' + fold_out('Need help?') + fold_out('Why us?') + '</nav>',                 # a menu
+    fold_out('Is it free?') + fold_out('Is it free?'),                                 # the same one twice
+    '<h3>Is it free?</h3>' + fold_out('Is it free?'),                                  # and again as a heading
+    '<details><summary><b>01</b><h3>Is it free?</h3></summary><p>Yes.</p></details>',  # a heading inside a fold-out
+])
+def test_qa_structure_needs_two_different_questions_with_answers(html):
+    assert status(geo_checks._check_qa_structure(soup(html))) == WARN
+
+
 # ---- author
 
 @pytest.mark.parametrize('html', [

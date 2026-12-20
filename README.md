@@ -85,8 +85,8 @@ the system's reduced-motion setting, and reads in full with scripts off.
   `python scripts/calibrate_page_problem.py`.
 - **Are your question headings answered?** also in "Content quality", with a `TYPESAFE_API_KEY`: for up to 10 headings
   shaped like questions, and FAQ fold-outs and definition lists, Jev says whether each is a question a reader would ask
-  and whether the text under it answers it (one call a page). It changes no score: the scored "Q&A structure" check still
-  counts how headings are worded, so the two can disagree. It was tried as that check and failed the test set for it,
+  and whether the text under it answers it (one call a page). It changes no score: the scored "Q&A structure" check still only counts questions by their wording, in headings, FAQ
+  fold-outs and definition lists, so the two can disagree. It was tried as that check and failed the test set for it,
   because a sales heading such as "Which is the right fit for you?" sometimes passes for an answered question. The code
   is in `qa_checks.py`; after changing it, run `python scripts/calibrate_qa.py`. Competitor crawls do not ask.
 - **Link wording and alt text:** also in "Content quality", with or without a key, code flags links whose words say

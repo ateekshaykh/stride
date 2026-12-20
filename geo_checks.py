@@ -183,13 +183,38 @@ def _judged_direct_answer(probability):
     return _check('direct_answer', 'Direct-answer content', status, detail)
 
 
+def faq_entries(soup):
+    """(element, question, answer text) for each FAQ fold-out or definition list entry that asks something and has an
+    answer. One with a heading inside it is left to the heading, so that a question is not found twice, and one in a menu
+    or a footer is not the page's own."""
+    for tag in soup.find_all(['summary', 'dt']):
+        if tag.find(['h2', 'h3', 'h4']) or tag.find_parent(['nav', 'footer', 'aside']):
+            continue
+        question = ' '.join(tag.get_text(' ', strip=True).split())
+        if not question.endswith('?'):
+            continue
+        if tag.name == 'summary':  # the rest of the fold-out is the answer
+            strings = [s for s in tag.parent.find_all(string=True)
+                       if tag not in s.parents and s.parent.name not in ('script', 'style', 'noscript', 'template')]
+        else:
+            definition = tag.find_next_sibling('dd')
+            strings = [definition.get_text(' ', strip=True)] if definition else []
+        answer = ' '.join(' '.join(strings).split())
+        if answer:
+            yield tag, question, answer
+
+
 def _check_qa_structure(soup):
-    headings = [h.get_text(' ', strip=True) for h in soup.find_all(['h2', 'h3', 'h4'])]
+    headings = [' '.join(h.get_text(' ', strip=True).split()) for h in soup.find_all(['h2', 'h3', 'h4'])]
     questions = [h for h in headings if h.endswith('?') or QUESTION_START.match(h)]
-    if len(questions) >= 2:
-        return _check('qa_structure', 'Q&A structure', PASS, f'{len(questions)} question-style headings.')
-    return _check('qa_structure', 'Q&A structure', WARN,
-                  f'{len(questions)} question-style heading(s); FAQ-style sections help AI answer engines.')
+    # many sites keep their questions in fold-outs rather than headings; one that repeats a heading is counted once
+    folded = dict.fromkeys(question for _tag, question, _answer in faq_entries(soup) if question not in questions)
+    count = len(questions) + len(folded)
+    one, many = (('question in headings and FAQ fold-outs', 'questions in headings and FAQ fold-outs') if folded
+                 else ('question-style heading(s)', 'question-style headings'))
+    if count >= 2:
+        return _check('qa_structure', 'Q&A structure', PASS, f'{count} {many}.')
+    return _check('qa_structure', 'Q&A structure', WARN, f'{count} {one}; FAQ-style sections help AI answer engines.')
 
 
 def _check_author(soup, nodes):

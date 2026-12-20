@@ -2,7 +2,7 @@
 questions, and FAQ fold-outs and definition lists, with the text under each; Jev judges them, in one request per page.
 
 This is advice in the "Content quality" group, like content_checks.py: it changes no score and never raises an alert.
-The scored "Q&A structure" check (geo_checks.py) still counts question-shaped headings; Jev was not reliable enough about
+The scored "Q&A structure" check (geo_checks.py) still only counts questions by their wording; Jev was not reliable enough about
 sales headings ("Which is the right fit for you?") for its verdict to decide a score. Without a TYPESAFE_API_KEY, or when
 the call fails, there is no such item."""
 import re
@@ -11,7 +11,7 @@ from typing import Any
 from bs4 import NavigableString, Tag
 
 import jev
-from geo_checks import QUESTION_START, _check_qa_structure
+from geo_checks import QUESTION_START, _check_qa_structure, faq_entries
 from seo_checks import PASS, WARN, _check
 
 MAX_HEADINGS = 10
@@ -51,28 +51,19 @@ def _under(heading: Any) -> str:
     return _clean(found)
 
 
-def _text_for(tag: Any, heading: str) -> str:
-    """What stands as the answer to this heading, or '' when the element is not one that asks a question."""
-    if tag.name == 'summary':  # a FAQ fold-out: the rest of it is the answer
-        if not heading.endswith('?') or tag.parent is None:
-            return ''
-        return _clean([s for s in tag.parent.find_all(string=True)
-                       if tag not in s.parents and s.parent is not None and s.parent.name not in NOT_TEXT])
-    if tag.name == 'dt':
-        answer = tag.find_next_sibling('dd')
-        return _clean([answer.get_text(' ', strip=True)]) if answer is not None and heading.endswith('?') else ''
-    return _under(tag) if heading.endswith('?') or QUESTION_START.match(heading) else ''
-
-
 def sections(soup: Any) -> list[dict[str, str]]:
-    """[{'heading', 'text'}] for the page's question-like headings that have text under them, at most MAX_HEADINGS, those
-    ending in "?" first."""
+    """[{'heading', 'text'}] for the page's question-like headings and FAQ entries that have text under them, at most
+    MAX_HEADINGS, those ending in "?" first."""
+    folded = {id(tag): _clean([answer]) for tag, _question, answer in faq_entries(soup)}
     found, seen = [], set()
     for tag in soup.find_all(['h2', 'h3', 'h4', 'summary', 'dt']):
         heading = ' '.join(tag.get_text(' ', strip=True).split())[:HEADING_CHARS]
         if not heading or heading in seen or PITCH.match(heading) or tag.find_parent(['nav', 'footer', 'aside']):
             continue
-        text = _text_for(tag, heading)
+        if tag.name in HEADING_TAGS:
+            text = _under(tag) if heading.endswith('?') or QUESTION_START.match(heading) else ''
+        else:
+            text = folded.get(id(tag), '')
         if text:
             seen.add(heading)
             found.append({'heading': heading, 'text': text})
@@ -126,9 +117,6 @@ def advice_check(soup: Any) -> Any:
                       f'{summary} Nothing under {named}{more} answers what it asks. Answer each one right below its heading.'
                       f'{why_scored_passes}')
     if good >= 2:
-        if not scored_passes:  # only fold-outs and definition lists can do this: it does not count them
-            summary += (' \u201cQ&A structure\u201d still warns: it counts only h2 to h4 headings, not FAQ fold-outs or '
-                        'lists.')
         return _check('content_answers', 'Questions are answered', PASS, summary)
     if good + sum(_could_count(*pair) and not counts(*pair) for pair in judged) >= 2:
         return None

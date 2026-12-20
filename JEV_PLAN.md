@@ -92,7 +92,7 @@ When Jev is at least 70% sure of the page type, a failing or warning check that 
 
 ### Item 5. Built as advice
 
-`qa_checks.py` adds the unscored "Questions are answered" item. The scored "Q&A structure" check is unchanged: two tests on new headings each let one sales heading count as an answered question ("Need a VPN solution for your business?", then "Which is the right fit for you?"), so it may not decide a score. Check it with `python scripts/calibrate_qa.py`. Still open: the labels were drafted by an AI assistant.
+`qa_checks.py` adds the unscored "Questions are answered" item. The scored "Q&A structure" check still goes by wording alone (it counts FAQ fold-outs and definition lists as well as headings): two tests on new headings each let one sales heading count as an answered question ("Need a VPN solution for your business?", then "Which is the right fit for you?"), so it may not decide a score. Check it with `python scripts/calibrate_qa.py`. Still open: the labels were drafted by an AI assistant.
 
 ### Item 6. External references
 

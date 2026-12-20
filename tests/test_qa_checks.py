@@ -86,13 +86,17 @@ def test_two_answered_questions_pass(fake_jev):
     assert check['detail'] == 'AI judgment (Jev 1.16): 2 of 3 question-like headings are real questions answered right below.'
 
 
-def test_it_says_why_the_scored_check_warns_about_a_faq_it_does_not_count(fake_jev):
+def test_whatever_passes_the_advice_from_fold_outs_passes_the_scored_check_too(fake_jev):
     fake_jev.answers = reply(YES, YES)
     folded = soup('<details><summary>Is it free?</summary><p>Yes.</p></details>'
                   '<details><summary>Can I cancel?</summary><p>Any time.</p></details>')
-    check = qa_checks.advice_check(folded)
-    assert check['status'] == PASS and 'still warns' in check['detail'] and 'fold-outs' in check['detail']
-    assert geo_checks._check_qa_structure(folded)['status'] == WARN
+    assert qa_checks.advice_check(folded)['status'] == PASS
+    assert geo_checks._check_qa_structure(folded)['status'] == PASS
+
+
+def test_a_heading_inside_a_fold_out_is_asked_about_once():
+    page = soup('<details><summary><span>01</span><h3>Is it free?</h3></summary><p>Yes.</p></details>')
+    assert qa_checks.sections(page) == [{'heading': 'Is it free?', 'text': 'Yes.'}]
 
 
 def test_a_question_with_no_answer_is_named(fake_jev):
