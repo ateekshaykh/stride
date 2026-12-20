@@ -42,3 +42,9 @@ def test_a_page_with_known_problems_is_found_out(browser):
 def test_a_clean_page_scores_100_with_every_rule_passing(browser):
     result = audit(browser, GOOD)
     assert result['score'] == 100 and all(c['status'] == 'pass' for c in result['checks']) and len(result['checks']) > 5
+
+
+def test_a_rule_that_one_element_passes_and_another_breaks_is_listed_once(browser):
+    result = audit(browser, GOOD.replace('<p>', '<img src="a.png" alt="A chart"><img src="b.png"><p>'))
+    assert [c['status'] for c in result['checks'] if c['id'] == 'a11y_image-alt'] == ['fail']
+    assert len({c['id'] for c in result['checks']}) == len(result['checks'])

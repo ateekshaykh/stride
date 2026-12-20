@@ -11,6 +11,7 @@ import requests
 from flask import Blueprint, jsonify, request
 from sqlalchemy import or_
 
+import a11y_checks
 import budgets
 import chat_alerts
 import competitors
@@ -93,12 +94,35 @@ def _geo_scores_to_compare(previous, current):
     return old, new
 
 
+def _checks_by_id(checks):
+    """The checks by id, the worse result where there are two: older runs saved a partly failing accessibility rule both
+    as a problem and as a pass."""
+    found = {}
+    for check in checks:
+        kept = found.get(check.check_id)
+        if kept is None or STATUS_RANK.get(check.status, 0) > STATUS_RANK.get(kept.status, 0):
+            found[check.check_id] = check
+    return found
+
+
+def _a11y_scores_to_compare(previous, current):
+    """(before, now): the two accessibility scores as an alert should see them. An earlier run that counted such a rule
+    as a pass too has its score worked out again, so that the recount is not taken for the page getting worse."""
+    rows = [c for c in previous.checks if c.category == 'a11y']
+    if len(rows) == len(_checks_by_id(rows)):
+        return previous.a11y_score, current.a11y_score
+    return a11y_checks.stored_score(rows), current.a11y_score
+
+
 def _newly_over_budget(budget, previous, current):
     """budgets.new_breaches, without an AI-search limit that broke only because different checks were scored, or because
-    the way of counting references changed."""
+    the way of counting references changed, or an accessibility limit that only a recount took the score under."""
     broken = budgets.new_breaches(budget, previous, current)
     if previous is None:
         return broken
+    a11y_before, _ = _a11y_scores_to_compare(previous, current)
+    broken = [item for item in broken
+              if not (item['key'] == 'a11y' and a11y_before is not None and a11y_before < item['limit'])]
     references = {c.check_id: c.detail for c in _geo_checks(previous) if c.check_id == 'citations'}
     recounted = any(c.check_id in references and _rule_changed(references[c.check_id], c.detail)
                     for c in _geo_checks(current))
@@ -127,10 +151,13 @@ def _detect_regression(previous, current):
             judged_before, judged_on = _geo_scores_to_compare(previous, current)
             if _scored_checks_changed(previous, current):  # the stored scores are not like for like
                 prev_val, cur_val, note = judged_before, judged_on, ' on the checks both runs were scored on'
+        elif label == 'Accessibility score':
+            judged_before, judged_on = _a11y_scores_to_compare(previous, current)
+            prev_val = judged_before
         if judged_on < judged_before - config.SCORE_DROP_THRESHOLD:
             issues.append(f'{label} dropped from {prev_val} to {cur_val}{note}')
 
-    before = {c.check_id: c for c in previous.checks}
+    before = _checks_by_id(previous.checks)
     for check in current.checks:
         if check.category == 'content':
             continue  # advice on wording, links and alt text: shown in the report, never alerted on
@@ -171,7 +198,7 @@ PERFORMANCE_MEASURES = (
 
 
 def _worse_checks(previous, current, category):
-    before = {c.check_id: c for c in previous.checks if c.category == category}
+    before = _checks_by_id(c for c in previous.checks if c.category == category)
     changes = []
     for check in current.checks:
         if check.category != category or check.check_id not in before:
@@ -216,7 +243,7 @@ def _explain_regression(previous, current):
         reasons.append(_reason('Why SEO fell', _worse_checks(previous, current, 'seo'), 'no check changed status'))
     if dropped(*_geo_scores_to_compare(previous, current)):
         reasons.append(_reason('Why AI search fell', _worse_checks(previous, current, 'geo'), 'no check changed status'))
-    if dropped(previous.a11y_score, current.a11y_score):
+    if dropped(*_a11y_scores_to_compare(previous, current)):
         reasons.append(_reason('Why accessibility fell', _worse_checks(previous, current, 'a11y'), 'no check changed status'))
     if dropped(previous.pagespeed_score, current.pagespeed_score):
         reasons.append(_reason('Why PageSpeed fell', _worse_measures(previous, current),

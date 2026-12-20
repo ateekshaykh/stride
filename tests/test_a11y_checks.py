@@ -214,6 +214,48 @@ def test_the_tracked_list_and_the_export_carry_the_score(app_ctx, client):
     assert [a['a11yScore'] for a in app_ctx.accounts.export_account(user)['analyses']] == [70, 75]
 
 
+# ---- a rule that some elements pass and others break
+
+def test_a_partly_failing_rule_is_listed_and_scored_as_the_failure_only():
+    result = a11y_checks.run_a11y_checks({'violations': [rule('x', 'serious')], 'passes': [{'id': 'x'}, *passes(10)]})
+    assert [c['status'] for c in result['checks'] if c['id'] == 'a11y_x'] == ['fail']
+    assert result['score'] == 81     # 30 points earned against 7 lost, none for the rule that failed
+
+
+def saved_twice(rule_id, status='fail', impact='serious'):
+    """The two rows an older run saved for such a rule, in the order it saved them."""
+    return [{'id': rule_id, 'label': rule_id.upper(), 'status': status, 'detail': f'2 elements affected. Impact: {impact}.'},
+            check_row(rule_id, 'pass')]
+
+
+def test_two_older_runs_of_an_unchanged_page_raise_no_alert(app_ctx):
+    first, second = two_runs(app_ctx, 90, 90, saved_twice('a11y_contrast'), saved_twice('a11y_contrast'))
+    assert app_ctx._detect_regression(first, second) is None
+
+
+def test_the_recount_after_an_older_run_raises_no_alert_or_budget_breach(app_ctx):
+    # saved as 47 with the failing rules counted as passes too; counted properly, the same page is 26
+    old = [*saved_twice('a11y_contrast'), *saved_twice('a11y_list'), check_row('a11y_ok', 'pass'), check_row('a11y_ok2', 'pass'),
+           *saved_twice('a11y_region', 'warn', 'moderate')]
+    new = [c for c in old if not (c['status'] == 'pass' and c['id'] in ('a11y_contrast', 'a11y_list', 'a11y_region'))]
+    first, second = two_runs(app_ctx, 47, 26, old, new)
+    assert a11y_checks.stored_score([c for c in first.checks if c.category == 'a11y']) == 26     # 6 points earned against 17 lost
+    assert app_ctx._detect_regression(first, second) is None
+    assert app_ctx.tracking._explain_regression(first, second) == []
+    assert app_ctx.tracking._newly_over_budget({'a11y': 40}, first, second) == []
+
+
+def test_a_real_drop_after_an_older_run_still_alerts(app_ctx):
+    old = [*saved_twice('a11y_contrast'), check_row('a11y_label', 'pass'), check_row('a11y_ok', 'pass')]
+    new = [old[0], {**check_row('a11y_label', 'fail'), 'detail': '1 element affected. Impact: critical.'},
+           check_row('a11y_ok', 'pass')]
+    first, second = two_runs(app_ctx, 56, 15, old, new)
+    assert app_ctx._detect_regression(first, second) == [
+        'Accessibility score dropped from 46 to 15', 'A11Y_LABEL regressed from pass to fail']
+    assert app_ctx.tracking._explain_regression(first, second) == ['Why accessibility fell: A11Y_LABEL pass → fail']
+    assert [b['key'] for b in app_ctx.tracking._newly_over_budget({'a11y': 40}, first, second)] == ['a11y']
+
+
 # ---- the AI recommendations may cite it
 
 def test_recommendations_see_the_accessibility_findings_and_may_cite_a_failed_rule():

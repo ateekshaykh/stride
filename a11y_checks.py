@@ -5,11 +5,13 @@ Automated tools find only part of what makes a page hard to use (people with dis
 so a high score here is not a certificate of accessibility; the page says so wherever the score is shown.
 
 How the score works. Every axe rule that applied to the page is one check. A rule with no problems is a pass worth 3
-points. A rule with problems is a failure worth its impact in points: critical 10, serious 7, moderate 3, minor 1. The
-score is the passing points as a share of all points. So one critical failure among thirty passed rules costs about
+points. A rule with problems is a failure worth its impact in points: critical 10, serious 7, moderate 3, minor 1. axe
+lists a rule that some elements pass and others break under both; it counts as the failure only. The score is the
+passing points as a share of all points. So one critical failure among thirty passed rules costs about
 10 points and one minor one about 1. A rule counts once however many elements break it, and the count is in the detail.
 Critical and serious problems are shown as failures, moderate and minor ones as warnings.
 """
+import re
 from typing import Any
 
 PASS_POINTS = 3
@@ -38,11 +40,27 @@ def _rules(value):
     return [rule for rule in value if isinstance(rule, dict) and rule.get('id')] if isinstance(value, list) else []
 
 
+def _score(passed: int, penalty: int) -> int | None:
+    total = PASS_POINTS * passed + penalty
+    return round(100 * PASS_POINTS * passed / total) if total else None
+
+
+def stored_score(rows: list[Any]) -> int | None:
+    """The score of a saved audit, worked out again from its check rows (check_id, status, detail). Runs saved when a
+    partly failing rule was also listed as a pass earned points for it, so their saved score is too high to compare with."""
+    broken = {row.check_id: row for row in rows if row.status != 'pass'}
+    passed = {row.check_id for row in rows} - broken.keys()
+    impacts = (re.findall(r'Impact: (\w+)\.', row.detail or '') for row in broken.values())
+    return _score(len(passed), sum(IMPACT_POINTS.get(found[-1] if found else '', 3) for found in impacts))
+
+
 def run_a11y_checks(raw: dict[str, Any] | None) -> dict[str, Any] | None:
     """{'score', 'checks'} from axe's violations and passes, or None when the audit could not run (or no rule applied)."""
     if not isinstance(raw, dict):
         return None
-    violations, passes = _rules(raw.get('violations')), _rules(raw.get('passes'))
+    violations = _rules(raw.get('violations'))
+    broken = {rule['id'] for rule in violations}
+    passes = [rule for rule in _rules(raw.get('passes')) if rule['id'] not in broken]
 
     checks = []
     penalty = 0
@@ -59,8 +77,5 @@ def run_a11y_checks(raw: dict[str, Any] | None) -> dict[str, Any] | None:
     for rule in sorted(passes, key=lambda p: p['id']):
         checks.append(_check(rule['id'], str(rule.get('help') or rule['id']), 'pass', 'No problems found.'))
 
-    earned = PASS_POINTS * len(passes)
-    total = earned + penalty
-    if total == 0:
-        return None
-    return {'score': round(100 * earned / total), 'checks': checks}
+    score = _score(len(passes), penalty)
+    return None if score is None else {'score': score, 'checks': checks}
