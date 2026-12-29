@@ -76,7 +76,7 @@ def test_odd_entries_are_tolerated():
 def test_the_prompt_asks_for_the_new_fields_and_the_real_pipeline_applies_them(monkeypatch):
     for word in ('impactLevel', 'effort', 'evidence', 'high-impact, low-effort'):
         assert word in agent.RECOMMENDATION_SYSTEM_PROMPT
-    raw = [rec('slow', 'high', 'high', ['lcp'], 1), rec('title', 'high', 'low', ['title', 'nope'], 2)]
+    raw = [rec('slow', 'high', 'high', ['loadTime'], 1), rec('title', 'high', 'low', ['title', 'nope'], 2)]
     reply = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
         content=json.dumps({'recommendations': raw}), tool_calls=None))])
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=lambda **kw: reply)))

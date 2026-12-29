@@ -220,6 +220,161 @@ def _evidence_catalogue(analysis: dict[str, Any]) -> dict[str, str]:
     return catalogue
 
 
+# Corrections for what the model repeatedly got wrong when its answers were compared with the data (JEV_PLAN.md, item 7).
+LLMS_TXT_IMPACT = 'Optional. There is no evidence yet that an llms.txt changes whether AI cites a site.'
+# each warned check under "content" in words: (what is wrong, why it matters)
+CONTENT_PROBLEMS = {
+    'content_title': ('The title may not say what this page is about.', 'Readers choose a result by its title.'),
+    'content_description': ('The meta description may not match the page.', 'A search result can promise the wrong thing.'),
+    'content_snippet': ('The meta description gives little reason to click.', 'It is often the text under a search result.'),
+    'content_specific': ('The text may give few concrete details.', 'General statements give a reader little to use.'),
+    'content_claims': ('Some strong claims may not be backed up.', 'Readers have less reason to believe them.'),
+    'content_audience': ('The page may not say who it is for.', 'A visitor cannot quickly tell whether it is meant for them.'),
+    'content_answers': ('A question in a heading is not answered below it.', 'Readers looking for that answer do not find it.'),
+    'content_link_text': ('Some links say little on their own.', 'A reader cannot tell where they lead.'),
+    'content_alt_wording': ('Some alt text is only a stand-in.', 'People who cannot see those images learn nothing from it.'),
+    'content_alt_match': ('Some alt text may not describe its picture.', 'People who cannot see the image get the wrong idea.'),
+}
+# a skipped check about the same thing as another check goes into that one's recommendation, not beside it
+SAME_SUBJECT = {'content_title': 'title', 'content_description': 'meta_description', 'content_snippet': 'meta_description'}
+_JUDGMENT_LEAD = re.compile(r'^AI judgment \([^)]*\): (?:\d+% likely [^.]*\. )?')
+
+
+def _cites(rec: Any) -> list[str]:
+    raw = rec.get('evidence') if isinstance(rec, dict) else None
+    return [i for i in raw if isinstance(i, str)] if isinstance(raw, list) else []
+
+
+def _repeated_alt_fix(fix: str, detail: str) -> str | None:
+    """A fix to use instead when the model offered, as the new alt text, the very text the check found wrong."""
+    quoted = re.findall(r'"([^"]+)"', detail.partition('what is shown:')[2])
+    if not any(text.lower() in fix.lower() for text in quoted):
+        return None
+    current = ', '.join(f'"{text}"' for text in quoted)
+    return ('Look at the picture and write alt text that says what it shows, not the current wording: '
+            f'{current}. Keep it if it names a video the image starts.')
+
+
+# the checks whose detail counts characters, with the other checks a recommendation about the same tag may cite
+LENGTHS = {'title': ('title tag', {'title', 'content_title'}),
+           'meta_description': ('meta description', {'meta_description', 'content_description', 'content_snippet'})}
+
+
+def _wrong_length(ids: list[str], checks: dict[str, dict[str, Any]]) -> tuple[str, str, int, int, int] | None:
+    """(tag, 'short' or 'long', length, low, high) when the recommendation is about a title or description of the wrong
+    length."""
+    for check_id, (name, same_tag) in LENGTHS.items():
+        if check_id in ids and set(ids) <= same_tag:
+            found = re.match(r'(\d+) characters \(aim for (\d+)-(\d+)\)', str(checks.get(check_id, {}).get('detail', '')))
+            if found:
+                length, low, high = (int(number) for number in found.groups())
+                return name, 'short' if length < low else 'long', length, low, high
+    return None
+
+
+def _broken_link_fix(fix: str, detail: str) -> str | None:
+    """A fix to use instead when the model named an address other than the ones found broken."""
+    broken = detail.partition(' broken: ')[2].split(', ')
+    named = [address.rstrip('.,;:') for address in re.findall(r'https?://[^\s"\'<>)]+', fix)]
+    if not broken[0] or all(address in broken or address.rstrip('/') in broken for address in named):
+        return None
+    return f'Fix or remove: {", ".join(broken)}'
+
+
+def _counted_issue(ids: list[str], checks: dict[str, dict[str, Any]]) -> str | None:
+    """The issue line for a finding the model has misread the count of, taken from the check itself."""
+    if 'image_alt' in ids and set(ids) <= {'image_alt', 'a11y_image-alt'}:
+        found = re.match(r'(\d+)/(\d+) images', str(checks.get('image_alt', {}).get('detail', '')))
+        if found:
+            have, total = int(found[1]), int(found[2])
+            return f'{total - have} of {total} images {"has" if total - have == 1 else "have"} no alt attribute.'
+    if ids == ['citations']:
+        found = re.match(r'(\d+) links? to other sites', str(checks.get('citations', {}).get('detail', '')))
+        if found:
+            count = int(found[1])
+            few = 'No links' if count == 0 else f'Only {count} link{"" if count == 1 else "s"}'
+            return f'{few} to other sites in the page\u2019s content.'
+    return None
+
+
+def _named_rule(issue: str, checks: dict[str, dict[str, Any]]) -> str | None:
+    """The failing accessibility rule the issue line quotes, when it quotes one."""
+    return next((i for i, check in checks.items() if i.startswith('a11y_') and check.get('label')
+                 and str(check['label']).rstrip('.').lower() in issue.lower()), None)
+
+
+def correct_recommendations(recommendations: list[Any], analysis: dict[str, Any]) -> list[Any]:
+    """The model's list with its known slips put right, before normalize_recommendations checks and ranks it: nothing about
+    a timing rated good, no claimed benefit for llms.txt, no rejected alt text offered back, counts, lengths and check
+    names taken from the data, no rating for load time, only the broken addresses that were found, an accessibility rule cited when it is the one named, and every warned content check covered."""
+    good = {name for name, rating in performance_ratings(analysis).items() if rating == 'good'}
+    checks = {str(check['id']): check for group in ('seo', 'geo', 'content', 'a11y')
+              for check in (analysis.get(group) or {}).get('checks') or []
+              if isinstance(check, dict) and check.get('id') and check.get('status') != 'pass'}
+    content = {i: check for i, check in checks.items() if i in CONTENT_PROBLEMS}
+    kept: list[Any] = []
+    for rec in recommendations:
+        ids = _cites(rec)
+        if ids and good.issuperset(ids):
+            continue
+        if ids:
+            rec = {**rec, 'evidence': [i for i in ids if i not in good]}
+            if rec['evidence'] == ['llms_txt']:
+                rec['impact'] = LLMS_TXT_IMPACT
+            if 'content_alt_match' in ids and 'content_alt_match' in content:
+                fix = _repeated_alt_fix(str(rec.get('fix', '')), str(content['content_alt_match'].get('detail', '')))
+                if fix:
+                    rec['fix'] = fix
+            issue = str(rec.get('issue', ''))
+            rule = _named_rule(issue, checks)
+            if rule and rule not in ids:
+                rec['evidence'] = [rule, *(i for i in rec['evidence'] if i not in content)]
+            if counted := _counted_issue(rec['evidence'], checks):
+                rec['issue'] = counted
+            if wrong_length := _wrong_length(rec['evidence'], checks):
+                name, side, length, low, high = wrong_length
+                # the model has called 68 characters too long, and told a short description to be shortened
+                if re.search(r'short|long|length|character', issue, re.IGNORECASE):
+                    rec['issue'] = f'The {name} is too {side} ({length} characters; aim for {low}-{high}).'
+                backwards = r'\b(shorten|trim|condense)' if side == 'short' else r'\b(lengthen|expand|extend)'
+                if re.search(backwards, str(rec.get('fix', '')), re.IGNORECASE):
+                    rec['fix'] = f'{"Lengthen" if side == "short" else "Shorten"} the {name} to {low}-{high} characters.'
+            # load time has no published limits, so it is never "poor", whichever measurement is cited for it
+            seconds = analysis.get('loadTime')
+            if isinstance(seconds, int | float) and re.search(r'load time (is )?(rated|poor|slow|needs)', issue, re.IGNORECASE):
+                rec['issue'] = f'The page takes {seconds:.2f} seconds to load.'
+            if rec['evidence'] == ['links']:
+                fix = _broken_link_fix(str(rec.get('fix', '')), str(checks.get('links', {}).get('detail', '')))
+                if fix:
+                    rec['fix'] = fix
+            # a content check's name says what is wanted ("Claims are backed up"), which reads as if it were so
+            for check_id in rec['evidence']:
+                label = str(content.get(check_id, {}).get('label', ''))
+                if label and label.lower() in issue.lower():
+                    rec['issue'] = CONTENT_PROBLEMS[check_id][0]
+                    break
+        kept.append(rec)
+
+    covered = {i for rec in kept for i in _cites(rec)}
+    for check_id, check in content.items():
+        if check_id in covered:
+            continue
+        detail = str(check.get('detail', ''))
+        advice = _JUDGMENT_LEAD.sub('', detail)
+        partner = next((rec for rec in kept if SAME_SUBJECT.get(check_id) in _cites(rec)), None)
+        if partner is not None:
+            partner['evidence'].append(check_id)
+            label = AI_OPINION if jev.is_judgment(detail) else ''
+            partner['fix'] = f'{partner.get("fix", "")} {label}{advice}'.strip()
+            continue
+        issue, impact = CONTENT_PROBLEMS[check_id]
+        if check_id == 'content_alt_match':  # the check's own words end on the current alt text, which reads as the one to use
+            advice = _repeated_alt_fix(advice, detail) or advice
+        kept.append({'priority': len(kept) + 1, 'issue': issue, 'impact': impact, 'fix': advice,
+                     'impactLevel': 'low', 'effort': 'low', 'evidence': [check_id]})
+    return kept
+
+
 def normalize_recommendations(recommendations: list[Any], analysis: dict[str, Any]) -> list[Any]:
     """Checks what the model said against the data and puts the quick wins first.
 
@@ -324,7 +479,7 @@ def generate_recommendations(url: str, analysis: dict[str, Any]) -> list[Any] | 
     recommendations = data.get('recommendations')
     if not isinstance(recommendations, list):
         return []
-    return normalize_recommendations(recommendations, analysis)
+    return normalize_recommendations(correct_recommendations(recommendations, analysis), analysis)
 
 
 # (key as sent, what a reader calls it, whether more is better, unit)

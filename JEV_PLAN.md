@@ -105,6 +105,12 @@ When Jev is at least 70% sure of the page type, a failing or warning check that 
 - **First step:** measure how often it goes wrong, over many real runs, before building anything.
 - **Design:** numbers checked in code (Jev is weak at them). For the rest, ask Jev whether each recommendation is supported by the checks it cites, sending only those checks. Flag or drop unsupported ones.
 - **Cost:** adds time to every answer, so consider recommendations only.
+- **Measured (December 2026):** 335 recommendations from 44 reports. 11 (3.3%) were wrong in ways code checks miss, under the 5% bar for building the Jev check; 7.2% counting the borderline ones.
+- **Decision:** the Jev check is not built. The repeated mistakes are fixed in code (`agent.correct_recommendations`).
+- **Measured again after the fixes:** 348 recommendations from 44 reports, as shown to the user. 4 (1.1%) wrong, none caught by code checks; 2.0% counting the borderline ones. Those 4 are since fixed in code too, and not measured again. Both sets of labels were drafted by an AI assistant (`scripts/recommendation_labels.json` holds the latest).
+- **Measured a third time:** fresh runs, 349 recommendations from 44 reports. 1 (0.3%) wrong; 2.3% counting the borderline ones. Labelled by the same assistant that wrote the fixes.
+- **Measured a fourth time:** 346 recommendations from 44 reports. 2 (0.6%) wrong; 1.7% counting the borderline ones. Same assistant labelling.
+- **Measured a fifth time:** 356 recommendations from 45 reports. None found wrong; 0.8% borderline. Same assistant labelling.
 
 ### Item 8. Compare your page with the pages the AI cited
 

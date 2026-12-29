@@ -1,0 +1,30 @@
+{
+ "about": "Hand labels for scripts/measure_recommendations.py, drafted by an AI assistant and not yet checked by a person. Recommendations not listed were judged supported. \"either\" is one a reasonable reader could call either way. Generic benefit lines (\"can improve click-through\") do not count as errors.",
+ "wrong": [],
+ "either": [
+  {
+   "url": "https://www.fastmail.com/pricing/",
+   "n": 3,
+   "why": "The fix points the canonical where it already points. The check did not say the page had redirected.",
+   "issue": "Canonical tag points to a different URL.",
+   "impact": "Correcting the canonical tag can prevent potential duplicate content issues and improve SEO.",
+   "fix": "Ensure the canonical tag points to the correct URL: https://www.fastmail.com/pricing/"
+  },
+  {
+   "url": "https://github.com/pricing",
+   "n": 7,
+   "why": "Cites no check. The report does list slow resources.",
+   "issue": "Slow resource loading",
+   "impact": "Slow-loading resources can significantly increase overall page load time.",
+   "fix": "Consider deferring or asynchronously loading non-critical JavaScript and CSS files."
+  },
+  {
+   "url": "https://www.sqlite.org/index.html",
+   "n": 7,
+   "why": "The rule is about links with no text; the fix is about vague wording.",
+   "issue": "Links must have discernible text",
+   "impact": "Links without clear text can hinder accessibility for users and search engines.",
+   "fix": "Revise link text to be descriptive of the destination, e.g., change \"More Information...\" to \"More Information about SQLite Features\"."
+  }
+ ]
+}
