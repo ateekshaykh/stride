@@ -3,6 +3,8 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
+import url_safety
+
 REQUEST_TIMEOUT = 5
 REQUEST_HEADERS = {
     'User-Agent': 'Mozilla/5.0 (compatible; Stride/1.0)',
@@ -151,25 +153,53 @@ def _check_robots_and_sitemap(final_url):
     return [robots, sitemap]
 
 
+def _says_gone(status):
+    # 5xx only up to 599: some bot walls answer with made-up codes above it (LinkedIn's 999).
+    return status in BROKEN_STATUSES or 500 <= status <= 599
+
+
 def _link_is_broken(url):
+    """True for a broken link, False for a working one, and None when it cannot be told: a 503, which a working site also
+    sends to whoever asks too much at once, or no answer in time, as from a busy site or over a slow connection."""
     try:
         response = requests.head(url, timeout=REQUEST_TIMEOUT, headers=REQUEST_HEADERS, allow_redirects=True)
-        if response.status_code in (403, 405, 501):
+        # A visitor's browser sends GET, and some servers refuse HEAD or answer it with 404 for a page that is there.
+        if response.status_code in (403, 405, 501) or _says_gone(response.status_code):
             response = requests.get(url, timeout=REQUEST_TIMEOUT, headers=REQUEST_HEADERS, stream=True)
-        # 5xx only: some bot walls answer with made-up codes above 599 (LinkedIn's 999).
-        return response.status_code in BROKEN_STATUSES or 500 <= response.status_code <= 599
+        return None if response.status_code == 503 else _says_gone(response.status_code)
+    except requests.Timeout:
+        return None
     except requests.RequestException:
         return True
 
 
+def _cannot_be_checked(url, page_host):
+    """A link that says nothing about whether the page's links work: an address on the reader's own machine or network, as
+    tutorials have, or an email address that Cloudflare has turned into a link only its own script can open."""
+    parts = urlparse(url)
+    if parts.path.startswith('/cdn-cgi/l/email-protection'):
+        return True
+    host = parts.hostname or ''
+    if host == page_host:
+        return False
+    if host == 'localhost' or host.endswith(('.localhost', '.local')):
+        return True
+    try:
+        return not url_safety.is_public_ip(host)
+    except ValueError:  # a name, not an address
+        return False
+
+
 def _check_links(soup, final_url):
+    page_host = urlparse(final_url).hostname
     links = []
     for anchor in soup.find_all('a', href=True):
         href = anchor['href'].strip()
         if not href or href.startswith(('#', 'mailto:', 'tel:', 'javascript:')):
             continue
         absolute = urljoin(final_url, href)
-        if urlparse(absolute).scheme in ('http', 'https') and absolute not in links:
+        if (urlparse(absolute).scheme in ('http', 'https') and absolute not in links
+                and not _cannot_be_checked(absolute, page_host)):
             links.append(absolute)
 
     if not links:
@@ -178,7 +208,11 @@ def _check_links(soup, final_url):
     sampled = links[:MAX_LINKS_CHECKED]
     with ThreadPoolExecutor(max_workers=10) as pool:
         results = list(pool.map(_link_is_broken, sampled))
-    broken = [link for link, is_broken in zip(sampled, results, strict=True) if is_broken]
+    answered = list(zip(sampled, results, strict=True))
+    # A 503 or silence from a site that is answering other requests, this page's own included, is it slowing us down.
+    answering = {page_host} | {urlparse(link).hostname for link, is_broken in answered if is_broken is False}
+    broken = [link for link, is_broken in answered
+              if is_broken or (is_broken is None and urlparse(link).hostname not in answering)]
 
     scope = f'{len(sampled)} of {len(links)} links checked'
     if not broken:
