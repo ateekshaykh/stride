@@ -21,7 +21,7 @@ python app.py                     # http://127.0.0.1:8000
 |---|---|---|
 | `PAGESPEED_API_KEY` | Google PageSpeed Insights score and real-user vitals | those fields show "not configured" |
 | `OPENAI_API_KEY` | recommendations, comparison summaries, the Ask AI tab | analysis works, the AI parts are skipped |
-| `TYPESAFE_API_KEY` (optional) | TypeSafe's Jev model judges the "Direct-answer content" check, writes the "Content quality" section (with up to six of a page's images, for their alt text), says whether your own site answers your AI visibility questions, how their answers name you and whom they recommend or advise against; page titles and text, and those answers, are sent to TypeSafe | the check counts words instead, and none of the others appears (the link and alt text counts still do) |
+| `TYPESAFE_API_KEY` (optional) | TypeSafe's Jev model judges the "Direct-answer content" check, writes the "Content quality" section (with up to six of a page's images, for their alt text), says whether your own site, or else the pages the AI cited, answers your AI visibility questions, how their answers name you and whom they recommend or advise against; page titles and text, and those answers, are sent to TypeSafe | the check counts words instead, and none of the others appears (the link and alt text counts still do) |
 
 Every other setting is optional and documented in [.env.example](.env.example): rate limits,
 data retention, the host and port, and whether private-network addresses may be analyzed.
@@ -209,6 +209,12 @@ the system's reduced-motion setting, and reads in full with scripts off.
   answer elsewhere on the site, or on a page that neither the home page nor the sitemap lists, is missed. It reads the
   HTML as the server sends it, and changes no score. The code is in `page_answers.py`; after changing it, run
   `python scripts/calibrate_page_answers.py` against the hand-labelled sites in `scripts/page_answer_labels.json`.
+- **What the cited pages do:** where your page does not answer a question, the run also reads up to two of the pages the
+  answer cited (not your own, one a site, only where their `robots.txt` allows) and asks Jev whether each answers it, and
+  whether it gives prices or compares options side by side. It says when your page lacks what a cited page gives. Only the
+  address and the judgments are kept, never their text. A long page read only in part is "unclear" rather than "no". It
+  cannot say why the AI cited a page. After changing it, run `python scripts/calibrate_cited_pages.py` against
+  `scripts/cited_page_labels.json`.
 - **Ask AI:** questions answered from your stored analyses.
 
 ### Sites that block scanners

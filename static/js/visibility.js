@@ -183,6 +183,37 @@ const PAGE_ADVICE = {
   unreadable: 'The page was read as your server sends it. Text added later by JavaScript is not seen.'
 };
 
+const POINTS = { prices: 'prices', compares: 'a side-by-side comparison' };
+
+const CITED_LINE = {
+  yes: 'answers this',
+  no: 'does not answer this itself',
+  unclear: 'may or may not answer this'
+};
+
+// What the pages the AI cited do with a question the brand's own page leaves open. Their words are never shown.
+function citedPages(page) {
+  const ul = el('ul', 'vis-list');
+  page.cited.filter(other => CITED_LINE[other.verdict] && /^https?:\/\//i.test(other.url)).forEach(other => {
+    const li = el('li');
+    const link = el('a', '', hostOf(other.url));
+    link.href = other.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    li.append(link, document.createTextNode(` ${CITED_LINE[other.verdict]}.`));
+    const gives = (other.gives || []).filter(point => POINTS[point]);
+    if (gives.length) {
+      const missing = gives.filter(point => (page.lacks || []).includes(point));
+      const yours = missing.length
+        ? ` Your page does not give ${missing.map(point => POINTS[point]).join(' or ')}.`
+        : '';
+      li.appendChild(document.createTextNode(` It gives ${gives.map(point => POINTS[point]).join(' and ')}.${yours}`));
+    }
+    ul.appendChild(li);
+  });
+  return ul;
+}
+
 function ownPage(page) {
   const box = el('div');
   box.appendChild(el('h4', 'vis-heading', 'Your own site'));
@@ -196,6 +227,10 @@ function ownPage(page) {
     box.appendChild(checked);
   }
   if (PAGE_ADVICE[page.verdict]) box.appendChild(el('p', 'tracked-meta', PAGE_ADVICE[page.verdict]));
+  if (page.cited?.length) {
+    box.append(el('p', 'tracked-meta', 'What the pages the AI cited do with this question, as judged by the same model:'),
+      citedPages(page));
+  }
   return box;
 }
 
@@ -233,7 +268,10 @@ function receipt(answer) {
   }
   summary.appendChild(document.createTextNode(` ${answer.question}`));
   const page = answer.page && PAGE_LINE[answer.page.verdict] ? answer.page : null;
-  if (page) summary.appendChild(el('span', 'vis-page', PAGE_LINE[page.verdict](page)));
+  if (page) {
+    const elsewhere = page.cited?.some(other => other.verdict === 'yes') ? '. A page it cited does answer it' : '';
+    summary.appendChild(el('span', 'vis-page', PAGE_LINE[page.verdict](page) + elsewhere));
+  }
   details.appendChild(summary);
   if (page) details.appendChild(ownPage(page));
   if (answer.error) {

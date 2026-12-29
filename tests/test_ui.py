@@ -1564,6 +1564,22 @@ def test_each_question_says_whether_the_brands_own_page_answers_it(page):
     assert violations(page) == []
 
 
+def test_a_question_your_page_leaves_open_says_what_the_cited_pages_do(page):
+    brand = with_own_pages()
+    first, second = brand['latest']['answers']
+    second['page'] = {'url': 'https://acme.example/speed', 'verdict': 'no', 'lacks': ['prices'], 'cited': [
+        {'url': 'https://reviews.example/best', 'verdict': 'yes', 'gives': ['prices', 'compares', '<b>made up</b>']},
+        {'url': 'javascript:window.__pwned=true', 'verdict': 'yes'}]}
+    open_visibility(page, vis_payload([brand]))
+    answer = page.locator('.vis-answer').nth(1)
+    assert 'A page it cited does answer it' in answer.locator('summary').inner_text()
+    answer.locator('summary').click()
+    text = answer.inner_text()
+    assert 'reviews.example answers this. It gives prices and a side-by-side comparison. Your page does not give prices.' in text
+    assert 'made up' not in text and answer.locator('li a').count() == 1
+    assert page.evaluate('window.__pwned') is None and violations(page) == []
+
+
 def test_a_brand_with_no_page_check_looks_as_before(page):
     open_visibility(page, vis_payload([VIS_BRAND]))
     assert 'Your site:' not in page.locator('.vis-card').inner_text()

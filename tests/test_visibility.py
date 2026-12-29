@@ -515,6 +515,27 @@ def test_a_page_that_could_not_be_read_is_shown_but_not_counted(app_ctx, assista
     assert (latest['pagesAnswering'], latest['pagesJudged']) == (0, 0)
 
 
+def test_cited_pages_are_checked_only_where_the_own_page_does_not_answer(app_ctx, assistant, monkeypatch):
+    first, second = QUESTIONS[:2]
+    own = {first: {'url': 'https://www.acme.example/a', 'verdict': 'no'}, second: {'url': 'https://acme.example/b', 'verdict': 'yes'}}
+    asked = []
+    found = [{'url': 'https://reviews.example/', 'verdict': 'yes'}]
+    monkeypatch.setattr(visibility.page_answers, 'check_site', lambda url, questions: own)
+    monkeypatch.setattr(visibility.page_answers, 'check_cited',
+                        lambda domains, cited: asked.append((domains, cited)) or {first: found})
+    answers = run(app_ctx, make_brand(app_ctx))['latest']['answers']
+    [(domains, cited)] = asked
+    assert list(cited) == [first] and 'acme.example' in domains
+    assert answers[0]['page']['cited'] == found and 'cited' not in answers[1]['page']
+
+
+def test_a_broken_check_of_cited_pages_leaves_the_run_as_it_was(app_ctx, assistant, monkeypatch):
+    own = {QUESTIONS[0]: {'url': 'https://acme.example/a', 'verdict': 'no'}}
+    monkeypatch.setattr(visibility.page_answers, 'check_site', lambda url, questions: own)
+    monkeypatch.setattr(visibility.page_answers, 'check_cited', lambda *a: (_ for _ in ()).throw(RuntimeError('bug')))
+    assert run(app_ctx, make_brand(app_ctx))['latest']['answers'][0]['page'] == own[QUESTIONS[0]]
+
+
 def test_a_broken_page_check_leaves_the_run_as_it_was(app_ctx, assistant, monkeypatch):
     def explode(url, questions):
         raise RuntimeError('boom')

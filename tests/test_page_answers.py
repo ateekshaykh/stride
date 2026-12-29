@@ -1,5 +1,6 @@
 """Whether a site answers the buyer questions: which pages are considered, what Jev is asked, and what is made of it."""
 import pytest
+import requests
 
 import jev
 import page_answers
@@ -21,6 +22,7 @@ class Site:
 
     def __init__(self, pages):
         self.pages, self.fetched, self.asked, self.picks, self.chances = pages, [], [], {}, {}
+        self.points = {}
 
     def fetch(self, url):
         self.fetched.append(url)
@@ -33,6 +35,9 @@ class Site:
         self.asked.append((state, questions))
         answers = {}
         for name, question in questions.items():
+            if name in page_answers.POINTS:
+                answers[name] = {'noul': self.points.get((state['title'], name), 0.5)}
+                continue
             wanted = next(q for q in (PRICE, CACHE) if q in question['instructions'])
             if question['type'] == 'choice':
                 choice = self.picks.get(wanted, 'none')
@@ -73,7 +78,7 @@ def test_only_the_sites_own_pages_are_offered(site):
 def test_questions_that_share_a_page_share_a_request(site):
     site.picks = {PRICE: '/pricing', CACHE: '/pricing'}
     page_answers.check_site(SITE, [PRICE, CACHE])
-    assert [set(questions) for _state, questions in site.asked[1:]] == [{'q0', 'q1'}]
+    assert [set(questions) for _state, questions in site.asked[1:]] == [{'q0', 'q1', *page_answers.POINTS}]
 
 
 def test_the_home_page_is_checked_when_no_page_looks_likelier(site):
@@ -174,3 +179,86 @@ def test_only_so_much_of_a_page_is_read(internal_server, monkeypatch):
     monkeypatch.setenv('ALLOW_PRIVATE_URLS', '1')
     monkeypatch.setattr(page_answers, 'MAX_BYTES', 10)
     assert page_answers._fetch(f'http://127.0.0.1:{internal_server.port}/')[1] == b'<h1>INTERN'
+
+
+# ---- the pages an answer cited, for a question the site's own page leaves open
+
+OTHER, THIRD = 'https://reviews.example/best', 'https://blog.example/post'
+
+
+@pytest.fixture
+def cited(site, monkeypatch):
+    monkeypatch.setattr(page_answers, '_fetch_cited', site.fetch)
+    site.pages.update({OTHER: page('Reviews'), THIRD: page('Blog'), 'https://fourth.example/': page('Fourth')})
+    return site
+
+
+def test_cited_pages_are_judged_and_say_what_they_give(cited):
+    cited.chances = {PRICE: 0.9}
+    cited.points = {('Reviews', 'prices'): 0.9, ('Reviews', 'compares'): 0.1}
+    found = page_answers.check_cited({'acme.example'}, {PRICE: [OTHER + '?utm_source=openai&id=1#x']})
+    assert found == {}  # the address kept its own query and lost only the tracking
+    assert cited.fetched == [OTHER + '?id=1']
+    found = page_answers.check_cited({'acme.example'}, {PRICE: [OTHER + '?utm_source=openai']})
+    assert found == {PRICE: [{'url': OTHER, 'verdict': 'yes', 'model': 'Jev 1.16', 'gives': ['prices']}]}
+
+
+def test_two_readable_pages_of_other_sites_in_the_order_cited(cited):
+    cited.pages['https://empty.example/'] = b'<title>App</title>'
+    sources = [SITE + 'pricing', 'https://docs.acme.example/x', 'https://empty.example/', 'https://reviews.example/a.pdf',
+               OTHER, 'https://reviews.example/second', THIRD, 'https://fourth.example/', 'not an address']
+    found = page_answers.check_cited({'acme.example'}, {PRICE: sources})
+    assert [r['url'] for r in found[PRICE]] == [OTHER, THIRD]
+    assert not any('acme.example' in url for url in cited.fetched)
+    assert len(cited.asked) == 2
+
+
+def test_questions_citing_the_same_page_share_its_request(cited):
+    found = page_answers.check_cited({'acme.example'}, {PRICE: [OTHER], CACHE: [OTHER]})
+    assert set(found) == {PRICE, CACHE} and len(cited.asked) == 1 and cited.fetched == [OTHER]
+
+
+def test_a_page_read_only_in_part_is_never_a_no(cited):
+    cited.pages[OTHER] = page('Reviews', body='word ' * 6000)
+    cited.chances = {PRICE: 0.05}
+    assert page_answers.check_cited({'acme.example'}, {PRICE: [OTHER]})[PRICE][0]['verdict'] == 'unclear'
+
+
+def test_a_cited_page_that_redirects_to_the_brand_is_passed_over(cited):
+    cited.pages[OTHER] = (SITE + 'pricing', page())
+    assert page_answers.check_cited({'acme.example'}, {PRICE: [OTHER]}) == {} and not cited.asked
+
+
+def test_the_sites_own_page_keeps_what_it_lacks_only_when_read_whole(site):
+    site.points = {('Acme', 'prices'): 0.05}
+    assert page_answers.check_site(SITE, [PRICE])[PRICE]['lacks'] == ['prices']
+    site.pages[SITE] = page(body='word ' * 6000)
+    assert 'lacks' not in page_answers.check_site(SITE, [PRICE])[PRICE]
+
+
+class Reply:
+    def __init__(self, url, kind='text/html', body=b'<p>hello</p>', status=200):
+        self.url, self.headers, self.body, self.status = url, {'content-type': kind}, body, status
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def raise_for_status(self):
+        if self.status >= 400:
+            raise requests.HTTPError(str(self.status))
+
+    def iter_content(self, size):
+        yield self.body
+
+
+@pytest.mark.parametrize(('robots', 'kind', 'status', 'had'), [
+    (b'', 'text/html; charset=utf-8', 200, True), (b'User-agent: *\nDisallow: /', 'text/html', 200, False),
+    (b'User-agent: Stride\nDisallow: /best', 'text/html', 200, False), (b'', 'application/pdf', 200, False),
+    (b'', 'text/html', 403, False)])
+def test_a_cited_page_is_had_only_as_a_web_page_robots_allows(monkeypatch, robots, kind, status, had):
+    monkeypatch.setattr(page_answers, '_fetch', lambda url: (url, robots) if robots else None)
+    monkeypatch.setattr(page_answers.requests, 'get', lambda url, **kw: Reply(url, kind, status=status))
+    assert (page_answers._fetch_cited(OTHER) is not None) is had

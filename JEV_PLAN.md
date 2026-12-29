@@ -117,6 +117,7 @@ When Jev is at least 70% sure of the page type, a failing or warning check that 
 - **Today:** each visibility answer stores its cited pages (`sources_json`), and `page_answers` says whether your page answers.
 - **Design:** for questions your page does not answer, fetch one or two cited pages and ask whether they do. Reuse the fetch and check in `page_answers.py`.
 - **Care:** these are other people's pages. Report what they cover in a few words and never reproduce their text.
+- **Built (December 2026):** `page_answers.check_cited`, for questions your page's verdict is "no" on. It says whether up to two cited pages answer, and whether they give prices or a side-by-side comparison that your page lacks. On 42 pairs no sure yes or no was wrong; "gives step-by-step instructions" was wrong 4 times in 16 on the held-back pages and was left out. Check it with `python scripts/calibrate_cited_pages.py`. Still open: the labels were drafted by an AI assistant from excerpts of each page.
 
 ---
 

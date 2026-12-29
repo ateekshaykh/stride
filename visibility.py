@@ -11,7 +11,8 @@ The rules that make the number mean something:
 
 Each weekly run costs one searched answer per question plus one call that picks out who else was named, all against
 the shared OpenAI spending cap. With a TYPESAFE_API_KEY, each run also checks whether the brand's own site answers
-each question (page_answers.py), how each answer that names the brand treats it, and which of the other names each
+each question (page_answers.py) and, where it does not, whether the pages the
+answer cited do, how each answer that names the brand treats it, and which of the other names each
 answer recommends or advises against (brand_role.py).
 """
 import json
@@ -167,6 +168,22 @@ def _own_pages(site, questions):
         return {}
 
 
+def _cited_pages(domain, pages, answered):
+    """Where the brand's own page does not answer a question, adds what the pages the answer cited say to it. Never fails
+    the run."""
+    cited = {question: [source['url'] for source in result['sources']] for question, result in answered
+             if pages.get(question, {}).get('verdict') == page_answers.NOT_ANSWERED}
+    if not cited:
+        return
+    try:
+        # the brand's site may have moved: where its pages were found is its own too
+        domains = {domain, *(domain_of(pages[question]['url']) for question in cited)}
+        for question, found in page_answers.check_cited(domains, cited).items():
+            pages[question]['cited'] = found
+    except Exception:
+        app.logger.warning('Could not check the pages the answers cited', exc_info=True)
+
+
 def _about(site):
     """What the brand's home page says it does, or '' when it could not be read."""
     try:
@@ -208,6 +225,7 @@ def _execute(brand_id):
     others = _others(answered, terms)
     other_roles = _other_roles(answered, others)
     pages = _own_pages(site, questions)
+    _cited_pages(domain, pages, answered)
     roles = _roles(name, site, domain, aliases, terms, answered)
 
     brand = db.session.get(VisibilityBrand, brand_id)
